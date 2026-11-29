@@ -556,8 +556,9 @@
                     }
 
                     window.addEventListener('technician-duty-changed', (e) => {
-                        if (typeof e.detail?.isOnline !== 'undefined') {
-                            const isOnline = !!e.detail.isOnline;
+                        const detail = Array.isArray(e.detail) ? e.detail[0] : e.detail;
+                        if (typeof detail?.isOnline !== 'undefined') {
+                            const isOnline = !!detail.isOnline;
                             if (this.technician) {
                                 this.technician.is_online = isOnline;
                             }
@@ -1328,9 +1329,9 @@
                 @endif
             </div>
 
-            {{-- Center: Duty Capsule Switch (Online / Offline) --}}
+            {{-- Center: Duty Capsule Switch (Online / Offline) - Desktop --}}
             @if($technician)
-            <div class="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm dark:shadow-xl rounded-full p-1 border border-slate-200/90 dark:border-slate-800 flex items-center shrink-0">
+            <div class="hidden sm:flex pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm dark:shadow-xl rounded-full p-1 border border-slate-200/90 dark:border-slate-800 items-center shrink-0">
                 @livewire('fieldservice::technician-duty-toggle', ['technicianId' => $technician->id])
             </div>
             @endif
@@ -1385,11 +1386,11 @@
                             <span>{{ ($verificationSubmitted ?? false) ? 'پیگیری تایید احراز هویت' : 'تکمیل احراز هویت و مدارک' }}</span>
                         </a>
                         @elseif($technician && ($hasPendingContract ?? false))
-                        <button type="button" @click="$dispatch('open-pending-contract-modal'); menuOpen = false;"
-                                class="w-full flex items-center gap-2.5 p-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-xs text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 transition text-right font-bold">
+                        <a href="{{ url('/user/profile?tab=contracts') }}"
+                           class="w-full flex items-center gap-2.5 p-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-xs text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 transition text-right font-bold">
                             <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                             <span>مطالعه و امضای قرارداد</span>
-                        </button>
+                        </a>
                         @endif
 
                         <a href="{{ route('user.fieldservice.dashboard') }}"
@@ -1459,11 +1460,11 @@
                 <svg class="w-3.5 h-3.5 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
             </a>
             @elseif($technician && ($hasPendingContract ?? false))
-            <button type="button" @click="$dispatch('open-pending-contract-modal')"
-                    class="shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center gap-1">
+            <a href="{{ url('/user/profile?tab=contracts') }}"
+               class="shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center gap-1">
                 <span>امضای قرارداد</span>
                 <svg class="w-3.5 h-3.5 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
+            </a>
             @else
             <button type="button" @click="promptGoOnline()"
                     class="shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center gap-1">
@@ -1498,7 +1499,7 @@
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- 3. FLOATING GPS / RE-CENTER BUTTON (BOTTOM-RIGHT)                         --}}
+    {{-- 3. FLOATING GPS (BOTTOM-RIGHT) & MOBILE DUTY TOGGLE (BOTTOM-LEFT)         --}}
     {{-- ========================================================================= --}}
     <div :class="sheetExpanded ? 'bottom-[330px] sm:bottom-[350px]' : 'bottom-20 sm:bottom-20'"
          class="fixed right-4 sm:right-6 z-20 transition-all duration-300 ease-out">
@@ -1509,6 +1510,15 @@
             </svg>
         </button>
     </div>
+
+    @if($technician)
+    <div :class="sheetExpanded ? 'bottom-[330px]' : 'bottom-20'"
+         class="fixed left-4 z-20 sm:hidden transition-all duration-300 ease-out">
+        <div class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl rounded-full p-1 border border-slate-200/90 dark:border-slate-800 flex items-center">
+            @livewire('fieldservice::technician-duty-toggle', ['technicianId' => $technician->id])
+        </div>
+    </div>
+    @endif
 
     {{-- ========================================================================= --}}
     {{-- 4. FLOATING BOTTOM SHEET: MISSION CONSOLE (SWIPEABLE & COLLAPSIBLE)       --}}
@@ -1553,7 +1563,7 @@
                                 <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="isOffline ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'"></span>
                                 <div class="min-w-0">
                                     <div class="text-xs font-bold text-slate-800 dark:text-white truncate"
-                                         x-text="isOffline ? 'استراحت (آفلاین)' : 'پیشنهادها و سفارش‌های رادار'">
+                                         x-text="isOffline ? 'آفلاین' : 'سفارش‌های جدید'">
                                     </div>
                                     <div x-show="isOffline" class="text-[10px] text-amber-600 dark:text-amber-400 font-bold truncate">
                                         جهت دریافت سفارش، وضعیت را آنلاین کنید
@@ -1586,9 +1596,6 @@
             <div :class="!sheetExpanded ? 'hidden' : 'flex flex-col flex-1 min-h-0'"
                  class="transition-all duration-200">
                 <div class="p-4 sm:p-5 custom-scrollbar flex-1 overflow-y-auto max-h-[72vh] lg:max-h-[75vh] space-y-3">
-                    @if($technician)
-                        @livewire('fieldservice::technician-contracts-panel', ['compactPortalMode' => true])
-                    @endif
 
                     {{-- Offline Simple Status Notice (Clean, Minimal & Informative) --}}
                     <div x-show="isOffline && !hasActiveMission" x-cloak class="p-4 sm:p-5 rounded-3xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3 font-sans">
@@ -1632,14 +1639,10 @@
                                     برای امکان آنلاین شدن و شروع دریافت سفارش‌ها، ابتدا قرارداد همکاری خود را مطالعه و تایید کنید.
                                 </p>
                             </div>
-                            <div class="pt-1 flex flex-col gap-2">
-                                <button type="button" @click="$dispatch('open-pending-contract-modal')"
-                                        class="w-full py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2">
-                                    <span>مطالعه و امضای قرارداد</span>
-                                </button>
-                                <a href="{{ url('/user/profile') }}"
-                                   class="w-full py-2 rounded-2xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition flex items-center justify-center">
-                                    <span>مشاهده پروفایل و قراردادها</span>
+                            <div class="pt-1">
+                                <a href="{{ url('/user/profile?tab=contracts') }}"
+                                   class="w-full py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2">
+                                    <span>مشاهده و امضای قرارداد در پروفایل</span>
                                 </a>
                             </div>
                         @else
@@ -1737,10 +1740,10 @@
                     <span>{{ ($verificationSubmitted ?? false) ? 'مشاهده وضعیت احراز هویت' : 'تکمیل احراز هویت و مدارک' }}</span>
                 </a>
                 @elseif($hasPendingContract ?? false)
-                <button type="button" @click="statsModalOpen = false; $dispatch('open-pending-contract-modal');"
-                        class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl transition flex items-center justify-center gap-2">
-                    <span>مطالعه و امضای قرارداد همکاری</span>
-                </button>
+                <a href="{{ url('/user/profile?tab=contracts') }}"
+                   class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl transition flex items-center justify-center gap-2">
+                    <span>مشاهده و امضای قرارداد در پروفایل</span>
+                </a>
                 @else
                 <a href="{{ url('/user/profile') }}"
                    class="w-full py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-2xl transition flex items-center justify-center gap-2">

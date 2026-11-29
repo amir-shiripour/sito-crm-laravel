@@ -2,6 +2,7 @@
 
 namespace Modules\FieldService\App\Livewire\Technician;
 
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\FieldService\App\Models\Technician;
 
@@ -67,13 +68,19 @@ class DutyToggle extends Component
             $tech->save();
             $this->isOnline = $tech->is_online;
 
-            $this->dispatch('technician-duty-changed', ['isOnline' => $this->isOnline]);
+            $this->dispatch('technician-duty-changed', isOnline: $this->isOnline);
 
             $this->dispatch('notify', [
                 'type' => $this->isOnline ? 'success' : 'info',
                 'text' => $this->isOnline ? 'شما آماده دریافت ماموریت و آنلاین هستید.' : 'وضعیت شما به آفلاین تغییر یافت.',
             ]);
         }
+    }
+
+    #[On('technician-duty-changed')]
+    public function syncDutyState(bool $isOnline): void
+    {
+        $this->isOnline = $isOnline;
     }
 
     public function render()
