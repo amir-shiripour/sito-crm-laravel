@@ -707,7 +707,7 @@
         {{-- Custom Pagination --}}
         @if($displayProperties->hasPages())
             <div class="pt-8 border-t border-[#ECECEE] dark:border-zinc-800 flex justify-center">
-                {{ $displayProperties->links() }}
+                {{ $displayProperties->links('themes.mrvilalafoor.partials.pagination') }}
             </div>
         @endif
 
@@ -1298,4 +1298,5 @@
         document.querySelectorAll('.price-format-input').forEach(formatPriceInput);
     });
 </script>
+@include('themes.mrvilalafoor.partials.mobile-bottom-nav', ['isHome' => false, 'activeNav' => 'properties'])
 @endsection
