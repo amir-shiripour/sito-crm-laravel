@@ -1047,7 +1047,7 @@
                         <div class="flex items-center justify-between flex-wrap gap-3 pt-4 border-t border-gray-100 dark:border-zinc-800 text-xs text-gray-500 dark:text-gray-400 font-sans">
                             <div class="hidden md:flex items-center gap-5 flex-wrap">
                                 <span class="flex items-center gap-1.5">
-                                    <span class="w-3.5 h-3.5 rounded-lg bg-emerald-600 shadow-2xs"></span>
+                                    <span class="w-3.5 h-3.5 rounded-lg bg-theme-primary shadow-2xs"></span>
                                     <span class="font-bold text-gray-800 dark:text-gray-200">تاریخ انتخابی شما</span>
                                 </span>
                                 <span class="flex items-center gap-1.5">
@@ -1122,18 +1122,46 @@
                         </div>
                     </div>
 
-                    {{-- مقررات لغو رزرو (تنها در صورت ثبت و تعیین در تنظیمات نمایش داده می‌شود) --}}
-                    @if(!empty(trim($config?->cancellation_policy ?? '')))
-                        <div class="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 text-xs space-y-1.5">
-                            <div class="flex items-center gap-2">
+                    {{-- سیاست لغو رزرو اقامتگاه --}}
+                    @php
+                        $activePolicy = app(\Modules\Properties\Services\CancellationPolicyService::class)->resolveForProperty($config);
+                    @endphp
+                    <div class="p-4 sm:p-5 rounded-2xl bg-gray-50/80 dark:bg-zinc-900/70 border border-gray-200/80 dark:border-zinc-800 text-xs space-y-3">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                                <strong class="text-amber-900 dark:text-amber-200 block font-bold text-xs sm:text-sm">مقررات لغو رزرو:</strong>
+                                <strong class="text-gray-900 dark:text-zinc-100 font-black text-xs sm:text-sm">
+                                    مقررات لغو رزرو
+                                </strong>
+                                <span class="px-2.5 py-0.5 rounded-full bg-theme-light text-theme-primary border border-theme-light text-[11px] font-bold">
+                                    {{ $activePolicy['label'] }}
+                                </span>
                             </div>
-                            <p class="text-amber-800/90 dark:text-amber-300/90 leading-relaxed font-sans whitespace-pre-line text-xs sm:text-sm">
-                                {{ trim($config->cancellation_policy) }}
-                            </p>
+                            <button type="button"
+                                    onclick="window.dispatchEvent(new CustomEvent('open-cancellation-policy-modal', { detail: { key: '{{ $activePolicy['key'] }}' } }))"
+                                    class="btn-theme-soft inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer">
+                                <span>مشاهده جزئیات و سایر سیاست‌ها</span>
+                                <svg class="w-3.5 h-3.5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                            </button>
                         </div>
-                    @endif
+                        @if(!empty($activePolicy['description']))
+                            <p class="text-gray-700 dark:text-zinc-300 leading-relaxed font-sans text-xs sm:text-sm">
+                                {{ $activePolicy['description'] }}
+                            </p>
+                        @elseif(!empty($activePolicy['tiers']))
+                            <div class="space-y-2 pt-1">
+                                @foreach($activePolicy['tiers'] as $tier)
+                                    <div class="flex items-start gap-2 text-xs text-gray-600 dark:text-zinc-300 leading-relaxed">
+                                        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ $tier['color'] === 'emerald' ? 'bg-emerald-500' : ($tier['color'] === 'amber' ? 'bg-amber-500' : 'bg-rose-500') }}"></span>
+                                        <span>
+                                            <strong class="text-gray-800 dark:text-zinc-100">{{ $tier['title'] }} ({{ $tier['time'] }}):</strong>
+                                            {{ $tier['text'] }}
+                                        </span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
                 </div>
 
                 {{-- ۱۳. اقامتگاه‌های مشابه در لفور --}}
@@ -1148,17 +1176,57 @@
                                     $simPrice = $sim->rentalConfig?->price_per_night ?? $sim->rent_price ?? $sim->price ?? null;
                                     $simCover = $sim->cover_image ? (str_starts_with($sim->cover_image, 'http') ? $sim->cover_image : asset('storage/' . $sim->cover_image)) : asset('images/property-placeholder.svg');
                                     $simGuests = $sim->rentalConfig?->max_guests ?? $sim->max_guests ?? null;
+
+                                    $simImages = [];
+                                    if (!empty($sim->cover_image)) {
+                                        $simImages[] = $simCover;
+                                    }
+                                    $simGalleryCount = 0;
+                                    foreach ($sim->images ?? collect() as $gImg) {
+                                        $gPath = $gImg->path ?? ($gImg->image_path ?? '');
+                                        if (empty($gPath)) {
+                                            continue;
+                                        }
+                                        $gUrl = str_starts_with($gPath, 'http') ? $gPath : asset('storage/' . $gPath);
+                                        if (!in_array($gUrl, $simImages, true)) {
+                                            $simImages[] = $gUrl;
+                                            $simGalleryCount++;
+                                            if ($simGalleryCount >= 5) {
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if (empty($simImages)) {
+                                        $simImages[] = $simCover;
+                                    }
                                 @endphp
-                                <a href="{{ route('properties.show', $sim->slug ?: $sim->id) }}" class="group block p-3 rounded-2xl border border-gray-200/80 dark:border-zinc-800 hover:border-emerald-500 transition-all bg-white dark:bg-zinc-900 shadow-2xs">
-                                    <div class="aspect-[16/10] rounded-xl overflow-hidden mb-2.5">
-                                        <img src="{{ $simCover }}" alt="{{ $sim->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                                <a href="{{ route('properties.show', $sim->slug ?: $sim->id) }}" class="group block p-3 rounded-2xl border border-gray-200/80 dark:border-zinc-800 hover-border-theme-primary transition-all bg-white dark:bg-zinc-900 shadow-2xs">
+                                    <div class="relative aspect-[16/10] rounded-xl overflow-hidden mb-2.5 bg-gray-100 dark:bg-zinc-800"
+                                         data-card-gallery='@json($simImages)' data-gallery-idx="0">
+                                        <img data-card-main-img src="{{ $simImages[0] }}" alt="{{ $sim->title }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                                        @if(count($simImages) > 1)
+                                            <button type="button" onclick="cycleCardGallery(event, this, -1)" aria-label="تصویر قبلی"
+                                                    class="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-full bg-black/40 hover:bg-black/65 text-white flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                                            </button>
+                                            <button type="button" onclick="cycleCardGallery(event, this, 1)" aria-label="تصویر بعدی"
+                                                    class="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-full bg-black/40 hover:bg-black/65 text-white flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                                            </button>
+                                            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 backdrop-blur-[2px]">
+                                                @foreach($simImages as $gIdx => $gUrl)
+                                                    <span data-gallery-dot onclick="cycleCardGallery(event, this, 0, {{ $gIdx }})"
+                                                          class="{{ $gIdx === 0 ? 'w-2 h-1.5 rounded-full bg-white shadow-xs' : 'w-1.5 h-1.5 rounded-full bg-white/55 hover:bg-white/80' }} transition-all cursor-pointer"></span>
+                                                @endforeach
+                                            </div>
+                                        @endif
                                     </div>
-                                    <h4 class="text-xs font-bold text-gray-900 dark:text-white line-clamp-1 group-hover:text-emerald-600 transition">
+                                    <h4 class="text-xs font-bold text-gray-900 dark:text-white line-clamp-1 group-hover-text-theme-primary transition">
                                         {{ $sim->title }}
                                     </h4>
                                     <div class="flex items-center justify-between text-[11px] text-gray-500 mt-1">
                                         <span>{{ $simGuests ? 'تا ' . $simGuests . ' نفر' : ($sim->city ?? '') }}</span>
-                                        <span class="font-bold text-emerald-600 dark:text-emerald-400 font-sans">
+                                        <span class="font-bold text-theme-primary font-sans">
                                             @if($simPrice && $simPrice > 0)
                                                 {{ number_format($simPrice) }} {{ $currencyLabel }}
                                             @else
@@ -1273,7 +1341,7 @@
 
                         <div class="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-zinc-800 text-sm font-black text-gray-900 dark:text-white">
                             <span>مبلغ نهایی قابل پرداخت:</span>
-                            <span class="text-base text-emerald-600 dark:text-emerald-400" x-text="formatNumber(grandTotal) + ' ' + currencyLabel"></span>
+                            <span class="text-base text-theme-primary" x-text="formatNumber(grandTotal) + ' ' + currencyLabel"></span>
                         </div>
                     </div>
 
@@ -1281,7 +1349,7 @@
                     <div class="space-y-3 pt-2">
                         <button type="button" 
                                 @click="goToBooking()" 
-                                class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm transition-all shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 active:scale-[0.99]">
+                                class="btn-theme-primary shadow-theme-primary w-full py-4 rounded-2xl text-white font-black text-xs sm:text-sm transition-all shadow-lg flex items-center justify-center gap-2 active:scale-[0.99]">
                             <span x-text="nightsCount > 0 ? 'ادامه و صدور پیش‌فاکتور' : 'ثبت درخواست رزرو اقامتگاه'"></span>
                             <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
                         </button>
@@ -1314,7 +1382,7 @@
                 <div>
                     <span class="text-[10px] text-gray-400 block font-medium">مبلغ هر شب</span>
                     <div class="flex items-baseline gap-1">
-                        <span class="text-lg font-black text-emerald-600 dark:text-emerald-400 font-sans" x-text="nightsCount > 0 ? formatNumber(grandTotal) + ' ' + currencyLabel : '{{ number_format($payablePrice) }} {{ $currencyLabel }}'">
+                        <span class="text-lg font-black text-theme-primary font-sans" x-text="nightsCount > 0 ? formatNumber(grandTotal) + ' ' + currencyLabel : '{{ number_format($payablePrice) }} {{ $currencyLabel }}'">
                             {{ number_format($payablePrice) }} {{ $currencyLabel }}
                         </span>
                     </div>
@@ -1322,7 +1390,7 @@
 
                 <button type="button" 
                         @click="goToBooking()" 
-                        class="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-md shadow-emerald-600/20 flex items-center gap-1.5 shrink-0">
+                        class="btn-theme-primary shadow-theme-primary px-6 py-3 rounded-2xl text-white font-bold text-xs transition-colors shadow-md flex items-center gap-1.5 shrink-0">
                     <span x-text="nightsCount > 0 ? 'صدور پیش‌فاکتور' : 'انتخاب تاریخ و رزرو'"></span>
                     <svg class="w-3.5 h-3.5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
                 </button>
@@ -1330,6 +1398,8 @@
         </div>
 
     </div>
+
+    @include('properties::partials.cancellation-policy-modal', ['activePolicyKey' => $activePolicy['key'] ?? 'moderate'])
 
     {{-- مودال لایت‌باکس نمایش گالری تصاویر --}}
     <div id="lightbox" class="hidden fixed inset-0 z-[99999] bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-4 opacity-0 transition-opacity duration-300">
@@ -1439,13 +1509,13 @@
                     let cOut = this.normalizeDate(this.checkOut);
 
                     if (d === cIn) {
-                        return '!bg-emerald-600 !border-emerald-600 !text-white font-black shadow-md z-10 ' + (cOut ? '!rounded-r-2xl !rounded-l-none' : '!rounded-2xl');
+                        return 'btn-theme-primary !text-white font-black shadow-md z-10 ' + (cOut ? '!rounded-r-2xl !rounded-l-none' : '!rounded-2xl');
                     }
                     if (d === cOut) {
-                        return '!bg-emerald-600 !border-emerald-600 !text-white font-black shadow-md z-10 !rounded-l-2xl !rounded-r-none';
+                        return 'btn-theme-primary !text-white font-black shadow-md z-10 !rounded-l-2xl !rounded-r-none';
                     }
                     if (cIn && cOut && d > cIn && d < cOut) {
-                        return '!bg-emerald-50 dark:!bg-emerald-950/40 !border-y !border-x-0 !border-emerald-200 dark:!border-emerald-800/60 !text-emerald-700 dark:!text-emerald-300 font-bold !rounded-none';
+                        return 'bg-theme-light !border-y !border-x-0 border-theme-light text-theme-primary font-bold !rounded-none';
                     }
                     return '';
                 },
@@ -1733,5 +1803,38 @@
                 }
             });
         @endif
+
+        window.cycleCardGallery = function(event, btnEl, delta, exactIdx = null) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            const wrapper = btnEl.closest('[data-card-gallery]');
+            if (!wrapper) return;
+            let imgs = [];
+            try {
+                imgs = JSON.parse(wrapper.getAttribute('data-card-gallery') || '[]');
+            } catch (e) {}
+            if (imgs.length <= 1) return;
+
+            let currentIdx = parseInt(wrapper.getAttribute('data-gallery-idx') || '0', 10);
+            if (isNaN(currentIdx)) currentIdx = 0;
+
+            let nextIdx = exactIdx !== null ? exactIdx : (currentIdx + delta + imgs.length) % imgs.length;
+            wrapper.setAttribute('data-gallery-idx', String(nextIdx));
+
+            const imgEl = wrapper.querySelector('img[data-card-main-img]');
+            if (imgEl && imgs[nextIdx]) {
+                imgEl.src = imgs[nextIdx];
+            }
+
+            wrapper.querySelectorAll('[data-gallery-dot]').forEach((dot, idx) => {
+                if (idx === nextIdx) {
+                    dot.className = 'w-2 h-1.5 rounded-full bg-white shadow-xs transition-all cursor-pointer';
+                } else {
+                    dot.className = 'w-1.5 h-1.5 rounded-full bg-white/55 hover:bg-white/80 transition-all cursor-pointer';
+                }
+            });
+        };
     </script>
 @endsection

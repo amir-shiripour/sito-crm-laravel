@@ -7,7 +7,7 @@
     {{-- Header --}}
     <div class="space-y-4 text-center">
         @if($post->category)
-            <a href="{{ $post->category->url }}" class="inline-block text-xs font-bold text-[#007A5E] dark:text-emerald-400 bg-[#ECFDF5] dark:bg-emerald-950/40 px-3.5 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+            <a href="{{ $post->category->url }}" class="inline-block text-xs font-bold text-theme-primary bg-theme-light px-3.5 py-1.5 rounded-full border border-theme-light">
                 {{ $post->category->name }}
             </a>
         @endif
@@ -18,7 +18,7 @@
 
         <div class="flex items-center justify-center gap-3 sm:gap-4 text-xs text-gray-400 font-medium flex-wrap">
             <div class="flex items-center gap-1.5">
-                <div class="w-6 h-6 bg-[#ECFDF5] dark:bg-emerald-950 text-[#007A5E] dark:text-emerald-400 rounded-full flex items-center justify-center font-bold text-[10px]">
+                <div class="w-6 h-6 bg-theme-light text-theme-primary rounded-full flex items-center justify-center font-bold text-[10px]">
                     {{ mb_substr($post->author->name ?? 'م', 0, 1) }}
                 </div>
                 <span class="text-gray-600 dark:text-gray-300 font-bold">{{ $post->author->name ?? 'مستر ویلا لفور' }}</span>
@@ -62,7 +62,7 @@
     @if($post->tags->isNotEmpty())
         <div class="flex flex-wrap gap-2 pt-6 border-t border-gray-100 dark:border-zinc-800">
             @foreach($post->tags as $tag)
-                <a href="{{ $tag->url }}" class="text-xs text-gray-500 bg-gray-50 dark:bg-zinc-900 dark:text-gray-400 hover:text-[#007A5E] dark:hover:text-emerald-400 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-zinc-800 transition-colors">
+                <a href="{{ $tag->url }}" class="text-xs text-gray-500 bg-gray-50 dark:bg-zinc-900 dark:text-gray-400 hover-text-theme-primary px-3 py-1.5 rounded-xl border border-gray-200 dark:border-zinc-800 transition-colors">
                     #{{ $tag->name }}
                 </a>
             @endforeach

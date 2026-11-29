@@ -45,7 +45,7 @@ class PropertyController extends Controller
         $query->whereHas('status', function ($q) {
                 $q->where('show_in_crm', true);
             })
-            ->with(['status', 'attributeValues', 'category', 'building', 'rentalConfig', 'host']);
+            ->with(['status', 'attributeValues', 'category', 'building', 'rentalConfig', 'host', 'images']);
 
         // Check if user has permission to see all properties and requested to do so
         $user = auth()->user();
@@ -145,7 +145,7 @@ class PropertyController extends Controller
         $query->whereHas('status', function ($q) {
                 $q->where('show_in_crm', true);
             })
-            ->with(['status', 'attributeValues', 'category', 'building', 'rentalConfig', 'host']);
+            ->with(['status', 'attributeValues', 'category', 'building', 'rentalConfig', 'host', 'images']);
 
         // Check if user has permission to see all properties and requested to do so
         $user = auth()->user();
@@ -545,7 +545,7 @@ class PropertyController extends Controller
                 'show_direct_call_btn' => PropertySetting::get('rental_show_direct_call_btn', 'all'),
             ];
 
-            $similarProperties = Property::with(['rentalConfig', 'host'])
+            $similarProperties = Property::with(['rentalConfig', 'host', 'images'])
                 ->where('listing_type', 'daily_rental')
                 ->where('publication_status', 'published')
                 ->where('approval_status', 'approved')
@@ -788,8 +788,8 @@ class PropertyController extends Controller
                 ->with('error', 'لطفاً ابتدا تاریخ ورود و خروج مورد نظر خود را در تقویم انتخاب نمایید.');
         }
 
-        // اگر کاربر نه کلاینت است و نه ادمین/کاربر سیستم، اطلاعات پیش‌نویس ذخیره و به لاگین هدایت می‌شود
-        if (!auth('client')->check() && !auth()->check()) {
+        // اگر کاربر با گارد کلاینت وارد نشده باشد (حتی اگر ادمین/کاربر سیستم باشد)، مشابه کلاینت مهمان به لاگین کلاینت هدایت می‌شود
+        if (!auth('client')->check()) {
             session([
                 'rental_booking_draft' => [
                     'property_id' => $property->id,
@@ -813,19 +813,6 @@ class PropertyController extends Controller
         }
 
         $client = auth('client')->user();
-        if (!$client && auth()->check()) {
-            $u = auth()->user();
-            $client = (object) [
-                'id' => null,
-                'full_name' => $u->name,
-                'first_name' => $u->name,
-                'last_name' => '',
-                'phone' => $u->phone ?? $u->mobile ?? '۰۹۱۲۰۰۰۰۰۰۰',
-                'email' => $u->email,
-                'national_code' => $u->national_code ?? '',
-                'meta' => [],
-            ];
-        }
 
         // محاسبه پیش‌فاکتور شفاف
         $bookingService = app(RentalBookingService::class);
@@ -934,7 +921,11 @@ class PropertyController extends Controller
             ];
         }
 
-        // قوانین لغو رزرو واقعی ثبت شده روی اقامتگاه
+        // سیاست لغو رزرو اقامتگاه
+        $cancellationPolicyService = app(\Modules\Properties\Services\CancellationPolicyService::class);
+        $activeCancellationPolicy = $cancellationPolicyService->resolveForProperty($config);
+        $allCancellationPolicies = $cancellationPolicyService->getPolicies();
+        $commonCancellationRules = $cancellationPolicyService->getCommonRules();
         $cancellationPolicy = trim($config?->cancellation_policy ?: ($property->meta['cancellation_policy'] ?? ''));
 
         // مقررات مهم اقامتگاه دقیقاً مطابق با بخش قوانین و مقررات صفحه اقامتگاه (rental/show)
@@ -975,10 +966,28 @@ class PropertyController extends Controller
             ?: \Modules\Properties\Entities\PropertySetting::get('support_phone')
             ?: ($property->agent?->phone ?: $property->agent?->mobile ?: $property->creator?->phone ?: null);
 
-        // اطلاعات میزبان
+        // اطلاعات میزبان و ارزیابی قوانین حریم خصوصی و نمایش (/user/settings/properties#rentals)
         $host = $property->host;
         $hostPhone = $host && $host->phone ? $host->phone : ($property->agent?->mobile ?? $property->agent?->phone ?? null);
-        $canShowDirectCall = PropertySetting::get('rental_show_direct_call_btn', 'all') === 'all';
+        $hasConfirmedBooking = $rentalPublicService->hasConfirmedBooking($property, $client);
+
+        $showHostBoxSetting = PropertySetting::get('rental_show_host_box', 'all');
+        $hostShowPhoneSetting = PropertySetting::get('rental_host_show_phone', 'confirmed_booking');
+        $showDirectCallSetting = PropertySetting::get('rental_show_direct_call_btn', 'all');
+
+        $evalPrivacyRule = function (string $settingVal) use ($hasConfirmedBooking): bool {
+            if ($settingVal === 'none') {
+                return false;
+            }
+            if ($settingVal === 'confirmed_booking') {
+                return $hasConfirmedBooking;
+            }
+            return true;
+        };
+
+        $canShowHostBox = $evalPrivacyRule($showHostBoxSetting);
+        $canShowHostPhoneInBox = $evalPrivacyRule($hostShowPhoneSetting);
+        $canShowDirectCall = $evalPrivacyRule($showDirectCallSetting);
         $hostDisplayName = $host ? ($host->display_name ?: $host->user?->name) : ($property->agent?->name ?: 'میزبان اقامتگاه');
 
         return view('properties::rental.checkout', compact(
@@ -989,6 +998,9 @@ class PropertyController extends Controller
             'clientFormFields',
             'calendarData',
             'cancellationPolicy',
+            'activeCancellationPolicy',
+            'allCancellationPolicies',
+            'commonCancellationRules',
             'houseRulesStructured',
             'currency',
             'currencyLabel',
@@ -998,7 +1010,12 @@ class PropertyController extends Controller
             'appName',
             'supportPhone',
             'hostPhone',
+            'hasConfirmedBooking',
+            'canShowHostBox',
+            'canShowHostPhoneInBox',
             'canShowDirectCall',
+            'hostShowPhoneSetting',
+            'showDirectCallSetting',
             'hostDisplayName'
         ));
     }
@@ -1018,8 +1035,8 @@ class PropertyController extends Controller
             $request->merge(['notes' => $request->guest_notes]);
         }
 
-        // مهمان باید ابتدا وارد حساب کاربری پرتال کلاینت شود
-        if (!auth('client')->check() && !auth()->check()) {
+        // مهمان (یا کاربری که با گارد کلاینت وارد نشده) باید ابتدا وارد حساب کاربری پرتال کلاینت شود
+        if (!auth('client')->check()) {
             $returnUrl = route('properties.checkout', [
                 'slug'      => $property->slug ?: $property->code,
                 'check_in'  => $request->input('check_in_date'),
@@ -1041,17 +1058,6 @@ class PropertyController extends Controller
         }
 
         $client = auth('client')->user();
-        if (!$client && auth()->check()) {
-            $u = auth()->user();
-            $client = Client::firstOrCreate(
-                ['phone' => $u->phone ?? $u->mobile ?? '09120000000'],
-                [
-                    'full_name' => $u->name,
-                    'email' => $u->email,
-                    'national_code' => $u->national_code ?? null,
-                ]
-            );
-        }
 
         // استخراج قواعد اعتبارسنجی داینامیک از فرم‌ساز کلاینت بر اساس قاعده الزام احراز هویت
         $clientForm = ClientForm::active();

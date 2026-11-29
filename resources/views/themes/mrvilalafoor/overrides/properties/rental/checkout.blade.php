@@ -348,7 +348,7 @@
                             </div>
 
                             {{-- Quick Actions: Property Details & Chat With Host --}}
-                            <div class="grid grid-cols-2 gap-3 pt-1">
+                            <div class="grid {{ ($canShowHostBox ?? true) ? 'grid-cols-2' : 'grid-cols-1' }} gap-3 pt-1">
                                 <button type="button" 
                                         @click="propertyDetailsModalOpen = true" 
                                         class="py-2.5 px-3 rounded-2xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
@@ -358,14 +358,16 @@
                                     <span>جزئیات اقامتگاه</span>
                                 </button>
 
-                                <button type="button" 
-                                        @click="chatModalOpen = true" 
-                                        class="py-2.5 px-3 rounded-2xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
-                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                                    </svg>
-                                    <span>چت با میزبان</span>
-                                </button>
+                                @if($canShowHostBox ?? true)
+                                    <button type="button" 
+                                            @click="chatModalOpen = true" 
+                                            class="py-2.5 px-3 rounded-2xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                                        </svg>
+                                        <span>چت با میزبان</span>
+                                    </button>
+                                @endif
                             </div>
 
                         </div>
@@ -480,17 +482,44 @@
                         </div>
                     @endif
 
-                    {{-- 4. Cancellation Policy Box (Only shown if defined on property) --}}
-                    @if(!empty($cancellationPolicy))
-                        <div class="p-5 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-[#ECECEE] dark:border-zinc-800 shadow-2xs space-y-3 font-sans">
-                            <h2 class="text-sm sm:text-base font-black text-[#18181B] dark:text-zinc-100 flex items-center gap-2">
-                                <span>قوانین لغو رزرو</span>
+                    {{-- 4. Cancellation Policy Box --}}
+                    @php
+                        $checkoutPolicy = $activeCancellationPolicy ?? app(\Modules\Properties\Services\CancellationPolicyService::class)->resolveForProperty($config ?? null);
+                    @endphp
+                    <div class="p-5 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-[#ECECEE] dark:border-zinc-800 shadow-2xs space-y-3 font-sans">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <h2 class="text-sm sm:text-base font-black text-[#18181B] dark:text-zinc-100 flex items-center gap-2 flex-wrap">
+                                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                <span>سیاست لغو رزرو</span>
+                                <span class="px-2.5 py-0.5 rounded-full bg-theme-light text-theme-primary border border-theme-light text-[11px] font-bold">
+                                    {{ $checkoutPolicy['label'] }}
+                                </span>
                             </h2>
-                            <div class="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed font-sans whitespace-pre-line p-3.5 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 text-amber-900 dark:text-amber-200">
-                                {{ $cancellationPolicy }}
-                            </div>
+                            <button type="button"
+                                    onclick="window.dispatchEvent(new CustomEvent('open-cancellation-policy-modal', { detail: { key: '{{ $checkoutPolicy['key'] }}' } }))"
+                                    class="btn-theme-soft inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer">
+                                <span>مشاهده جزئیات کامل</span>
+                                <svg class="w-3.5 h-3.5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                            </button>
                         </div>
-                    @endif
+
+                        <div class="p-3.5 rounded-2xl bg-[#F7F8F9] dark:bg-zinc-800/60 border border-[#ECECEE] dark:border-zinc-800 space-y-2">
+                            @if(!empty($checkoutPolicy['description']))
+                                <p class="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">{{ $checkoutPolicy['description'] }}</p>
+                            @elseif(!empty($checkoutPolicy['tiers']))
+                                @foreach($checkoutPolicy['tiers'] as $tier)
+                                    <div class="flex items-start gap-2 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                                        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ $tier['color'] === 'emerald' ? 'bg-emerald-500' : ($tier['color'] === 'amber' ? 'bg-amber-500' : 'bg-rose-500') }}"></span>
+                                        <span>
+                                            <strong class="text-zinc-800 dark:text-zinc-100">{{ $tier['title'] }} ({{ $tier['time'] }}):</strong>
+                                            {{ $tier['text'] }}
+                                        </span>
+                                    </div>
+                                @endforeach
+                            @endif
+                        </div>
+                    </div>
+                    @include('properties::partials.cancellation-policy-modal', ['activePolicyKey' => $checkoutPolicy['key'] ?? 'moderate'])
 
                     {{-- 5. Message To Host Box --}}
                     <div class="p-5 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-[#ECECEE] dark:border-zinc-800 shadow-2xs space-y-3 font-sans">
@@ -1159,22 +1188,34 @@
                     <button type="button" @click="chatModalOpen = false" class="w-7 h-7 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center text-gray-500 font-bold cursor-pointer">✕</button>
                 </div>
 
+                @if($canShowHostBox ?? true)
+                @php
+                    $canDisplayHostPhone = (($canShowDirectCall ?? false) || ($canShowHostPhoneInBox ?? false)) && !empty($hostPhone);
+                    $isPhoneDisabledCompletely = ($showDirectCallSetting ?? 'all') === 'none' && ($hostShowPhoneSetting ?? 'confirmed_booking') === 'none';
+                @endphp
                 <div class="text-center space-y-3 py-2">
                     <div class="w-14 h-14 rounded-full bg-theme-light text-theme-primary flex items-center justify-center mx-auto text-xl font-bold">
                         💬
                     </div>
                     <h4 class="font-bold text-xs text-zinc-800 dark:text-zinc-200">میزبان: {{ $hostDisplayName }}</h4>
                     <p class="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed font-sans">
-                        می‌توانید پیام یا سوال خود را در کادر «پیام به میزبان» بنویسید. پس از ثبت و تأیید درخواست رزرو، اطلاعات تماس مستقیم در اختیار شما قرار می‌گیرد.
+                        @if($canDisplayHostPhone)
+                            می‌توانید پیام یا سوال خود را در کادر «پیام به میزبان» بنویسید یا از طریق دکمه زیر مستقیماً با میزبان تماس بگیرید.
+                        @elseif($isPhoneDisabledCompletely)
+                            می‌توانید پیام یا سوال خود را در کادر «پیام به میزبان» بنویسید تا همراه درخواست رزرو برای میزبان ارسال شود.
+                        @else
+                            می‌توانید پیام یا سوال خود را در کادر «پیام به میزبان» بنویسید. پس از ثبت و تأیید درخواست رزرو، اطلاعات تماس مستقیم در اختیار شما قرار می‌گیرد.
+                        @endif
                     </p>
-                    @if($canShowDirectCall && !empty($hostPhone))
+                    @if($canDisplayHostPhone)
                         <div class="pt-2">
-                            <a href="tel:{{ $hostPhone }}" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-900 text-white font-bold text-xs flex items-center justify-center gap-2">
+                            <a href="tel:{{ $hostPhone }}" class="btn-theme-primary w-full py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm">
                                 <span>تماس مستقیم با میزبان: {{ $hostPhone }}</span>
                             </a>
                         </div>
                     @endif
                 </div>
+                @endif
 
                 <button type="button" @click="chatModalOpen = false" class="w-full py-2.5 rounded-xl bg-gray-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold text-xs cursor-pointer">
                     متوجه شدم

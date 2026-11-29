@@ -137,6 +137,15 @@ class RentalController extends Controller
         $selectedDefaultRules = array_values(array_intersect($allRules, $defaultRuleKeys));
         $existingCustomRules = array_values(array_diff($allRules, $defaultRuleKeys));
 
+        // سیاست‌های لغو رزرو (پیش‌فرض: متعادل)
+        $cancellationPolicyService = app(\Modules\Properties\Services\CancellationPolicyService::class);
+        $cancellationPolicies = $cancellationPolicyService->getPolicies();
+        $cancellationCommonRules = $cancellationPolicyService->getCommonRules();
+        $selectedPolicyKey = $rentalConfig->cancellation_policy_key ?: $cancellationPolicyService->getDefaultPolicyKey();
+        if (!array_key_exists($selectedPolicyKey, $cancellationPolicies)) {
+            $selectedPolicyKey = $cancellationPolicyService->getDefaultPolicyKey();
+        }
+
         return view('properties::user.rental.config', compact(
             'property',
             'rentalConfig',
@@ -148,7 +157,10 @@ class RentalController extends Controller
             'weekDays',
             'specialPrices',
             'isWizard',
-            'pendingRevision'
+            'pendingRevision',
+            'cancellationPolicies',
+            'cancellationCommonRules',
+            'selectedPolicyKey'
         ));
     }
 
@@ -191,6 +203,7 @@ class RentalController extends Controller
             'custom_rules' => 'nullable|array',
             'custom_rules.*' => 'nullable|string|max:255',
             'cancellation_policy' => 'nullable|string',
+            'cancellation_policy_key' => 'required|in:easy,moderate,strict,peak,non_refundable',
             'special_prices' => 'nullable|array',
         ], [
             'max_guests.gte' => 'حداکثر ظرفیت مهمان (با نفرات اضافه) باید بزرگتر یا مساوی با ظرفیت استاندارد (:value نفر) باشد.',
@@ -239,6 +252,14 @@ class RentalController extends Controller
 
         $specialPricesData = $request->input('special_prices', []);
         unset($validated['special_prices']);
+
+        // همگام‌سازی متن خلاصه سیاست برای سازگاری با بخش‌های قدیمی
+        $policyService = app(\Modules\Properties\Services\CancellationPolicyService::class);
+        $allPolicies = $policyService->getPolicies();
+        $chosenPolicy = $allPolicies[$validated['cancellation_policy_key']] ?? null;
+        if ($chosenPolicy) {
+            $validated['cancellation_policy'] = 'سیاست ' . $chosenPolicy['label'] . ': ' . ($chosenPolicy['summary'] ?? '');
+        }
 
         $user = auth()->user();
         $canManagePublication = \Modules\Properties\Services\PropertyRevisionService::canManagePublication($user);

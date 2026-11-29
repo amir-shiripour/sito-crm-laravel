@@ -261,6 +261,9 @@ class RentalBookingService
             $deadlineHours = (int) PropertySetting::get('rental_payment_deadline_hours', 2);
             $paymentDeadline = $isInstant ? now()->addHours(max(1, $deadlineHours)) : null;
 
+            // اسنپ‌شات سیاست لغو رزرو در لحظه ثبت رزرو
+            $policySnapshot = app(CancellationPolicyService::class)->buildBookingSnapshot($property->rentalConfig);
+
             $booking = PropertyRentalBooking::create([
                 'booking_code'        => PropertyRentalBooking::generateBookingCode($property->id),
                 'property_id'         => $property->id,
@@ -283,18 +286,20 @@ class RentalBookingService
                 'commission_percent'  => $quote['commission_percent'],
                 'commission_amount'   => $quote['commission_amount'],
                 'host_payout_amount'  => $quote['host_payout_amount'],
-                'status'              => $defaultStatus,
-                'payment_status'      => PropertyRentalBooking::PAYMENT_UNPAID,
-                'payment_deadline_at' => $paymentDeadline,
-                'host_action_at'      => $isInstant ? now() : null,
-                'notes'               => $data['notes'] ?? null,
-                'guest_full_name'     => $data['guest_full_name'] ?? $client->full_name,
-                'guest_phone'         => $data['guest_phone'] ?? $client->phone,
-                'guest_national_code' => $data['guest_national_code'] ?? $client->national_code,
-                'meta'                => [
-                    'nights_breakdown' => $quote['nights_breakdown'],
-                    'created_source'   => 'web_single_property',
-                    'instant_booking'  => $isInstant,
+                'status'                  => $defaultStatus,
+                'payment_status'          => PropertyRentalBooking::PAYMENT_UNPAID,
+                'payment_deadline_at'     => $paymentDeadline,
+                'host_action_at'          => $isInstant ? now() : null,
+                'cancellation_policy_key' => $policySnapshot['key'] ?? 'moderate',
+                'notes'                   => $data['notes'] ?? null,
+                'guest_full_name'         => $data['guest_full_name'] ?? $client->full_name,
+                'guest_phone'             => $data['guest_phone'] ?? $client->phone,
+                'guest_national_code'     => $data['guest_national_code'] ?? $client->national_code,
+                'meta'                    => [
+                    'nights_breakdown'             => $quote['nights_breakdown'],
+                    'created_source'               => 'web_single_property',
+                    'instant_booking'              => $isInstant,
+                    'cancellation_policy_snapshot' => $policySnapshot,
                 ],
             ]);
 

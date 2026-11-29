@@ -155,7 +155,7 @@
             <div class="md:hidden flex items-center gap-2">
                 <button type="button" onclick="openAllFiltersDrawer('search')" class="flex-1 bg-[#F7F8F9] dark:bg-zinc-800/80 border border-[#ECECEE] dark:border-zinc-700/80 rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-right">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <svg class="w-4 h-4 text-[#007A5E] dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <svg class="w-4 h-4 text-theme-primary shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
                         </svg>
                         <div class="truncate flex flex-col gap-1">
@@ -176,7 +176,7 @@
 
                 <!-- Mobile Map Pill Toggle -->
                 <a href="{{ route('properties.map', request()->query()) }}" title="نمایش روی نقشه" class="h-11 px-3 rounded-2xl border border-[#ECECEE] dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center gap-1.5 shrink-0 text-xs font-bold shadow-2xs">
-                    <svg class="w-4 h-4 text-[#007A5E] dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <svg class="w-4 h-4 text-theme-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
                     </svg>
                     <span class="hidden xs:inline">نقشه</span>
@@ -189,8 +189,8 @@
 
                     {{-- 1. Destination / Keyword Pill --}}
                     <div class="relative" id="dest-dropdown-wrapper">
-                        <button type="button" onclick="toggleFilterDropdown('dest', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('city') || request('province') || request('search')) ? 'border-[#007A5E] bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-300 font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
-                            <svg class="w-4 h-4 {{ (request('city') || request('province') || request('search')) ? 'text-[#007A5E] dark:text-emerald-400' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <button type="button" onclick="toggleFilterDropdown('dest', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('city') || request('province') || request('search')) ? 'border-theme-primary bg-theme-light text-theme-primary font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
+                            <svg class="w-4 h-4 {{ (request('city') || request('province') || request('search')) ? 'text-theme-primary' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
                             </svg>
@@ -225,7 +225,7 @@
                                 </div>
                                 <div class="flex items-center justify-between pt-2 border-t border-[#ECECEE] dark:border-zinc-800">
                                     <a href="{{ request()->fullUrlWithQuery(['city' => null, 'province' => null, 'search' => null]) }}" class="text-[11px] font-bold text-rose-500 hover:text-rose-600">پاکسازی</a>
-                                    <button type="submit" class="bg-[#007A5E] hover:bg-[#005F48] text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">ثبت مقصد</button>
+                                    <button type="submit" class="btn-theme-primary text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">ثبت مقصد</button>
                                 </div>
                             </form>
                         </div>
@@ -233,8 +233,8 @@
 
                     {{-- 2. Date Picker Pill --}}
                     <div class="relative" id="date-dropdown-wrapper">
-                        <button type="button" onclick="toggleFilterDropdown('date', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('check_in') && request('check_out')) ? 'border-[#007A5E] bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-300 font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
-                            <svg class="w-4 h-4 {{ (request('check_in') && request('check_out')) ? 'text-[#007A5E] dark:text-emerald-400' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <button type="button" onclick="toggleFilterDropdown('date', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('check_in') && request('check_out')) ? 'border-theme-primary bg-theme-light text-theme-primary font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
+                            <svg class="w-4 h-4 {{ (request('check_in') && request('check_out')) ? 'text-theme-primary' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                             </svg>
                             <span>{{ (request('check_in') && request('check_out')) ? (request('check_in') . ' تا ' . request('check_out')) : 'تاریخ سفر' }}</span>
@@ -250,7 +250,7 @@
                                     <span>🗓️</span>
                                     <span>انتخاب تاریخ ورود و خروج</span>
                                 </span>
-                                <span id="calendar-month-name-display" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-[#007A5E] dark:text-emerald-300 text-xs font-black border border-emerald-200/60 dark:border-emerald-800/60">
+                                <span id="calendar-month-name-display" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-theme-light text-theme-primary text-xs font-black border border-theme-light">
                                     {{ $currentJalaliMonthName }} {{ $currentJalaliYear }}
                                 </span>
                             </div>
@@ -265,15 +265,15 @@
 
                             <div class="flex items-center justify-between pt-2 border-t border-[#ECECEE] dark:border-zinc-800">
                                 <button type="button" onclick="clearSelectedDates()" class="text-[11px] font-bold text-rose-500 hover:text-rose-600">پاکسازی</button>
-                                <button type="button" onclick="applySelectedDates()" class="bg-[#007A5E] hover:bg-[#005F48] text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">تأیید تاریخ</button>
+                                <button type="button" onclick="applySelectedDates()" class="btn-theme-primary text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">تأیید تاریخ</button>
                             </div>
                         </div>
                     </div>
 
                     {{-- 3. Guests Pill --}}
                     <div class="relative" id="guests-dropdown-wrapper">
-                        <button type="button" onclick="toggleFilterDropdown('guests', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('guests') && (int)request('guests') > 0) ? 'border-[#007A5E] bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-300 font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
-                            <svg class="w-4 h-4 {{ (request('guests') && (int)request('guests') > 0) ? 'text-[#007A5E] dark:text-emerald-400' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <button type="button" onclick="toggleFilterDropdown('guests', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('guests') && (int)request('guests') > 0) ? 'border-theme-primary bg-theme-light text-theme-primary font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
+                            <svg class="w-4 h-4 {{ (request('guests') && (int)request('guests') > 0) ? 'text-theme-primary' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                             </svg>
                             <span>{{ (request('guests') && (int)request('guests') > 0) ? ('تا ' . request('guests') . ' نفر') : 'تعداد نفرات' }}</span>
@@ -302,7 +302,7 @@
                                 </div>
                                 <div class="flex items-center justify-between pt-2 border-t border-[#ECECEE] dark:border-zinc-800">
                                     <a href="{{ request()->fullUrlWithQuery(['guests' => null]) }}" class="text-[11px] font-bold text-rose-500 hover:text-rose-600">حذف</a>
-                                    <button type="submit" class="bg-[#007A5E] hover:bg-[#005F48] text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">اعمال ظرفیت</button>
+                                    <button type="submit" class="btn-theme-primary text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">اعمال ظرفیت</button>
                                 </div>
                             </form>
                         </div>
@@ -311,8 +311,8 @@
                     {{-- 4. Property Type Pill --}}
                     @if($rentalModeEnabled)
                         <div class="relative" id="type-dropdown-wrapper">
-                            <button type="button" onclick="toggleFilterDropdown('type', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ request('property_type') ? 'border-[#007A5E] bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-300 font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
-                                <svg class="w-4 h-4 {{ request('property_type') ? 'text-[#007A5E] dark:text-emerald-400' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <button type="button" onclick="toggleFilterDropdown('type', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ request('property_type') ? 'border-theme-primary bg-theme-light text-theme-primary font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
+                                <svg class="w-4 h-4 {{ request('property_type') ? 'text-theme-primary' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
                                 </svg>
                                 <span>{{ request('property_type') ? ($rentalPropertyTypes[request('property_type')]['label'] ?? request('property_type')) : 'نوع اقامتگاه' }}</span>
@@ -323,11 +323,11 @@
 
                             {{-- Type Dropdown Menu --}}
                             <div id="type-dropdown-menu" class="hidden absolute right-0 top-full mt-2 w-56 bg-white dark:bg-zinc-900 border border-[#ECECEE] dark:border-zinc-800 rounded-2xl shadow-xl p-3 z-50 font-sans space-y-1.5">
-                                <a href="{{ request()->fullUrlWithQuery(['property_type' => null, 'page' => null]) }}" class="block px-3 py-2 rounded-xl text-xs {{ !request('property_type') ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#007A5E] font-black' : 'text-zinc-700 dark:text-zinc-300 hover:bg-[#F7F8F9] dark:hover:bg-zinc-800' }} transition-colors">
+                                <a href="{{ request()->fullUrlWithQuery(['property_type' => null, 'page' => null]) }}" class="block px-3 py-2 rounded-xl text-xs {{ !request('property_type') ? 'bg-theme-light text-theme-primary font-black' : 'text-zinc-700 dark:text-zinc-300 hover:bg-[#F7F8F9] dark:hover:bg-zinc-800' }} transition-colors">
                                     همه انواع اقامتگاه
                                 </a>
                                 @foreach($rentalPropertyTypes as $tKey => $tConfig)
-                                    <a href="{{ request()->fullUrlWithQuery(['property_type' => $tKey, 'page' => null]) }}" class="block px-3 py-2 rounded-xl text-xs {{ request('property_type') == $tKey ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#007A5E] font-black' : 'text-zinc-700 dark:text-zinc-300 hover:bg-[#F7F8F9] dark:hover:bg-zinc-800' }} transition-colors">
+                                    <a href="{{ request()->fullUrlWithQuery(['property_type' => $tKey, 'page' => null]) }}" class="block px-3 py-2 rounded-xl text-xs {{ request('property_type') == $tKey ? 'bg-theme-light text-theme-primary font-black' : 'text-zinc-700 dark:text-zinc-300 hover:bg-[#F7F8F9] dark:hover:bg-zinc-800' }} transition-colors">
                                         {{ $tConfig['label'] ?? $tKey }}
                                     </a>
                                 @endforeach
@@ -337,8 +337,8 @@
 
                     {{-- 5. Price Range Pill --}}
                     <div class="relative" id="price-dropdown-wrapper">
-                        <button type="button" onclick="toggleFilterDropdown('price', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('min_price') || request('max_price')) ? 'border-[#007A5E] bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-300 font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
-                            <svg class="w-4 h-4 {{ (request('min_price') || request('max_price')) ? 'text-[#007A5E] dark:text-emerald-400' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <button type="button" onclick="toggleFilterDropdown('price', event)" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border {{ (request('min_price') || request('max_price')) ? 'border-theme-primary bg-theme-light text-theme-primary font-black' : 'border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 font-bold' }} text-xs transition-colors">
+                            <svg class="w-4 h-4 {{ (request('min_price') || request('max_price')) ? 'text-theme-primary' : 'text-zinc-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
                             <span>{{ (request('min_price') || request('max_price')) ? 'قیمت تعیین‌شده' : 'قیمت هر شب' }}</span>
@@ -363,7 +363,7 @@
                                 </div>
                                 <div class="flex items-center justify-between pt-2 border-t border-[#ECECEE] dark:border-zinc-800">
                                     <a href="{{ request()->fullUrlWithQuery(['min_price' => null, 'max_price' => null]) }}" class="text-[11px] font-bold text-rose-500 hover:text-rose-600">حذف</a>
-                                    <button type="submit" class="bg-[#007A5E] hover:bg-[#005F48] text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">اعمال قیمت</button>
+                                    <button type="submit" class="btn-theme-primary text-white px-4 py-1.5 rounded-xl font-bold text-xs transition-colors shadow-xs">اعمال قیمت</button>
                                 </div>
                             </form>
                         </div>
@@ -389,7 +389,7 @@
                         </svg>
                         <span>فیلترها</span>
                         @if(count($activeFilterPills) > 0)
-                            <span class="w-4 h-4 rounded-full bg-[#007A5E] text-white text-[10px] font-black flex items-center justify-center font-sans">
+                            <span class="w-4 h-4 rounded-full bg-theme-primary text-white text-[10px] font-black flex items-center justify-center font-sans">
                                 {{ count($activeFilterPills) }}
                             </span>
                         @endif
@@ -400,7 +400,7 @@
                 {{-- Left Side: Map Toggle Pill --}}
                 <div class="flex items-center gap-2 shrink-0">
                     <a href="{{ route('properties.map', request()->query()) }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#ECECEE] dark:border-zinc-800 bg-white dark:bg-zinc-800/90 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-xs font-bold transition-all shadow-xs group">
-                        <svg class="w-4 h-4 text-[#007A5E] dark:text-emerald-400 group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <svg class="w-4 h-4 text-theme-primary group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
                         </svg>
                         <span>نمایش نقشه</span>
@@ -456,7 +456,7 @@
                         $isActiveSort = ($activeSort === $sKey);
                         $sortUrl = request()->fullUrlWithQuery(['sort' => $sKey, 'page' => null]);
                     @endphp
-                    <a href="{{ $sortUrl }}" class="sort-pill px-3 py-1.5 rounded-xl shrink-0 transition-colors select-none {{ $isActiveSort ? 'bg-[#007A5E] text-white font-bold shadow-xs' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-medium' }}">
+                    <a href="{{ $sortUrl }}" class="sort-pill px-3 py-1.5 rounded-xl shrink-0 transition-colors select-none {{ $isActiveSort ? 'btn-theme-primary text-white font-bold shadow-xs' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-medium' }}">
                         {{ $sLabel }}
                     </a>
                 @endforeach
@@ -508,6 +508,30 @@
                         $coverUrl = asset('images/property-placeholder.svg');
                     }
 
+                    // ساخت آرایه تصاویر کارت: عکس کاور + حداکثر ۵ عکس گالری
+                    $cardImages = [];
+                    if (!empty($property->cover_image)) {
+                        $cardImages[] = $coverUrl;
+                    }
+                    $galleryCount = 0;
+                    foreach ($property->images ?? collect() as $gImg) {
+                        $gPath = $gImg->path ?? ($gImg->image_path ?? '');
+                        if (empty($gPath)) {
+                            continue;
+                        }
+                        $gUrl = str_starts_with($gPath, 'http') ? $gPath : asset('storage/' . $gPath);
+                        if (!in_array($gUrl, $cardImages, true)) {
+                            $cardImages[] = $gUrl;
+                            $galleryCount++;
+                            if ($galleryCount >= 5) {
+                                break;
+                            }
+                        }
+                    }
+                    if (empty($cardImages)) {
+                        $cardImages[] = $coverUrl;
+                    }
+
                     $basePrice = $rentalConfig?->price_per_night ?: ($property->rent_price ?: $property->price);
                     $lastMinuteInfo = $rentalConfig ? $rentalConfig->getLastMinutePricingInfo($property) : null;
                     $hasDiscount = $lastMinuteInfo && $lastMinuteInfo['is_active'];
@@ -547,8 +571,26 @@
                     <a href="{{ $propertyShowUrl }}" class="flex flex-col justify-between h-full">
                         <div>
                             {{-- Image Container --}}
-                            <div class="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F7F8F9] dark:bg-zinc-800 mb-2.5 sm:mb-3 border border-[#ECECEE]/60 dark:border-zinc-800/60">
-                                <img src="{{ $coverUrl }}" alt="{{ $property->title }}" onerror="this.onerror=null; this.src='{{ asset('images/property-placeholder.svg') }}';" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy">
+                            <div class="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F7F8F9] dark:bg-zinc-800 mb-2.5 sm:mb-3 border border-[#ECECEE]/60 dark:border-zinc-800/60"
+                                 data-card-gallery='@json($cardImages)' data-gallery-idx="0">
+                                <img data-card-main-img src="{{ $cardImages[0] }}" alt="{{ $property->title }}" onerror="this.onerror=null; this.src='{{ asset('images/property-placeholder.svg') }}';" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy">
+
+                                @if(count($cardImages) > 1)
+                                    <button type="button" onclick="cycleCardGallery(event, this, -1)" aria-label="تصویر قبلی"
+                                            class="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/40 hover:bg-black/65 text-white flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                                    </button>
+                                    <button type="button" onclick="cycleCardGallery(event, this, 1)" aria-label="تصویر بعدی"
+                                            class="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/40 hover:bg-black/65 text-white flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                                    </button>
+                                    <div class="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 backdrop-blur-[2px]">
+                                        @foreach($cardImages as $gIdx => $gUrl)
+                                            <span data-gallery-dot onclick="cycleCardGallery(event, this, 0, {{ $gIdx }})"
+                                                  class="{{ $gIdx === 0 ? 'w-2 h-1.5 rounded-full bg-white shadow-xs' : 'w-1.5 h-1.5 rounded-full bg-white/55 hover:bg-white/80' }} transition-all cursor-pointer"></span>
+                                        @endforeach
+                                    </div>
+                                @endif
                                 
                                 {{-- Favorite Heart Button (Synchronized with localStorage) --}}
                                 <button type="button" onclick="event.preventDefault(); event.stopPropagation(); toggleCardFavorite('{{ $property->id }}')" class="fav-btn-{{ $property->id }} absolute top-2.5 left-2.5 w-8 h-8 rounded-full bg-white/90 dark:bg-zinc-900/90 text-zinc-600 dark:text-zinc-300 flex items-center justify-center hover:scale-110 active:scale-95 transition-all shadow-sm z-10" title="نشان کردن اقامتگاه">
@@ -559,14 +601,14 @@
 
                                 {{-- Special Badge --}}
                                 @if(!empty($property->is_special) || (!empty($property->meta) && !empty($property->meta['is_special'])))
-                                    <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] sm:text-[11px] font-bold shadow-sm font-sans">
+                                    <span class="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] sm:text-[11px] font-bold shadow-sm font-sans">
                                         ویژه
                                     </span>
                                 @endif
 
                                 {{-- Instant Booking Badge (لایتنینگ زرد/سبز مطابق جاباما) --}}
                                 @if($rentalConfig && $rentalConfig->instant_booking)
-                                    <span class="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 text-[10px] sm:text-[11px] font-black shadow-xs backdrop-blur-xs font-sans">
+                                    <span class="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 text-[10px] sm:text-[11px] font-black shadow-xs backdrop-blur-xs font-sans">
                                         <span class="text-xs">⚡</span>
                                         <span>رزرو آنی</span>
                                     </span>
@@ -655,7 +697,7 @@
                     <p class="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto mb-5 leading-relaxed">
                         می‌توانید فیلترهای انتخابی (شهر، تاریخ، محدوده قیمت یا نوع اقامتگاه) را تغییر داده یا تمام اقامتگاه‌های موجود را مشاهده نمایید.
                     </p>
-                    <a href="{{ route('properties.index') }}" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#007A5E] hover:bg-[#005F48] text-white text-xs font-bold transition-colors shadow-sm">
+                    <a href="{{ route('properties.index') }}" class="btn-theme-primary inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-white text-xs font-bold transition-colors shadow-sm">
                         <span>مشاهده تمام اقامتگاه‌ها</span>
                     </a>
                 </div>
@@ -677,25 +719,25 @@
                 اقامتگاه‌های محبوب و مقاصد پرطرفدار در شمال و لفور:
             </h4>
             <div class="flex items-center gap-2 flex-wrap text-xs font-medium">
-                <a href="{{ route('properties.index', ['city' => 'لفور']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover:bg-[#ECFDF5] hover:text-[#007A5E] dark:hover:bg-emerald-950/40 text-zinc-600 dark:text-zinc-300 transition-colors">
+                <a href="{{ route('properties.index', ['city' => 'لفور']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover-bg-theme-light hover-text-theme-primary text-zinc-600 dark:text-zinc-300 transition-colors">
                     اجاره ویلا در لفور
                 </a>
-                <a href="{{ route('properties.index', ['property_type' => 'swiss_cottage']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover:bg-[#ECFDF5] hover:text-[#007A5E] dark:hover:bg-emerald-950/40 text-zinc-600 dark:text-zinc-300 transition-colors">
+                <a href="{{ route('properties.index', ['property_type' => 'swiss_cottage']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover-bg-theme-light hover-text-theme-primary text-zinc-600 dark:text-zinc-300 transition-colors">
                     کلبه‌های چوبی و سوئیسی
                 </a>
-                <a href="{{ route('properties.index', ['city' => 'سوادکوه']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover:bg-[#ECFDF5] hover:text-[#007A5E] dark:hover:bg-emerald-950/40 text-zinc-600 dark:text-zinc-300 transition-colors">
+                <a href="{{ route('properties.index', ['city' => 'سوادکوه']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover-bg-theme-light hover-text-theme-primary text-zinc-600 dark:text-zinc-300 transition-colors">
                     اقامتگاه‌های سوادکوه
                 </a>
-                <a href="{{ route('properties.index', ['instant_booking' => '1']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover:bg-[#ECFDF5] hover:text-[#007A5E] dark:hover:bg-emerald-950/40 text-zinc-600 dark:text-zinc-300 transition-colors">
+                <a href="{{ route('properties.index', ['instant_booking' => '1']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover-bg-theme-light hover-text-theme-primary text-zinc-600 dark:text-zinc-300 transition-colors">
                     اقامتگاه‌های رزرو قطعی آنی
                 </a>
-                <a href="{{ route('properties.index', ['property_type' => 'eco_lodge']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover:bg-[#ECFDF5] hover:text-[#007A5E] dark:hover:bg-emerald-950/40 text-zinc-600 dark:text-zinc-300 transition-colors">
+                <a href="{{ route('properties.index', ['property_type' => 'eco_lodge']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover-bg-theme-light hover-text-theme-primary text-zinc-600 dark:text-zinc-300 transition-colors">
                     اقامتگاه‌های بوم‌گردی شمال
                 </a>
-                <a href="{{ route('properties.index', ['city' => 'شیرگاه']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover:bg-[#ECFDF5] hover:text-[#007A5E] dark:hover:bg-emerald-950/40 text-zinc-600 dark:text-zinc-300 transition-colors">
+                <a href="{{ route('properties.index', ['city' => 'شیرگاه']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover-bg-theme-light hover-text-theme-primary text-zinc-600 dark:text-zinc-300 transition-colors">
                     اجاره سوئیت در شیرگاه
                 </a>
-                <a href="{{ route('properties.index', ['has_discount' => '1']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover:bg-[#ECFDF5] hover:text-[#007A5E] dark:hover:bg-emerald-950/40 text-zinc-600 dark:text-zinc-300 transition-colors">
+                <a href="{{ route('properties.index', ['has_discount' => '1']) }}" class="px-3 py-1.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800/80 hover-bg-theme-light hover-text-theme-primary text-zinc-600 dark:text-zinc-300 transition-colors">
                     اقامتگاه‌های تخفیف‌دار
                 </a>
             </div>
@@ -854,7 +896,7 @@
             <a href="{{ route('properties.index') }}" class="px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 font-bold text-xs hover:bg-rose-100 transition-colors">
                 پاکسازی همه
             </a>
-            <button type="button" onclick="document.getElementById('drawer-filter-form').submit()" class="flex-1 bg-[#007A5E] hover:bg-[#005F48] text-white py-2.5 rounded-xl font-black text-xs transition-colors shadow-sm">
+            <button type="button" onclick="document.getElementById('drawer-filter-form').submit()" class="btn-theme-primary flex-1 text-white py-2.5 rounded-xl font-black text-xs transition-colors shadow-sm">
                 اعمال فیلترها ({{ $displayProperties->total() }} اقامتگاه)
             </button>
         </div>
@@ -988,11 +1030,11 @@
                 baseClass += 'text-zinc-300 dark:text-zinc-600 cursor-not-allowed';
                 dayBtn.disabled = true;
             } else if (isStart || isEnd) {
-                // Solid green for check-in & check-out
-                baseClass += 'bg-[#007A5E] text-white font-black shadow-sm scale-105';
+                // Solid theme primary for check-in & check-out
+                baseClass += 'btn-theme-primary text-white font-black shadow-sm scale-105';
             } else if (isInRange) {
-                // Soft light emerald tint for intermediate days
-                baseClass += 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 border border-emerald-200/40';
+                // Soft light theme tint for intermediate days
+                baseClass += 'bg-theme-light text-theme-primary border border-theme-light';
             } else {
                 baseClass += 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800';
             }
@@ -1215,6 +1257,39 @@
             });
         });
     }
+
+    window.cycleCardGallery = function(event, btnEl, delta, exactIdx = null) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        const wrapper = btnEl.closest('[data-card-gallery]');
+        if (!wrapper) return;
+        let imgs = [];
+        try {
+            imgs = JSON.parse(wrapper.getAttribute('data-card-gallery') || '[]');
+        } catch (e) {}
+        if (imgs.length <= 1) return;
+
+        let currentIdx = parseInt(wrapper.getAttribute('data-gallery-idx') || '0', 10);
+        if (isNaN(currentIdx)) currentIdx = 0;
+
+        let nextIdx = exactIdx !== null ? exactIdx : (currentIdx + delta + imgs.length) % imgs.length;
+        wrapper.setAttribute('data-gallery-idx', String(nextIdx));
+
+        const imgEl = wrapper.querySelector('img[data-card-main-img]');
+        if (imgEl && imgs[nextIdx]) {
+            imgEl.src = imgs[nextIdx];
+        }
+
+        wrapper.querySelectorAll('[data-gallery-dot]').forEach((dot, idx) => {
+            if (idx === nextIdx) {
+                dot.className = 'w-2 h-1.5 rounded-full bg-white shadow-xs transition-all cursor-pointer';
+            } else {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-white/55 hover:bg-white/80 transition-all cursor-pointer';
+            }
+        });
+    };
 
     document.addEventListener('DOMContentLoaded', function() {
         renderJalaliCalendarGrid();

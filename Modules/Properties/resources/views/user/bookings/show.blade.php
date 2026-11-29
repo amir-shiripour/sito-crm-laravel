@@ -211,6 +211,34 @@
                 </div>
             @endif
 
+            {{-- سیاست لغو رزرو ثبت‌شده روی این رزرو --}}
+            @php
+                $bookingPolicy = app(\Modules\Properties\Services\CancellationPolicyService::class)->resolveForBooking($booking);
+            @endphp
+            <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 sm:p-5 border border-gray-100 dark:border-gray-700 text-xs space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-black text-gray-900 dark:text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                        سیاست لغو رزرو ثبت‌شده: {{ $bookingPolicy['label'] }}
+                    </span>
+                </div>
+                @if(!empty($bookingPolicy['description']))
+                    <p class="text-gray-600 dark:text-gray-300 leading-relaxed">{{ $bookingPolicy['description'] }}</p>
+                @elseif(!empty($bookingPolicy['tiers']))
+                    <div class="space-y-1.5">
+                        @foreach($bookingPolicy['tiers'] as $tier)
+                            <div class="flex items-start gap-2 text-gray-600 dark:text-gray-300 leading-relaxed">
+                                <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ $tier['color'] === 'emerald' ? 'bg-emerald-500' : ($tier['color'] === 'amber' ? 'bg-amber-500' : 'bg-rose-500') }}"></span>
+                                <span>
+                                    <strong class="text-gray-800 dark:text-gray-100">{{ $tier['title'] }} ({{ $tier['time'] }}):</strong>
+                                    {{ $tier['text'] }}
+                                </span>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
         </div>
 
         {{-- ستون مالی و بازه اقامت --}}

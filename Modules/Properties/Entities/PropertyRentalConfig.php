@@ -23,6 +23,7 @@ class PropertyRentalConfig extends Model
         'discount_percent' => null,
         'old_daily_rate' => null,
         'instant_booking' => false,
+        'cancellation_policy_key' => 'moderate',
     ];
 
     protected $fillable = [
@@ -45,6 +46,7 @@ class PropertyRentalConfig extends Model
         'min_stay_nights',
         'house_rules',
         'cancellation_policy',
+        'cancellation_policy_key',
         'instant_booking',
     ];
 

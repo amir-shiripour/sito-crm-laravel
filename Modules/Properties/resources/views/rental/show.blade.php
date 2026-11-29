@@ -1123,18 +1123,47 @@
                         </div>
                     </div>
 
-                    {{-- مقررات لغو رزرو (تنها در صورت ثبت و تعیین در تنظیمات نمایش داده می‌شود) --}}
-                    @if(!empty(trim($config?->cancellation_policy ?? '')))
-                        <div class="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 text-xs space-y-1.5">
-                            <div class="flex items-center gap-2">
+                    {{-- سیاست لغو رزرو اقامتگاه --}}
+                    @php
+                        $activePolicy = app(\Modules\Properties\Services\CancellationPolicyService::class)->resolveForProperty($config);
+                    @endphp
+                    <div class="p-4 sm:p-5 rounded-2xl bg-gray-50/80 dark:bg-zinc-900/70 border border-gray-200/80 dark:border-zinc-800 text-xs space-y-3">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                                <strong class="text-amber-900 dark:text-amber-200 block font-bold text-xs sm:text-sm">مقررات لغو رزرو:</strong>
+                                <strong class="text-gray-900 dark:text-zinc-100 font-black text-xs sm:text-sm">
+                                    مقررات لغو رزرو
+                                </strong>
+                                <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-bold">
+                                    {{ $activePolicy['label'] }}
+                                </span>
                             </div>
-                            <p class="text-amber-800/90 dark:text-amber-300/90 leading-relaxed font-sans whitespace-pre-line text-xs sm:text-sm">
-                                {{ trim($config->cancellation_policy) }}
-                            </p>
+                            <button type="button"
+                                    onclick="window.dispatchEvent(new CustomEvent('open-cancellation-policy-modal', { detail: { key: '{{ $activePolicy['key'] }}' } }))"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-xs font-bold transition-colors cursor-pointer">
+                                <span>مشاهده جزئیات و سایر سیاست‌ها</span>
+                                <svg class="w-3.5 h-3.5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                            </button>
                         </div>
-                    @endif
+                        @if(!empty($activePolicy['description']))
+                            <p class="text-gray-700 dark:text-zinc-300 leading-relaxed font-sans text-xs sm:text-sm">
+                                {{ $activePolicy['description'] }}
+                            </p>
+                        @elseif(!empty($activePolicy['tiers']))
+                            <div class="space-y-2 pt-1">
+                                @foreach($activePolicy['tiers'] as $tier)
+                                    <div class="flex items-start gap-2 text-xs text-gray-600 dark:text-zinc-300 leading-relaxed">
+                                        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ $tier['color'] === 'emerald' ? 'bg-emerald-500' : ($tier['color'] === 'amber' ? 'bg-amber-500' : 'bg-rose-500') }}"></span>
+                                        <span>
+                                            <strong class="text-gray-800 dark:text-zinc-100">{{ $tier['title'] }} ({{ $tier['time'] }}):</strong>
+                                            {{ $tier['text'] }}
+                                        </span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                    @include('properties::partials.cancellation-policy-modal', ['activePolicyKey' => $activePolicy['key'] ?? 'moderate'])
                 </div>
 
                 {{-- ۱۳. اقامتگاه‌های مشابه در لفور --}}

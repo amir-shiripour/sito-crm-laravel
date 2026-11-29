@@ -391,7 +391,20 @@
                 </div>
             </div>
 
-            @if(!empty($cancellationRulesText))
+            @if(!empty($cancellationPolicyData))
+                <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/60 text-amber-950 text-xs leading-relaxed space-y-1">
+                    <span class="font-black text-amber-900 block">سیاست لغو رزرو ({{ $cancellationPolicyData['label'] }}):</span>
+                    @if(!empty($cancellationPolicyData['description']))
+                        <p class="text-[11px] leading-relaxed">{{ $cancellationPolicyData['description'] }}</p>
+                    @elseif(!empty($cancellationPolicyData['tiers']))
+                        <ul class="space-y-1 text-[11px] list-disc list-inside">
+                            @foreach($cancellationPolicyData['tiers'] as $tier)
+                                <li><strong>{{ $tier['title'] }} ({{ $tier['time'] }}):</strong> {{ $tier['text'] }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            @elseif(!empty($cancellationRulesText))
                 <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/60 text-amber-950 text-xs font-bold leading-relaxed space-y-0.5">
                     <span class="font-black text-amber-900 block">شرایط و قوانین کنسلی:</span>
                     <p class="text-[11px] leading-relaxed">{{ $cancellationRulesText }}</p>

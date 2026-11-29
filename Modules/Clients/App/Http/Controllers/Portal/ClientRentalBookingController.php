@@ -210,7 +210,8 @@ class ClientRentalBookingController extends Controller
             ], $bankAccounts)),
         ];
 
-        // قوانین کنسلی اقامتگاه: فقط در صورتی که متن اختصاصی برای ملک یا در تنظیمات کل سیستم ثبت شده باشد
+        // قوانین کنسلی اقامتگاه (اسنپ‌شات ثبت‌شده روی رزرو یا فال‌بک به سیاست اقامتگاه)
+        $cancellationPolicyData = app(\Modules\Properties\Services\CancellationPolicyService::class)->resolveForBooking($booking);
         $rentalConfig = $booking->property?->rentalConfig;
         $propertyCancellation = trim($rentalConfig?->cancellation_policy ?? '');
         $globalCancellation = trim(PropertySetting::get('rental_default_cancellation_policy', ''));
@@ -246,6 +247,7 @@ class ClientRentalBookingController extends Controller
             'onlineGateways',
             'bankAccounts',
             'cancellationRulesText',
+            'cancellationPolicyData',
             'rentalDisplaySettings',
             'checkInTime',
             'checkOutTime'
@@ -282,6 +284,7 @@ class ClientRentalBookingController extends Controller
         $siteTitle = !empty(trim((string)$siteTitle)) ? trim((string)$siteTitle) : config('app.name', 'سامانه رزرواسیون اقامتگاه');
 
         // قوانین کنسلی اقامتگاه
+        $cancellationPolicyData = app(\Modules\Properties\Services\CancellationPolicyService::class)->resolveForBooking($booking);
         $rentalConfig = $booking->property?->rentalConfig;
         $propertyCancellation = trim($rentalConfig?->cancellation_policy ?? '');
         $globalCancellation = trim(PropertySetting::get('rental_default_cancellation_policy', ''));
@@ -318,6 +321,7 @@ class ClientRentalBookingController extends Controller
             'currencyLabel',
             'rentalDisplaySettings',
             'cancellationRulesText',
+            'cancellationPolicyData',
             'checkInTime',
             'checkOutTime',
             'contactPhone'

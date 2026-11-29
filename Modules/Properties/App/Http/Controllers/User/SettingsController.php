@@ -125,6 +125,12 @@ class SettingsController extends Controller
             ];
         }
 
+        // Rental Cancellation Policies (سیاست‌های لغو رزرو)
+        $cancellationPolicyService = app(\Modules\Properties\Services\CancellationPolicyService::class);
+        $rental_cancellation_policies = $cancellationPolicyService->getPolicies();
+        $rental_cancellation_common_rules = $cancellationPolicyService->getCommonRules();
+        $rental_default_cancellation_policy_key = $cancellationPolicyService->getDefaultPolicyKey();
+
         // Rental Display & Host Privacy Settings (تنظیمات نمایش جزئیات اقامتگاه، نقشه و تماس)
         $rental_show_host_box = PropertySetting::get('rental_show_host_box', 'all');
         $rental_host_show_avatar = PropertySetting::get('rental_host_show_avatar', 1);
@@ -261,6 +267,9 @@ class SettingsController extends Controller
             'rental_map_circle_radius',
             'rental_show_direct_call_btn',
             'rental_default_cancellation_policy',
+            'rental_cancellation_policies',
+            'rental_cancellation_common_rules',
+            'rental_default_cancellation_policy_key',
             'rental_hero_slides',
             'rental_hero_bg_image',
             'rental_hero_mobile_bg_image',
@@ -336,6 +345,9 @@ class SettingsController extends Controller
             'rental_map_circle_radius' => 'nullable|integer|min:50|max:5000',
             'rental_show_direct_call_btn' => 'nullable|in:all,confirmed_booking,none',
             'rental_default_cancellation_policy' => 'nullable|string',
+            'rental_default_cancellation_policy_key' => 'nullable|in:easy,moderate,strict,peak,non_refundable',
+            'rental_cancellation_policies' => 'nullable|array',
+            'rental_cancellation_common_rules' => 'nullable|array',
             'rental_hero_slides' => 'nullable|array',
             'rental_hero_slides.*.id' => 'nullable|string|max:100',
             'rental_hero_slides.*.title' => 'nullable|string|max:255',
@@ -457,6 +469,59 @@ class SettingsController extends Controller
                 }
             }
             PropertySetting::set('rental_host_tips', json_encode($cleanTips, JSON_UNESCAPED_UNICODE));
+        }
+
+        // Save Cancellation Policies Settings
+        if ($request->has('rental_default_cancellation_policy_key')) {
+            PropertySetting::set(
+                \Modules\Properties\Services\CancellationPolicyService::SETTING_DEFAULT_KEY,
+                $request->input('rental_default_cancellation_policy_key', 'moderate')
+            );
+        }
+        if ($request->has('rental_cancellation_policies') && is_array($request->rental_cancellation_policies)) {
+            $defaults = \Modules\Properties\Services\CancellationPolicyService::getDefaultPolicies();
+            $cleanPolicies = [];
+            foreach ($defaults as $pKey => $def) {
+                $inputPol = $request->rental_cancellation_policies[$pKey] ?? [];
+                $tiers = [];
+                if (isset($inputPol['tiers']) && is_array($inputPol['tiers'])) {
+                    foreach ($inputPol['tiers'] as $tier) {
+                        $tTitle = trim((string) ($tier['title'] ?? ''));
+                        $tText = trim((string) ($tier['text'] ?? ''));
+                        if ($tTitle !== '' || $tText !== '') {
+                            $tiers[] = [
+                                'color' => in_array($tier['color'] ?? '', ['emerald', 'amber', 'rose'], true) ? $tier['color'] : 'emerald',
+                                'title' => $tTitle,
+                                'time'  => trim((string) ($tier['time'] ?? '۱۲ ظهر')),
+                                'text'  => $tText,
+                            ];
+                        }
+                    }
+                } else {
+                    $tiers = $def['tiers'];
+                }
+
+                $cleanPolicies[$pKey] = [
+                    'key'         => $pKey,
+                    'label'       => trim((string) ($inputPol['label'] ?? '')) ?: $def['label'],
+                    'badge_color' => $def['badge_color'],
+                    'summary'     => trim((string) ($inputPol['summary'] ?? '')) ?: $def['summary'],
+                    'description' => trim((string) ($inputPol['description'] ?? ($def['description'] ?? ''))),
+                    'note'        => trim((string) ($inputPol['note'] ?? ($def['note'] ?? ''))),
+                    'tiers'       => $tiers,
+                ];
+            }
+            PropertySetting::set(
+                \Modules\Properties\Services\CancellationPolicyService::SETTING_POLICIES,
+                json_encode($cleanPolicies, JSON_UNESCAPED_UNICODE)
+            );
+        }
+        if ($request->has('rental_cancellation_common_rules') && is_array($request->rental_cancellation_common_rules)) {
+            $cleanCommon = array_values(array_filter(array_map(fn($r) => trim((string) $r), $request->rental_cancellation_common_rules)));
+            PropertySetting::set(
+                \Modules\Properties\Services\CancellationPolicyService::SETTING_COMMON_RULES,
+                json_encode($cleanCommon, JSON_UNESCAPED_UNICODE)
+            );
         }
 
         // Save Rental Property Types Settings
