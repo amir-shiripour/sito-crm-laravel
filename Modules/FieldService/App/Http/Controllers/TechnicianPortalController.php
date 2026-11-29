@@ -23,7 +23,7 @@ class TechnicianPortalController extends Controller
         $user = auth()->user();
         $technician = null;
 
-        if ($user) {
+        if ($user && $user->hasRole('technician')) {
             $technician = Technician::where('user_id', $user->id)->first();
 
             // Fallback match by mobile if user_id was not linked yet
@@ -32,14 +32,6 @@ class TechnicianPortalController extends Controller
                 if ($technician) {
                     $technician->user_id = $user->id;
                     $technician->save();
-
-                    // Assign role
-                    $role = Role::firstOrCreate(['name' => 'technician', 'guard_name' => 'web'], [
-                        'display_name' => 'متخصص و تکنسین فنی',
-                    ]);
-                    if (!$user->hasRole('technician')) {
-                        $user->assignRole($role);
-                    }
                 }
             }
         }

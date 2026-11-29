@@ -1,6 +1,6 @@
 @extends('layouts.user')
 
-@section('title', 'مدیریت متخصصین و ناوگان فنی')
+@section('title', 'تکنسین ها')
 
 @section('content')
 <div class="space-y-4 font-sans">

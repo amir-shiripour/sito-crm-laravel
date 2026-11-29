@@ -16,6 +16,7 @@
     $isRestrictedTech = false;
     $showTechnicianContractsTab = false;
     $pendingTechContractsCount = 0;
+
     if ($fieldServiceActive && $user->hasRole('technician')) {
         $techRecord = \Modules\FieldService\App\Models\Technician::where('user_id', $user->id)->first();
         $techMobile = $techRecord?->mobile ?: $user->mobile;
@@ -48,12 +49,15 @@
         }
     }
 
-    $defaultTab = session(
-        'active_tab',
-        $pendingTechContractsCount > 0
-            ? 'contracts'
-            : ($showInitialVerificationTab ? 'verification' : 'profile')
-    );
+    $requestedTab = request()->query('tab');
+    $defaultTab = ($requestedTab === 'contracts' && $showTechnicianContractsTab)
+        ? 'contracts'
+        : session(
+            'active_tab',
+            $pendingTechContractsCount > 0
+                ? 'contracts'
+                : ($showInitialVerificationTab ? 'verification' : 'profile')
+        );
 @endphp
 
 @section('content')

@@ -32,6 +32,8 @@ Route::middleware(['auth', \Modules\FieldService\App\Http\Middleware\EnsureTechn
     Route::middleware([\Modules\FieldService\App\Http\Middleware\EnsureNotTechnicianOnly::class])->group(function () {
         Route::get('/fleet', [FleetMonitoringController::class, 'index'])->name('fleet');
         Route::get('/technicians', [TechnicianManagementController::class, 'index'])->name('technicians.index');
+        Route::get('/technicians/create', [TechnicianManagementController::class, 'create'])->name('technicians.create');
+        Route::get('/technicians/{technician}/edit', [TechnicianManagementController::class, 'edit'])->name('technicians.edit');
         Route::get('/buildings', [BuildingsManagementController::class, 'index'])->name('buildings.index');
         Route::get('/vendors', [VendorsManagementController::class, 'index'])->name('vendors.index');
         Route::get('/settlements/export-batch', [SettlementsController::class, 'exportBatch'])->name('settlements.export');

@@ -363,10 +363,7 @@
                 <div class="w-10 h-10 mx-auto rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center animate-pulse">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
                 </div>
-                <div class="text-xs font-bold text-slate-800 dark:text-white">در حال رصد سفارش‌های جدید در محدوده شما...</div>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-                    سفارش‌ها بر اساس موقعیت فعلی و شعاع کاری شما نمایش داده می‌شوند.
-                </p>
+                <div class="text-xs font-bold text-slate-800 dark:text-white">در انتظار سفارش جدید...</div>
             </div>
             @endforelse
         </div>

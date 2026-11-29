@@ -12,6 +12,7 @@ use Modules\FieldService\App\Livewire\Admin\OrdersManager;
 use Modules\FieldService\App\Livewire\Admin\SectionsManager;
 use Modules\FieldService\App\Livewire\Admin\ServiceGroupsManager;
 use Modules\FieldService\App\Livewire\Admin\SettlementsManager;
+use Modules\FieldService\App\Livewire\Admin\TechnicianForm;
 use Modules\FieldService\App\Livewire\Admin\TechniciansManager;
 use Modules\FieldService\App\Livewire\Admin\VendorsManager;
 use Modules\FieldService\App\Livewire\B2B\BuildingPassport;
@@ -134,6 +135,7 @@ class FieldServiceServiceProvider extends ServiceProvider
         Livewire::component('fieldservice::fleet-live-map', FleetLiveMap::class);
         Livewire::component('fieldservice::orders-manager', OrdersManager::class);
         Livewire::component('fieldservice::technicians-manager', TechniciansManager::class);
+        Livewire::component('fieldservice::technician-form', TechnicianForm::class);
         Livewire::component('fieldservice::categories-manager', CategoriesManager::class);
         Livewire::component('fieldservice::sections-manager', SectionsManager::class);
         Livewire::component('fieldservice::service-groups-manager', ServiceGroupsManager::class);
