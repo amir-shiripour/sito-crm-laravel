@@ -30,9 +30,32 @@ class OtpLoginController extends Controller
         $user = $this->findUserByIdentifier($identifier);
 
         if (!$user) {
+            $canRegister = false;
+            $registerUrl = null;
+            try {
+                $regSetting = \Modules\Settings\Entities\Setting::where('key', 'registration')->first();
+                $regSettings = ($regSetting && $regSetting->value) ? (json_decode($regSetting->value, true) ?: []) : [];
+                $enabledRoleIds = collect($regSettings)
+                    ->filter(fn($s) => isset($s['enabled']) && $s['enabled'] == '1')
+                    ->keys();
+
+                if ($enabledRoleIds->isNotEmpty() && \Spatie\Permission\Models\Role::whereIn('id', $enabledRoleIds)->exists()) {
+                    $canRegister = true;
+                    $queryParams = filter_var($identifier, FILTER_VALIDATE_EMAIL)
+                        ? ['email' => $identifier]
+                        : ['mobile' => $identifier];
+                    $registerUrl = route('register', $queryParams);
+                }
+            } catch (\Throwable $e) {}
+
             return response()->json([
-                'success' => false,
-                'message' => 'حساب کاربری با این مشخصات یافت نشد.',
+                'success'      => false,
+                'not_found'    => true,
+                'can_register' => $canRegister,
+                'redirect_url' => $registerUrl,
+                'message'      => $canRegister
+                    ? 'حساب کاربری با این مشخصات یافت نشد. در حال انتقال به صفحه ثبت‌نام...'
+                    : 'حساب کاربری با این مشخصات یافت نشد.',
             ], 404);
         }
 

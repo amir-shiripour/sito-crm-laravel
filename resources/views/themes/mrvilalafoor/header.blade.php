@@ -26,6 +26,8 @@
     }
 @endphp
 
+@includeIf('themes.mrvilalafoor.partials.theme-palette')
+
 <!-- ============================================================= -->
 <!-- MR. VILA LAFOOR ULTRA-MINIMAL HEADER (76px, Pure Breathing Room) -->
 <!-- ============================================================= -->
@@ -38,14 +40,14 @@
                 @if($appLogo)
                     <img src="{{ $appLogo }}" alt="{{ $appName }}" class="w-9 h-9 object-contain rounded-xl">
                 @else
-                    <div class="w-9 h-9 rounded-xl bg-[#007A5E] dark:bg-emerald-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
+                    <div class="w-9 h-9 rounded-xl bg-theme-primary flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
                         </svg>
                     </div>
                 @endif
                 <div class="flex items-center">
-                    <span class="text-base sm:text-lg font-black tracking-tight text-[#18181B] dark:text-zinc-100 group-hover:text-[#007A5E] dark:group-hover:text-emerald-400 transition-colors">
+                    <span class="text-base sm:text-lg font-black tracking-tight text-[#18181B] dark:text-zinc-100 group-hover-text-theme-primary transition-colors">
                         {{ $appName }}
                     </span>
                 </div>
@@ -53,7 +55,7 @@
 
             {{-- Desktop Navigation Links --}}
             <nav class="hidden md:flex items-center gap-1 mr-4">
-                <a href="{{ route('properties.index') }}" class="px-3.5 py-2 rounded-xl text-xs font-bold {{ request()->routeIs('properties.*') ? 'text-[#007A5E] dark:text-emerald-400 bg-[#ECFDF5]/70 dark:bg-emerald-950/30' : 'text-zinc-700 dark:text-zinc-300 hover:text-[#007A5E] dark:hover:text-emerald-400 hover:bg-[#F7F8F9] dark:hover:bg-zinc-900' }} transition-colors">
+                <a href="{{ route('properties.index') }}" class="px-3.5 py-2 rounded-xl text-xs font-bold {{ request()->routeIs('properties.*') ? 'text-theme-primary bg-theme-light' : 'text-zinc-700 dark:text-zinc-300 hover-text-theme-primary hover:bg-[#F7F8F9] dark:hover:bg-zinc-900' }} transition-colors">
                     اقامتگاه‌ها
                 </a>
             </nav>
@@ -65,8 +67,8 @@
             {{-- Multi-Host Marketplace Call to Action (ثبت اقامتگاه / میزبان شوید) --}}
             @if($rentalMultiHostEnabled)
                 <a href="{{ $isHostRegistered ? route('user.properties.hosts.dashboard') : url('/register') }}" 
-                   class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#007A5E]/30 dark:border-emerald-500/30 bg-[#ECFDF5] dark:bg-emerald-950/40 hover:bg-[#007A5E]/10 dark:hover:bg-emerald-900/40 text-xs font-bold text-[#007A5E] dark:text-emerald-300 transition-colors">
-                    <svg class="w-4 h-4 text-[#007A5E] dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                   class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-theme-soft bg-theme-light hover-bg-theme-light text-xs font-bold text-theme-primary transition-colors">
+                    <svg class="w-4 h-4 text-theme-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
                     <span>{{ $isHostRegistered ? 'داشبورد میزبانی' : 'میزبان شوید' }}</span>
@@ -98,7 +100,7 @@
                     <button type="button" 
                             @click="open = !open" 
                             class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#ECECEE] dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
-                        <div class="w-7 h-7 rounded-lg bg-[#007A5E]/10 dark:bg-emerald-950/60 text-[#007A5E] dark:text-emerald-400 flex items-center justify-center font-bold text-xs">
+                        <div class="w-7 h-7 rounded-lg bg-theme-soft text-theme-primary flex items-center justify-center font-bold text-xs">
                             {{ mb_substr($currentUser->name ?? 'ک', 0, 1) }}
                         </div>
                         <span class="text-xs font-bold text-[#18181B] dark:text-zinc-200 hidden sm:inline max-w-[110px] truncate">
@@ -130,7 +132,7 @@
                         </a>
 
                         @if($rentalMultiHostEnabled)
-                            <a href="{{ $isHostRegistered ? route('user.properties.hosts.dashboard') : url('/register') }}" class="flex items-center gap-2 px-4 py-2.5 text-xs text-[#007A5E] dark:text-emerald-400 hover:bg-[#ECFDF5] dark:hover:bg-emerald-950/30 transition-colors font-bold">
+                            <a href="{{ $isHostRegistered ? route('user.properties.hosts.dashboard') : url('/register') }}" class="flex items-center gap-2 px-4 py-2.5 text-xs text-theme-primary hover-bg-theme-light transition-colors font-bold">
                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                                 <span>{{ $isHostRegistered ? 'داشبورد میزبانان' : 'ثبت درخواست میزبانی' }}</span>
                             </a>
@@ -156,7 +158,7 @@
                     <button type="button" 
                             @click="open = !open" 
                             class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#ECECEE] dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
-                        <div class="w-7 h-7 rounded-lg bg-[#007A5E]/10 dark:bg-emerald-950/60 text-[#007A5E] dark:text-emerald-400 flex items-center justify-center font-bold text-xs">
+                        <div class="w-7 h-7 rounded-lg bg-theme-soft text-theme-primary flex items-center justify-center font-bold text-xs">
                             {{ mb_substr($clientDisplayName, 0, 1) }}
                         </div>
                         <span class="text-xs font-bold text-[#18181B] dark:text-zinc-200 hidden sm:inline max-w-[110px] truncate">

@@ -569,7 +569,42 @@
                         </div>
                     </div>
 
-                    @if(!empty($cancellationRulesText))
+                    @if(!empty($cancellationPolicyData))
+                        <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/80 dark:border-gray-700/70 text-xs space-y-2.5">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-black text-gray-900 dark:text-white">
+                                        سیاست لغو رزرو ثبت‌شده
+                                    </span>
+                                    <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-bold">
+                                        {{ $cancellationPolicyData['label'] }}
+                                    </span>
+                                </div>
+                                <button type="button"
+                                        onclick="window.dispatchEvent(new CustomEvent('open-cancellation-policy-modal', { detail: { key: '{{ $cancellationPolicyData['key'] }}' } }))"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border dark:border-indigo-500/30 text-[11px] font-bold transition cursor-pointer">
+                                    <span>مشاهده جزئیات کامل</span>
+                                    <svg class="w-3.5 h-3.5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                                </button>
+                            </div>
+                            @if(!empty($cancellationPolicyData['description']))
+                                <p class="text-gray-600 dark:text-gray-300 leading-relaxed">{{ $cancellationPolicyData['description'] }}</p>
+                            @elseif(!empty($cancellationPolicyData['tiers']))
+                                <div class="space-y-1.5">
+                                    @foreach($cancellationPolicyData['tiers'] as $tier)
+                                        <div class="flex items-start gap-2 text-gray-600 dark:text-gray-300 leading-relaxed">
+                                            <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ $tier['color'] === 'emerald' ? 'bg-emerald-500' : ($tier['color'] === 'amber' ? 'bg-amber-500' : 'bg-rose-500') }}"></span>
+                                            <span>
+                                                <strong class="text-gray-800 dark:text-gray-100">{{ $tier['title'] }} ({{ $tier['time'] }}):</strong>
+                                                {{ $tier['text'] }}
+                                            </span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                        @include('properties::partials.cancellation-policy-modal', ['activePolicyKey' => $cancellationPolicyData['key'] ?? 'moderate'])
+                    @elseif(!empty($cancellationRulesText))
                         <div class="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 text-amber-900 dark:text-amber-200 text-xs font-bold leading-relaxed space-y-1">
                             <span class="font-black block">شرایط و قوانین کنسلی:</span>
                             <p>{{ $cancellationRulesText }}</p>

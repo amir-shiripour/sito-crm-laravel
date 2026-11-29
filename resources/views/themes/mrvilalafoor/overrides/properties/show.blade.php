@@ -97,9 +97,9 @@
     
     {{-- Breadcrumb --}}
     <div class="flex items-center gap-2 text-xs font-medium text-zinc-400">
-        <a href="{{ url('/') }}" class="hover:text-[#007A5E] dark:hover:text-emerald-400 transition-colors">مستر ویلا لفور</a>
+        <a href="{{ url('/') }}" class="hover-text-theme-primary transition-colors">مستر ویلا لفور</a>
         <span>/</span>
-        <a href="{{ route('properties.index') }}" class="hover:text-[#007A5E] dark:hover:text-emerald-400 transition-colors">املاک</a>
+        <a href="{{ route('properties.index') }}" class="hover-text-theme-primary transition-colors">املاک</a>
         <span>/</span>
         <span class="text-[#18181B] dark:text-zinc-100 font-bold line-clamp-1">{{ $property->title }}</span>
     </div>
@@ -108,7 +108,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <div class="flex items-center gap-2 mb-2">
-                <span class="px-3 py-1 rounded-full bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-400 text-xs font-bold border border-[#007A5E]/20">
+                <span class="px-3 py-1 rounded-full bg-theme-light text-theme-primary text-xs font-bold border border-theme-light">
                     کد ملک: {{ $property->code }}
                 </span>
                 <span class="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-bold">
@@ -125,9 +125,9 @@
             @if($canViewPrice)
                 @if($property->listing_type === 'rent')
                     <div class="text-sm font-bold text-zinc-500">رهن: {{ $property->deposit_price > 0 ? number_format($property->deposit_price) . ' ' . $currLabel : 'توافقی' }}</div>
-                    <div class="text-base font-black text-[#007A5E] dark:text-emerald-400">اجاره: {{ $property->rent_price > 0 ? number_format($property->rent_price) . ' ' . $currLabel : 'توافقی' }}</div>
+                    <div class="text-base font-black text-theme-primary">اجاره: {{ $property->rent_price > 0 ? number_format($property->rent_price) . ' ' . $currLabel : 'توافقی' }}</div>
                 @else
-                    <div class="text-xl font-black text-[#007A5E] dark:text-emerald-400">
+                    <div class="text-xl font-black text-theme-primary">
                         {{ $property->price > 0 ? number_format($property->price) . ' ' . $currLabel : 'قیمت توافقی' }}
                     </div>
                 @endif
@@ -181,7 +181,7 @@
                         @foreach($features as $feat)
                             <div class="p-2.5 rounded-xl bg-[#F7F8F9] dark:bg-zinc-800 border border-[#ECECEE] dark:border-zinc-700 text-xs text-[#18181B] dark:text-zinc-200">
                                 <div class="flex items-center gap-2 font-bold">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-[#007A5E] shrink-0"></span>
+                                    <span class="w-1.5 h-1.5 rounded-full bg-theme-primary shrink-0"></span>
                                     <span class="font-sans">{{ $feat->name }}</span>
                                 </div>
                                 @if(!empty($feat->description))
@@ -198,7 +198,7 @@
         {{-- Agent / Contact Card --}}
         <div class="lg:col-span-4 sticky top-24">
             <div class="border border-[#ECECEE] dark:border-zinc-800 bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-sm space-y-5 text-center">
-                <div class="w-14 h-14 rounded-full bg-[#ECFDF5] dark:bg-emerald-950 text-[#007A5E] dark:text-emerald-400 font-black text-lg mx-auto flex items-center justify-center">
+                <div class="w-14 h-14 rounded-full bg-theme-light text-theme-primary font-black text-lg mx-auto flex items-center justify-center">
                     {{ mb_substr($agent->name ?? 'ک', 0, 1) }}
                 </div>
                 <div>
@@ -207,7 +207,7 @@
                 </div>
 
                 @if($agentPhone)
-                    <a href="tel:{{ $agentPhone }}" class="w-full py-3.5 rounded-2xl bg-[#007A5E] hover:bg-[#005F48] text-white text-xs font-bold block transition-colors shadow-sm">
+                    <a href="tel:{{ $agentPhone }}" class="btn-theme-primary w-full py-3.5 rounded-2xl text-white text-xs font-bold block transition-colors shadow-sm">
                         تماس با کارشناس فایل
                     </a>
                 @endif

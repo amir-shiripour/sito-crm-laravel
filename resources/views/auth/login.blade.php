@@ -409,6 +409,13 @@
                         const data = await res.json().catch(() => ({}));
 
                         if (!res.ok || !data.success) {
+                            if (data.can_register && data.redirect_url) {
+                                this.setAlert('info', data.message || 'حساب کاربری یافت نشد. در حال انتقال به صفحه ثبت‌نام...');
+                                setTimeout(() => {
+                                    window.location.href = data.redirect_url;
+                                }, 600);
+                                return;
+                            }
                             this.setAlert('error', data.message || 'حساب کاربری با این مشخصات یافت نشد.');
                             return;
                         }

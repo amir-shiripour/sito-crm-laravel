@@ -63,6 +63,7 @@ class PropertyRentalBooking extends Model
         'payment_method',
         'payment_deadline_at',
         'host_action_at',
+        'cancellation_policy_key',
         'confirmed_at',
         'cancelled_at',
         'cancellation_reason',

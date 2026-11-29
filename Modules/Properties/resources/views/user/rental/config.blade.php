@@ -569,22 +569,107 @@
                         </div>
                     </div>
 
-                    {{-- ۳. مقررات لغو رزرو --}}
-                    <div class="pt-3.5 border-t border-slate-100 dark:border-slate-700/60 space-y-2">
+                    {{-- ۳. سیاست‌های لغو رزرو --}}
+                    <div class="pt-4 border-t border-slate-100 dark:border-slate-700/60 space-y-3"
+                         x-data="{
+                            selectedKey: '{{ old('cancellation_policy_key', $selectedPolicyKey ?? 'moderate') }}',
+                            showDetails: false,
+                            policies: @js($cancellationPolicies ?? []),
+                            commonRules: @js($cancellationCommonRules ?? []),
+                            get activePolicy() {
+                                return this.policies[this.selectedKey] || this.policies['moderate'] || Object.values(this.policies)[0];
+                            }
+                         }">
                         <div class="flex items-center justify-between gap-2">
-                            <h3 class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 font-sans">
-                                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                                مقررات لغو رزرو
+                            <h3 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5 font-sans">
+                                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                                سیاست‌های لغو رزرو
                             </h3>
-                            <span class="text-[11px] text-slate-400 dark:text-slate-500 font-sans">اختیاری</span>
+                            <button type="button"
+                                    @click="showDetails = !showDetails"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border dark:border-indigo-500/30 text-[11px] font-bold transition cursor-pointer">
+                                <span x-text="showDetails ? 'بستن جزئیات' : 'مشاهده جزئیات'"></span>
+                                <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="{ 'rotate-180': showDetails }" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                            </button>
                         </div>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 font-sans leading-relaxed">
-                            شرایط و قوانین استرداد وجه در صورت انصراف یا کنسلی مسافر را بنویسید. در صورت خالی بودن، این بخش در صفحه اقامتگاه نمایش داده نمی‌شود.
-                        </p>
-                        <textarea name="cancellation_policy" 
-                                  rows="3" 
-                                  placeholder="شرایط استرداد وجه و کنسلی رزرو را وارد کنید..." 
-                                  class="{{ $inputClass }} text-xs py-2.5 font-sans leading-relaxed">{{ old('cancellation_policy', $rentalConfig->cancellation_policy ?? '') }}</textarea>
+
+                        {{-- کارت‌های انتخاب سیاست --}}
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+                            @foreach(($cancellationPolicies ?? []) as $pKey => $pol)
+                                <label class="cursor-pointer relative">
+                                    <input type="radio"
+                                           name="cancellation_policy_key"
+                                           value="{{ $pKey }}"
+                                           x-model="selectedKey"
+                                           class="sr-only">
+                                    <div class="p-3 rounded-xl border text-center transition-all h-full flex flex-col items-center justify-center gap-1"
+                                         :class="selectedKey === '{{ $pKey }}'
+                                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/30'
+                                            : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'">
+                                        <span class="text-xs font-bold font-sans">{{ $pol['label'] }}</span>
+                                        @if($pKey === 'moderate')
+                                            <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold">پیش‌فرض</span>
+                                        @endif
+                                    </div>
+                                </label>
+                            @endforeach
+                        </div>
+
+                        {{-- باکس پیش‌نمایش جزئیات کامل سیاست انتخاب‌شده (بازشو به درخواست کاربر) --}}
+                        <template x-if="activePolicy">
+                            <div x-show="showDetails" x-collapse x-cloak
+                                 class="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-700/70 space-y-4">
+                                <div class="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-700/60 pb-2.5">
+                                    <span class="text-xs font-black text-slate-900 dark:text-white font-sans">
+                                        جزئیات سیاست «<span x-text="activePolicy.label"></span>»
+                                    </span>
+                                    <span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-300">زمان لغو رزرو</span>
+                                </div>
+
+                                <template x-if="activePolicy.description">
+                                    <p class="text-xs font-bold text-slate-800 dark:text-slate-200 leading-relaxed" x-text="activePolicy.description"></p>
+                                </template>
+
+                                {{-- تایم‌لاین بازه‌ها --}}
+                                <div x-show="activePolicy.tiers && activePolicy.tiers.length > 0" class="space-y-3">
+                                    <template x-for="(tier, tIdx) in activePolicy.tiers" :key="tIdx">
+                                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start text-xs pb-3 border-b border-dashed border-slate-200 dark:border-slate-700/50 last:border-b-0 last:pb-0">
+                                            <div class="sm:col-span-4 flex items-start gap-2">
+                                                <span class="w-2.5 h-2.5 rounded-full mt-1 shrink-0"
+                                                      :class="{
+                                                          'bg-emerald-500': tier.color === 'emerald',
+                                                          'bg-amber-500': tier.color === 'amber',
+                                                          'bg-rose-500': tier.color === 'rose'
+                                                      }"></span>
+                                                <div>
+                                                    <div class="font-bold text-slate-800 dark:text-slate-200" x-text="tier.title"></div>
+                                                    <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5" x-text="tier.time"></div>
+                                                </div>
+                                            </div>
+                                            <div class="sm:col-span-8 text-slate-600 dark:text-slate-300 leading-relaxed" x-text="tier.text"></div>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                {{-- نکته ایام پیک --}}
+                                <template x-if="activePolicy.note">
+                                    <div class="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/40 text-[11px] text-rose-800 dark:text-rose-300 leading-relaxed">
+                                        <strong class="font-bold">نکته: </strong>
+                                        <span x-text="activePolicy.note"></span>
+                                    </div>
+                                </template>
+
+                                {{-- بندهای مشترک --}}
+                                <div class="pt-3 border-t border-slate-200/70 dark:border-slate-700/60 space-y-2">
+                                    <div class="text-[11px] font-bold text-slate-800 dark:text-slate-200">موارد زیر در همه شرایط بصورت یکسان اعمال می‌گردد:</div>
+                                    <ul class="space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed list-disc list-inside">
+                                        <template x-for="(cRule, cIdx) in commonRules" :key="cIdx">
+                                            <li x-text="cRule"></li>
+                                        </template>
+                                    </ul>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </div>
 

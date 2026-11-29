@@ -212,10 +212,10 @@
     }
 </style>
 
-<div class="min-h-screen bg-white dark:bg-zinc-950 text-[#18181B] dark:text-zinc-100 font-sans selection:bg-[#007A5E] selection:text-white">
+<div class="min-h-screen bg-white dark:bg-zinc-950 text-[#18181B] dark:text-zinc-100 font-sans selection:bg-emerald-600 selection:text-white">
 
     <!-- LIVEWIRE TOP LOADING BAR -->
-    <div id="wire-loading-bar" class="fixed top-0 right-0 left-0 h-0.5 bg-[#007A5E] z-[100] transition-all duration-300 opacity-0 pointer-events-none" style="width: 0%;"></div>
+    <div id="wire-loading-bar" class="fixed top-0 right-0 left-0 h-0.5 bg-theme-primary z-[100] transition-all duration-300 opacity-0 pointer-events-none" style="width: 0%;"></div>
 
     <!-- MINIMAL TOAST -->
     <div id="toast-container" class="fixed top-14 left-1/2 -translate-x-1/2 z-[95] pointer-events-none transition-all duration-200 opacity-0 -translate-y-2">
@@ -239,7 +239,7 @@
                         @else
                             <span class="text-base font-black tracking-tight text-[#18181B] dark:text-zinc-100 flex items-center gap-1.5">
                                 {{ $appName }}
-                                <span class="w-1.5 h-1.5 rounded-full bg-[#007A5E]"></span>
+                                <span class="w-1.5 h-1.5 rounded-full bg-theme-primary"></span>
                             </span>
                         @endif
                     </a>
@@ -270,7 +270,7 @@
                             <span class="max-w-[90px] truncate">{{ $cName }}</span>
                         </a>
                     @else
-                        <a href="{{ url('/clients/login') }}" class="flex items-center gap-1.5 text-xs font-bold text-[#18181B] dark:text-zinc-200 hover:text-[#007A5E] dark:hover:text-emerald-400 transition-colors py-1 px-1">
+                        <a href="{{ url('/clients/login') }}" class="flex items-center gap-1.5 text-xs font-bold text-[#18181B] dark:text-zinc-200 hover-text-theme-primary transition-colors py-1 px-1">
                             <span>ورود یا ثبت‌نام</span>
                             <svg class="w-4 h-4 text-zinc-600 dark:text-zinc-300 rotate-180 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"/>
@@ -591,7 +591,7 @@
                             <span id="desktop-dest-selected-hint" class="text-zinc-500 dark:text-zinc-400 truncate max-w-[190px]">
                                 مقصد: همه مقاصد
                             </span>
-                            <button type="button" onclick="closeAllPopups()" class="px-3.5 py-1.5 rounded-xl bg-[#007A5E] hover:bg-[#005F48] text-white text-xs font-bold transition-colors shadow-xs">
+                            <button type="button" onclick="closeAllPopups()" class="btn-theme-primary px-3.5 py-1.5 rounded-xl text-white text-xs font-bold transition-colors shadow-xs">
                                 تایید مقصد
                             </button>
                         </div>
@@ -668,10 +668,10 @@
                                 <div class="mt-3 pt-2.5 border-t border-[#ECECEE] dark:border-zinc-800 flex items-center justify-between text-[11px]">
                                     <div class="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
                                         <span>مدت:</span>
-                                        <span id="desktop-nights-count" class="font-bold text-[#007A5E] dark:text-emerald-400">{{ $defaultNights }}</span>
+                                        <span id="desktop-nights-count" class="font-bold text-theme-primary">{{ $defaultNights }}</span>
                                         <span>شب</span>
                                     </div>
-                                    <button type="button" onclick="closeAllPopups()" class="px-3.5 py-1.5 rounded-xl bg-[#007A5E] hover:bg-[#005F48] text-white text-xs font-bold transition-colors shadow-xs">
+                                    <button type="button" onclick="closeAllPopups()" class="btn-theme-primary px-3.5 py-1.5 rounded-xl text-white text-xs font-bold transition-colors shadow-xs">
                                         تایید تاریخ
                                     </button>
                                 </div>
@@ -694,11 +694,11 @@
                                         id="desktop-instant-btn" 
                                         onclick="toggleInstantFilter(event)"
                                         title="فیلتر فقط اقامتگاه‌های رزرو قطعی آنی"
-                                        class="px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all border border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-[#007A5E] hover:text-[#007A5E] dark:hover:text-emerald-400 flex items-center gap-1 shadow-2xs">
+                                        class="px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all border border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover-border-theme-primary hover-text-theme-primary flex items-center gap-1 shadow-2xs">
                                     <span class="text-xs text-amber-500">⚡</span>
                                     <span class="text-[11px] hidden lg:inline">رزرو آنی</span>
                                 </button>
-                                <button type="button" onclick="triggerLivewireSearch()" class="bg-[#007A5E] hover:bg-[#005F48] text-white p-3 rounded-xl transition-colors shadow-sm" title="جستجو">
+                                <button type="button" onclick="triggerLivewireSearch()" class="btn-theme-primary text-white p-3 rounded-xl transition-colors shadow-sm" title="جستجو">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
                                     </svg>
@@ -712,19 +712,19 @@
                         <button type="button" 
                                 id="instant-pill-btn"
                                 onclick="toggleInstantFilter(event)"
-                                class="px-4 py-2 rounded-full text-xs font-bold transition-all {{ $rentalHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300' }} hover:border-[#007A5E] hover:text-[#007A5E] dark:hover:text-emerald-400 shadow-xs flex items-center gap-1.5 active:scale-95">
+                                class="px-4 py-2 rounded-full text-xs font-bold transition-all {{ $rentalHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300' }} hover-border-theme-primary hover-text-theme-primary shadow-xs flex items-center gap-1.5 active:scale-95">
                             <span class="text-amber-500 text-xs">⚡</span>
                             <span>رزرو آنی</span>
                         </button>
 
-                        <button type="button" onclick="applyQuickZoneFilter('all', 'همه مقاصد', event)" data-zone-pill="all" class="zone-quick-pill px-4 py-2 rounded-full text-xs font-bold bg-[#007A5E] text-white border border-[#007A5E] shadow-sm transition-all active:scale-95">
+                        <button type="button" onclick="applyQuickZoneFilter('all', 'همه مقاصد', event)" data-zone-pill="all" class="zone-quick-pill btn-theme-primary px-4 py-2 rounded-full text-xs font-bold text-white border shadow-sm transition-all active:scale-95">
                             همه مقاصد
                         </button>
                         @php
                             $quickCities = collect($availableDests)->flatMap(function($g) { return $g['cities']; })->unique()->take(6);
                         @endphp
                         @foreach($quickCities as $quickCity)
-                            <button type="button" onclick="applyQuickZoneFilter('{{ $quickCity }}', '{{ $quickCity }}', event)" data-zone-pill="{{ $quickCity }}" class="zone-quick-pill px-4 py-2 rounded-full text-xs font-bold {{ $hasDesktopHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800' }} hover:border-[#007A5E] dark:hover:border-emerald-500 hover:text-[#007A5E] dark:hover:text-emerald-400 shadow-xs transition-all active:scale-95">
+                            <button type="button" onclick="applyQuickZoneFilter('{{ $quickCity }}', '{{ $quickCity }}', event)" data-zone-pill="{{ $quickCity }}" class="zone-quick-pill px-4 py-2 rounded-full text-xs font-bold {{ $hasDesktopHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800' }} hover-border-theme-primary hover-text-theme-primary shadow-xs transition-all active:scale-95">
                                 {{ $quickCity }}
                             </button>
                         @endforeach
@@ -766,9 +766,6 @@
                             #category-explore-track a, #category-explore-track img, #category-explore-track svg {
                                 -webkit-user-drag: none;
                                 user-drag: none;
-                            }
-                            #category-explore-track.is-dragging a {
-                                pointer-events: none !important;
                             }
                             /* Guaranteed Peek Affordance across all screen resolutions */
                             .category-peek-item {
@@ -815,7 +812,7 @@
                         <div class="flex items-center justify-between mb-6 sm:mb-8 px-1">
                             <div>
                                 <h2 class="text-sm sm:text-base font-extrabold text-[#18181B] dark:text-zinc-100 flex items-center gap-2">
-                                    <span class="w-2 h-2 rounded-full bg-[#007A5E] dark:bg-emerald-400"></span>
+                                    <span class="w-2 h-2 rounded-full bg-theme-primary"></span>
                                     دسته‌بندی و انواع اقامتگاه
                                 </h2>
                                 <p class="text-[11px] sm:text-xs text-zinc-400 dark:text-zinc-400 mt-2 sm:mt-2.5">کاوش بر اساس سبک و نوع ملک در اقامتگاه‌های شمال</p>
@@ -850,8 +847,8 @@
                                        class="category-peek-item group shrink-0 flex flex-col items-center justify-start text-center bg-transparent border-0 shadow-none hover:shadow-none transition-transform duration-200 active:scale-95 cursor-pointer font-sans select-none no-underline"
                                        title="{{ $item['title'] }}">
                                         
-                                        {{-- Flat Icon Squircle Badge (Mint/Pastel Green background, Forest green stroke, Flat without shadow or border) --}}
-                                        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-[20px] sm:rounded-[22px] bg-[#E8F8F3] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-400 group-hover:bg-[#D4F4E7] dark:group-hover:bg-emerald-900/50 transition-all duration-200 mb-3 sm:mb-3.5 flex items-center justify-center border-0 shadow-none">
+                                        {{-- Flat Icon Squircle Badge (Theme Light background, Theme Primary stroke, Flat without shadow or border) --}}
+                                        <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-[20px] sm:rounded-[22px] bg-theme-light text-theme-primary group-hover-bg-theme-light transition-all duration-200 mb-3 sm:mb-3.5 flex items-center justify-center border-0 shadow-none">
                                             @if(!empty($item['image']))
                                                 <img src="{{ asset($item['image']) }}" alt="{{ $item['title'] }}" class="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg pointer-events-none">
                                             @else
@@ -891,7 +888,7 @@
                                         </div>
 
                                         {{-- Title (Uniform width with clean truncate) --}}
-                                        <span class="w-full text-xs sm:text-[13px] font-bold text-zinc-800 dark:text-zinc-200 group-hover:text-[#007A5E] dark:group-hover:text-emerald-400 transition-colors text-center truncate block px-0.5"
+                                        <span class="w-full text-xs sm:text-[13px] font-bold text-zinc-800 dark:text-zinc-200 group-hover-text-theme-primary transition-colors text-center truncate block px-0.5"
                                               title="{{ $item['title'] }}">
                                             {{ $item['title'] }}
                                         </span>
@@ -1120,7 +1117,7 @@
                     </div>
                     <p id="empty-state-title" class="text-sm font-bold text-[#18181B] dark:text-zinc-100">اقامتگاهی با این مشخصات یافت نشد</p>
                     <p id="empty-state-subtitle" class="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">می‌توانید فیلترهای جستجو را پاکسازی کرده یا مقاصد دیگر را انتخاب نمایید.</p>
-                    <button id="empty-state-btn" type="button" onclick="resetAllFilters()" class="mt-2 px-5 py-2.5 rounded-xl bg-[#007A5E] hover:bg-[#005F48] text-xs font-bold text-white transition-colors shadow-sm">
+                    <button id="empty-state-btn" type="button" onclick="resetAllFilters()" class="btn-theme-primary mt-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-colors shadow-sm">
                         نمایش همه اقامتگاه‌ها
                     </button>
                 </div>
@@ -1177,7 +1174,7 @@
                     </div>
                     <h3 class="text-xs font-bold text-[#18181B] dark:text-zinc-200">هنوز سفری ثبت نشده است</h3>
                     <p class="text-[11px] text-zinc-400 leading-relaxed max-w-xs mx-auto">رزروهای اقامتی شما پس از ثبت در این بخش قابل مشاهده و پیگیری خواهند بود.</p>
-                    <a href="{{ route('properties.index') }}" class="inline-block px-4 py-2 rounded-xl bg-[#007A5E] hover:bg-[#005F48] text-white text-xs font-bold transition shadow-sm">
+                    <a href="{{ route('properties.index') }}" class="btn-theme-primary inline-block px-4 py-2 rounded-xl text-white text-xs font-bold transition shadow-sm">
                         مشاهده اقامتگاه‌ها
                     </a>
                 </div>
@@ -1197,12 +1194,12 @@
                         $isSuperAdmin = !empty($u->is_super_admin) || (method_exists($u, 'isSuperAdmin') ? $u->isSuperAdmin() : (method_exists($u, 'hasRole') && ($u->hasRole('super-admin') || $u->hasRole('Super Admin') || $u->hasRole('superadmin'))));
                         $uDash = $isSuperAdmin ? url('/admin/dashboard') : url('/user/dashboard');
                     @endphp
-                    <div class="w-16 h-16 rounded-full bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-400 flex items-center justify-center font-bold text-xl mx-auto mb-3">
+                    <div class="w-16 h-16 rounded-full bg-theme-light text-theme-primary flex items-center justify-center font-bold text-xl mx-auto mb-3">
                         {{ mb_substr($u->name ?? 'ک', 0, 1) }}
                     </div>
                     <h3 class="text-sm font-bold text-[#18181B] dark:text-zinc-100">{{ $u->name }}</h3>
                     <span class="text-xs text-zinc-400 mt-0.5 block">{{ $u->mobile ?? $u->phone ?? $u->email }}</span>
-                    <a href="{{ $uDash }}" class="inline-block mt-3 px-4 py-1.5 rounded-xl bg-[#007A5E] text-white text-xs font-bold shadow-xs">
+                    <a href="{{ $uDash }}" class="btn-theme-primary inline-block mt-3 px-4 py-1.5 rounded-xl text-white text-xs font-bold shadow-xs">
                         {{ $isSuperAdmin ? 'ورود به پنل مدیریت کل' : 'ورود به پنل کاربری' }}
                     </a>
                 @elseif(auth('client')->check())
@@ -1210,12 +1207,12 @@
                         $c = auth('client')->user();
                         $cName = trim(($c->first_name ?? '') . ' ' . ($c->last_name ?? '')) ?: ($c->full_name ?? ($c->name ?? 'مسافر گرامی'));
                     @endphp
-                    <div class="w-16 h-16 rounded-full bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-400 flex items-center justify-center font-bold text-xl mx-auto mb-3">
+                    <div class="w-16 h-16 rounded-full bg-theme-light text-theme-primary flex items-center justify-center font-bold text-xl mx-auto mb-3">
                         {{ mb_substr($cName, 0, 1) }}
                     </div>
                     <h3 class="text-sm font-bold text-[#18181B] dark:text-zinc-100">{{ $cName }}</h3>
                     <span class="text-xs text-zinc-400 mt-0.5 block">{{ $c->phone ?? $c->email }}</span>
-                    <a href="{{ url('/clients/dashboard') }}" class="inline-block mt-3 px-4 py-1.5 rounded-xl bg-[#007A5E] text-white text-xs font-bold shadow-xs">
+                    <a href="{{ url('/clients/dashboard') }}" class="btn-theme-primary inline-block mt-3 px-4 py-1.5 rounded-xl text-white text-xs font-bold shadow-xs">
                         ورود به داشبورد من
                     </a>
                 @else
@@ -1224,7 +1221,7 @@
                     </div>
                     <h3 class="text-sm font-bold text-[#18181B] dark:text-zinc-100">کاربر مهمان</h3>
                     <span class="text-xs text-zinc-400 mt-0.5 block">جهت دسترسی به امکانات کامل وارد شوید</span>
-                    <a href="{{ url('/clients/login') }}" class="inline-block mt-3 px-4 py-1.5 rounded-xl bg-[#007A5E] text-white text-xs font-bold shadow-xs">
+                    <a href="{{ url('/clients/login') }}" class="btn-theme-primary inline-block mt-3 px-4 py-1.5 rounded-xl text-white text-xs font-bold shadow-xs">
                         ورود / ثبت‌نام
                     </a>
                 @endif
@@ -1232,16 +1229,16 @@
 
             {{-- Multi-Host Marketplace Card (سیستم چندمیزبانی) --}}
             @if($rentalMultiHostEnabled)
-                <div class="p-4 rounded-2xl bg-[#ECFDF5]/70 dark:bg-emerald-950/25 border border-[#D1FAE5] dark:border-emerald-900/40 mb-4 shadow-sm">
+                <div class="p-4 rounded-2xl bg-theme-light border border-theme-light mb-4 shadow-sm">
                     <div class="flex items-center justify-between mb-2">
-                        <span class="text-xs font-black text-[#005F48] dark:text-emerald-300">سیستم چندمیزبانی (Multi-Host)</span>
-                        <span class="px-2 py-0.5 rounded-full bg-[#007A5E] text-white text-[10px] font-bold">میزبانان</span>
+                        <span class="text-xs font-black text-theme-primary">سیستم چندمیزبانی (Multi-Host)</span>
+                        <span class="px-2 py-0.5 rounded-full bg-theme-primary text-white text-[10px] font-bold">میزبانان</span>
                     </div>
-                    <p class="text-[11px] text-[#007A5E]/90 dark:text-emerald-400/80 mb-3 leading-relaxed">
+                    <p class="text-[11px] text-zinc-600 dark:text-zinc-300 mb-3 leading-relaxed">
                         اقامتگاه، ویلا یا کلبه جنگلی خود را ثبت کنید و به شبکه میزبانان حرفه‌ای مستر ویلا لفور بپیوندید.
                     </p>
                     <a href="{{ $isHostRegistered ? route('user.properties.hosts.dashboard') : url('/register') }}" 
-                       class="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-[#007A5E] hover:bg-[#005F48] text-white text-xs font-bold transition-colors shadow-sm">
+                       class="btn-theme-primary w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl text-white text-xs font-bold transition-colors shadow-sm">
                         <span>{{ $isHostRegistered ? 'داشبورد اختصاصی میزبانی شما' : 'میزبان شوید — ثبت اقامتگاه' }}</span>
                         <span>←</span>
                     </a>
@@ -1291,19 +1288,19 @@
         </style>
         <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 right-0 left-0 h-16 font-sans bg-white/95 dark:bg-zinc-950/95 backdrop-blur-sm border-t border-[#ECECEE] dark:border-zinc-800 z-40 grid grid-cols-6 items-center px-1 select-none">
             {{-- 1. خانه --}}
-            <button type="button" onclick="switchMobileTab('explore')" id="mob-nav-explore" class="flex flex-col items-center justify-center gap-1 py-1 text-[#007A5E] dark:text-emerald-400">
+            <button type="button" onclick="switchMobileTab('explore')" id="mob-nav-explore" class="flex flex-col items-center justify-center gap-1 py-1 text-theme-primary">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg>
                 <span class="text-[10px] font-bold">خانه</span>
             </button>
 
             {{-- 2. اقامتگاه‌ها --}}
-            <a href="{{ route('properties.index') }}" id="mob-nav-properties" class="flex flex-col items-center justify-center gap-1 py-1 text-zinc-400 dark:text-zinc-500 hover:text-[#007A5E] no-underline">
+            <a href="{{ route('properties.index') }}" id="mob-nav-properties" class="flex flex-col items-center justify-center gap-1 py-1 text-zinc-400 dark:text-zinc-500 hover-text-theme-primary no-underline">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21"/></svg>
                 <span class="text-[10px] font-medium">اقامتگاه‌ها</span>
             </a>
 
             {{-- 3. میزبان شوید --}}
-            <a href="{{ url('/register') }}" id="mob-nav-host" class="flex flex-col items-center justify-center gap-1 py-1 text-zinc-400 dark:text-zinc-500 hover:text-[#007A5E] no-underline">
+            <a href="{{ url('/register') }}" id="mob-nav-host" class="flex flex-col items-center justify-center gap-1 py-1 text-zinc-400 dark:text-zinc-500 hover-text-theme-primary no-underline">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v6m3-3H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <span class="text-[10px] font-medium whitespace-nowrap">میزبان شوید</span>
             </a>
@@ -1615,7 +1612,7 @@
                 <span>پاکسازی همه</span>
             </button>
             <button type="button" onclick="closeMobileSheets(); triggerLivewireSearch();"
-                    class="flex-1 bg-[#007A5E] hover:bg-[#005F48] text-white font-black py-3 px-5 rounded-2xl text-xs transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 font-sans no-underline">
+                    class="btn-theme-primary flex-1 text-white font-black py-3 px-5 rounded-2xl text-xs transition-all shadow-sm flex items-center justify-center gap-2 active:scale-95 font-sans no-underline">
                 <svg class="w-4 h-4 text-white shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
                 </svg>
@@ -1685,6 +1682,9 @@
     @php
         $dbListings = [];
         $propertyList = $properties ?? $latestProperties ?? [];
+        if ($propertyList instanceof \Illuminate\Database\Eloquent\Collection) {
+            $propertyList->loadMissing('images');
+        }
         if (count($propertyList) > 0) {
             foreach ($propertyList as $prop) {
                 // اعتبارسنجی قطعی وضعیت انتشار و تایید اقامتگاه (با حفظ آخرین نسخه تاییدشده هنگام ویرایش)
@@ -1763,6 +1763,31 @@
                     $coverUrl = asset('images/property-placeholder.svg');
                 }
 
+                // ساخت آرایه تصاویر کارت: عکس کاور + حداکثر ۵ عکس گالری
+                $cardImages = [];
+                if (!empty($prop->cover_image)) {
+                    $cardImages[] = $coverUrl;
+                }
+                $galleryCount = 0;
+                $propImages = $prop->images ?? collect();
+                foreach ($propImages as $gImg) {
+                    $gPath = $gImg->path ?? ($gImg->image_path ?? '');
+                    if (empty($gPath)) {
+                        continue;
+                    }
+                    $gUrl = str_starts_with($gPath, 'http') ? $gPath : asset('storage/' . $gPath);
+                    if (!in_array($gUrl, $cardImages, true)) {
+                        $cardImages[] = $gUrl;
+                        $galleryCount++;
+                        if ($galleryCount >= 5) {
+                            break;
+                        }
+                    }
+                }
+                if (empty($cardImages)) {
+                    $cardImages[] = $coverUrl;
+                }
+
                 // استخراج دسته‌بندی اقامتگاه بر اساس نوع واقعی در ماژول املاک
                 $categorySlug = $prop->property_type ?? 'villa';
 
@@ -1785,6 +1810,7 @@
                     'discountPercent' => $discount ? (int)$discount : null,
                     'instant' => (bool) ($rentalConfig?->instant_booking ?? false),
                     'image' => $coverUrl,
+                    'images' => $cardImages,
                     'url' => $detailUrl,
                     'checkoutUrl' => $checkoutUrl,
                     'hostName' => $hostName,
@@ -2404,6 +2430,7 @@
             if (e.button !== 0) return; // Only primary left click
             isDown = true;
             hasMovedSignificantly = false;
+            window.isCategoryDragging = false;
             startX = e.pageX;
             currentX = e.pageX;
             lastMouseX = e.pageX;
@@ -2463,9 +2490,10 @@
                 });
             }
 
+            track.classList.remove('is-dragging');
+
             // Restore smooth scrolling behavior
             setTimeout(() => {
-                track.classList.remove('is-dragging');
                 track.style.scrollBehavior = 'smooth';
                 updateCategoryTrackAffordance();
             }, 50);
@@ -2564,27 +2592,86 @@
         return parts.length > 0 ? parts.join(' • ') : 'اقامتگاه';
     }
 
+    window.cycleCardGallery = function(event, btnEl, delta, exactIdx = null) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        const wrapper = btnEl.closest('[data-card-gallery]');
+        if (!wrapper) return;
+        let imgs = [];
+        try {
+            imgs = JSON.parse(wrapper.getAttribute('data-card-gallery') || '[]');
+        } catch (e) {}
+        if (imgs.length <= 1) return;
+
+        let currentIdx = parseInt(wrapper.getAttribute('data-gallery-idx') || '0', 10);
+        if (isNaN(currentIdx)) currentIdx = 0;
+
+        let nextIdx = exactIdx !== null ? exactIdx : (currentIdx + delta + imgs.length) % imgs.length;
+        wrapper.setAttribute('data-gallery-idx', String(nextIdx));
+
+        const imgEl = wrapper.querySelector('img[data-card-main-img]');
+        if (imgEl && imgs[nextIdx]) {
+            imgEl.src = imgs[nextIdx];
+        }
+
+        const dots = wrapper.querySelectorAll('[data-gallery-dot]');
+        dots.forEach((dot, idx) => {
+            if (idx === nextIdx) {
+                dot.className = 'w-2 h-1.5 rounded-full bg-white shadow-xs transition-all cursor-pointer';
+            } else {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-white/55 hover:bg-white/80 transition-all cursor-pointer';
+            }
+        });
+    };
+
+    function buildCardGalleryControlsHTML(images) {
+        if (!Array.isArray(images) || images.length <= 1) return '';
+        const dotsHtml = images.map((_, idx) => `
+            <span data-gallery-dot onclick="cycleCardGallery(event, this, 0, ${idx})"
+                  class="${idx === 0 ? 'w-2 h-1.5 rounded-full bg-white shadow-xs' : 'w-1.5 h-1.5 rounded-full bg-white/55 hover:bg-white/80'} transition-all cursor-pointer"></span>
+        `).join('');
+
+        return `
+            <button type="button" onclick="cycleCardGallery(event, this, -1)" aria-label="تصویر قبلی"
+                    class="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/40 hover:bg-black/65 text-white flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+            <button type="button" onclick="cycleCardGallery(event, this, 1)" aria-label="تصویر بعدی"
+                    class="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/40 hover:bg-black/65 text-white flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 backdrop-blur-[2px]">
+                ${dotsHtml}
+            </div>
+        `;
+    }
+
     // Standard Carousel Card Builder (3 in Desktop, 2 in Tablet, 1 Full + 1 Peek in Mobile)
     function buildVillaCardHTML(item) {
         const isFav = state.favorites.includes(item.id);
         const targetUrl = item.url || ('{{ url("/properties") }}/' + item.id);
+        const cardImages = (Array.isArray(item.images) && item.images.length > 0) ? item.images : [item.image];
+        const galleryAttr = JSON.stringify(cardImages).replace(/'/g, '&#39;');
 
         return `
         <article onclick="navigateToProperty('${targetUrl}')" class="carousel-card-item group cursor-pointer select-none shrink-0 snap-start bg-white dark:bg-zinc-900 border border-[#ECECEE] dark:border-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-2xl p-2.5 sm:p-3 transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.03)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.2)] flex flex-col justify-between h-full">
             <div>
-                <div class="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F7F8F9] dark:bg-zinc-800 mb-2.5 sm:mb-3 border border-[#ECECEE]/60 dark:border-zinc-800/60">
-                    <img src="${item.image}" alt="${item.title}" onerror="this.onerror=null; this.src='{{ asset('images/property-placeholder.svg') }}';" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy">
+                <div class="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F7F8F9] dark:bg-zinc-800 mb-2.5 sm:mb-3 border border-[#ECECEE]/60 dark:border-zinc-800/60" data-card-gallery='${galleryAttr}' data-gallery-idx="0">
+                    <img data-card-main-img src="${cardImages[0]}" alt="${item.title}" onerror="this.onerror=null; this.src='{{ asset('images/property-placeholder.svg') }}';" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy">
+                    ${buildCardGalleryControlsHTML(cardImages)}
                     
-                    ${item.isSpecial ? `<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] sm:text-[11px] font-bold shadow-sm font-sans">ویژه</span>` : ''}
+                    ${item.isSpecial ? `<span class="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] sm:text-[11px] font-bold shadow-sm font-sans">ویژه</span>` : ''}
                     
-                    <button type="button" onclick="toggleFavorite(${item.id}, event)" aria-label="ذخیره" class="absolute top-2.5 left-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 dark:bg-zinc-900/90 flex items-center justify-center active:scale-90 transition-transform shadow-sm">
+                    <button type="button" onclick="toggleFavorite(${item.id}, event)" aria-label="ذخیره" class="absolute top-2.5 left-2.5 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 dark:bg-zinc-900/90 flex items-center justify-center active:scale-90 transition-transform shadow-sm">
                         <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-[#18181B] dark:text-zinc-200'}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/>
                         </svg>
                     </button>
 
                     ${item.instant ? `
-                    <span class="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 text-[10px] font-bold shadow-xs backdrop-blur-xs font-sans">
+                    <span class="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 text-[10px] font-bold shadow-xs backdrop-blur-xs font-sans">
                         <span class="text-xs">⚡</span>
                         <span>رزرو آنی</span>
                     </span>` : ''}
@@ -2635,26 +2722,29 @@
         const discountVal = (item.oldPrice && item.oldPrice > item.price)
             ? Math.round(((item.oldPrice - item.price) / item.oldPrice) * 100)
             : (item.discountPercent || 0);
+        const cardImages = (Array.isArray(item.images) && item.images.length > 0) ? item.images : [item.image];
+        const galleryAttr = JSON.stringify(cardImages).replace(/'/g, '&#39;');
 
         return `
         <article onclick="navigateToProperty('${targetUrl}')" class="carousel-card-item group cursor-pointer select-none shrink-0 snap-start bg-white dark:bg-zinc-900 border border-emerald-100/80 dark:border-zinc-800 hover:border-[#007A5E] dark:hover:border-emerald-500 rounded-2xl p-2.5 sm:p-3 transition-colors duration-200 flex flex-col justify-between h-full shadow-lg">
             <div>
-                <div class="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F7F8F9] dark:bg-zinc-800 mb-2.5 sm:mb-3 border border-[#ECECEE]/60 dark:border-zinc-800/60">
-                    <img src="${item.image}" alt="${item.title}" onerror="this.onerror=null; this.src='{{ asset('images/property-placeholder.svg') }}';" class="w-full h-full object-cover" loading="lazy">
+                <div class="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F7F8F9] dark:bg-zinc-800 mb-2.5 sm:mb-3 border border-[#ECECEE]/60 dark:border-zinc-800/60" data-card-gallery='${galleryAttr}' data-gallery-idx="0">
+                    <img data-card-main-img src="${cardImages[0]}" alt="${item.title}" onerror="this.onerror=null; this.src='{{ asset('images/property-placeholder.svg') }}';" class="w-full h-full object-cover" loading="lazy">
+                    ${buildCardGalleryControlsHTML(cardImages)}
                     
                     ${discountVal > 0 ? `
-                    <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-lg bg-rose-500 text-white text-[10px] sm:text-[11px] font-black shadow-xs font-sans">
+                    <span class="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-lg bg-rose-500 text-white text-[10px] sm:text-[11px] font-black shadow-xs font-sans">
                         ${toPersianNum(discountVal)}٪ تخفیف
                     </span>` : ''}
 
-                    <button type="button" onclick="toggleFavorite(${item.id}, event)" aria-label="ذخیره" class="absolute top-2.5 left-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 dark:bg-zinc-900/90 flex items-center justify-center active:scale-90 transition-transform shadow-sm">
+                    <button type="button" onclick="toggleFavorite(${item.id}, event)" aria-label="ذخیره" class="absolute top-2.5 left-2.5 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 dark:bg-zinc-900/90 flex items-center justify-center active:scale-90 transition-transform shadow-sm">
                         <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-[#18181B] dark:text-zinc-200'}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/>
                         </svg>
                     </button>
 
                     ${item.instant ? `
-                    <span class="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 text-[10px] font-bold shadow-xs backdrop-blur-xs font-sans">
+                    <span class="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/95 dark:bg-zinc-900/95 text-amber-600 dark:text-amber-400 text-[10px] font-bold shadow-xs backdrop-blur-xs font-sans">
                         <span class="text-xs">⚡</span>
                         <span>رزرو آنی</span>
                     </span>` : ''}
@@ -2782,8 +2872,8 @@
             const pillVal = btn.getAttribute('data-zone-pill');
             const isActive = (pillVal === 'all' && state.city === 'all' && state.province === 'all') || (pillVal === state.city);
             btn.className = isActive
-                ? 'zone-quick-pill px-4 py-2 rounded-full text-xs font-bold bg-[#007A5E] text-white border border-[#007A5E] shadow-sm transition-all active:scale-95'
-                : 'zone-quick-pill px-4 py-2 rounded-full text-xs font-bold bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-[#007A5E] dark:hover:border-emerald-500 hover:text-[#007A5E] dark:hover:text-emerald-400 shadow-xs transition-all active:scale-95';
+                ? 'zone-quick-pill btn-theme-primary px-4 py-2 rounded-full text-xs font-bold text-white border shadow-sm transition-all active:scale-95'
+                : 'zone-quick-pill px-4 py-2 rounded-full text-xs font-bold bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover-border-theme-primary hover-text-theme-primary shadow-xs transition-all active:scale-95';
         });
 
         syncInstantUI();
@@ -2931,7 +3021,7 @@
                     <div class="flex items-end justify-between gap-2 mb-5 sm:mb-7">
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="w-2 h-2 rounded-full bg-[#007A5E]"></span>
+                                <span class="w-2 h-2 rounded-full bg-theme-primary"></span>
                                 <h2 class="text-sm sm:text-base lg:text-lg font-extrabold text-[#18181B] dark:text-zinc-100 tracking-tight">${sec.title}</h2>
                             </div>
                             <p class="text-[11px] sm:text-xs text-zinc-400 mt-2 sm:mt-2.5">${sec.subtitle}</p>
@@ -3022,7 +3112,7 @@
             const isCurrent = btn.getAttribute('data-dest-tab') === provinceKey;
             btn.className = `dest-tab-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 isCurrent
-                    ? 'bg-[#007A5E] text-white shadow-xs is-active'
+                    ? 'btn-theme-primary text-white shadow-xs is-active'
                     : 'bg-[#F7F8F9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-[#18181B] dark:hover:text-white border border-[#ECECEE] dark:border-zinc-700/70'
             }`;
         });
@@ -3103,7 +3193,7 @@
             html += `
                 <div class="col-span-full mb-2">
                     <button type="button" onclick="applyKeywordSearch('${escapedQ}')"
-                            class="w-full flex items-center justify-between p-3 rounded-2xl bg-[#007A5E] hover:bg-[#005F48] text-white text-right transition-all shadow-sm active:scale-[0.99] font-sans no-underline group">
+                            class="btn-theme-primary w-full flex items-center justify-between p-3 rounded-2xl text-white text-right transition-all shadow-sm active:scale-[0.99] font-sans no-underline group">
                         <div class="flex items-center gap-2.5 truncate">
                             <div class="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
                                 <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -3255,17 +3345,17 @@
 
         if (desktopBtn) {
             if (state.instantOnly) {
-                desktopBtn.className = 'px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all border border-[#007A5E] bg-[#ECFDF5] dark:bg-emerald-950/40 text-[#007A5E] dark:text-emerald-400 flex items-center gap-1 shadow-sm font-sans';
+                desktopBtn.className = 'px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all border border-theme-primary bg-theme-light text-theme-primary flex items-center gap-1 shadow-sm font-sans';
             } else {
-                desktopBtn.className = 'px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all border border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-[#007A5E] hover:text-[#007A5E] dark:hover:text-emerald-400 flex items-center gap-1 shadow-2xs font-sans';
+                desktopBtn.className = 'px-2.5 py-2.5 rounded-xl text-xs font-bold transition-all border border-[#ECECEE] dark:border-zinc-800 bg-[#F7F8F9] dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover-border-theme-primary hover-text-theme-primary flex items-center gap-1 shadow-2xs font-sans';
             }
         }
 
         if (instantPill) {
             if (state.instantOnly) {
-                instantPill.className = 'px-4 py-2 rounded-full text-xs font-bold transition-all border border-[#007A5E] bg-[#007A5E] text-white shadow-sm flex items-center gap-1.5 active:scale-95 font-sans';
+                instantPill.className = 'btn-theme-primary px-4 py-2 rounded-full text-xs font-bold transition-all border text-white shadow-sm flex items-center gap-1.5 active:scale-95 font-sans';
             } else {
-                instantPill.className = 'px-4 py-2 rounded-full text-xs font-bold transition-all border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:border-[#007A5E] hover:text-[#007A5E] dark:hover:text-emerald-400 shadow-xs flex items-center gap-1.5 active:scale-95 font-sans';
+                instantPill.className = 'px-4 py-2 rounded-full text-xs font-bold transition-all border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover-border-theme-primary hover-text-theme-primary shadow-xs flex items-center gap-1.5 active:scale-95 font-sans';
             }
         }
 
@@ -3700,7 +3790,7 @@
                     html += `
                         <button type="button" onclick="selectCalendarDay(${d})"
                                 title="تاریخ ورود و خروج"
-                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-black text-xs sm:text-sm bg-[#007A5E] dark:bg-emerald-600 text-white shadow-md flex items-center justify-center transition-transform active:scale-95 font-sans z-10">
+                                class="btn-theme-primary h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-black text-xs sm:text-sm text-white shadow-md flex items-center justify-center transition-transform active:scale-95 font-sans z-10">
                             ${toPersianNum(d)}
                         </button>
                     `;
@@ -3708,7 +3798,7 @@
                     html += `
                         <button type="button" onclick="selectCalendarDay(${d})"
                                 title="تاریخ ورود"
-                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-black text-xs sm:text-sm bg-[#007A5E] dark:bg-emerald-600 text-white shadow-md flex items-center justify-center transition-transform active:scale-95 font-sans z-10">
+                                class="btn-theme-primary h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-black text-xs sm:text-sm text-white shadow-md flex items-center justify-center transition-transform active:scale-95 font-sans z-10">
                             ${toPersianNum(d)}
                         </button>
                     `;
@@ -3716,23 +3806,23 @@
                     html += `
                         <button type="button" onclick="selectCalendarDay(${d})"
                                 title="تاریخ خروج"
-                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-black text-xs sm:text-sm bg-[#007A5E] dark:bg-emerald-600 text-white shadow-md flex items-center justify-center transition-transform active:scale-95 font-sans z-10">
+                                class="btn-theme-primary h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-black text-xs sm:text-sm text-white shadow-md flex items-center justify-center transition-transform active:scale-95 font-sans z-10">
                             ${toPersianNum(d)}
                         </button>
                     `;
                 } else if (inRange) {
-                    // In-Range days: Soft luminous emerald tint with dark green text for clear contrast with check-in/out
+                    // In-Range days: Soft luminous theme tint with theme text for clear contrast with check-in/out
                     html += `
                         <button type="button" onclick="selectCalendarDay(${d})"
                                 title="بازه انتخابی"
-                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-bold text-xs sm:text-sm bg-[#E6F4F0] dark:bg-emerald-950/60 text-[#007A5E] dark:text-emerald-300 border border-emerald-100/80 dark:border-emerald-800/50 flex items-center justify-center transition-colors font-sans">
+                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl font-bold text-xs sm:text-sm bg-theme-light text-theme-primary border border-theme-light flex items-center justify-center transition-colors font-sans">
                             ${toPersianNum(d)}
                         </button>
                     `;
                 } else {
                     html += `
                         <button type="button" onclick="selectCalendarDay(${d})"
-                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-zinc-800 border border-[#E9ECEF] dark:border-zinc-700/80 text-[#212529] dark:text-zinc-100 shadow-2xs hover:border-[#007A5E] hover:text-[#007A5E] dark:hover:border-emerald-400 dark:hover:text-emerald-400 hover:bg-emerald-50/30 dark:hover:bg-zinc-700/60 flex items-center justify-center transition-all active:scale-95 font-sans">
+                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-zinc-800 border border-[#E9ECEF] dark:border-zinc-700/80 text-[#212529] dark:text-zinc-100 shadow-2xs hover-border-theme-primary hover-text-theme-primary hover-bg-theme-light flex items-center justify-center transition-all active:scale-95 font-sans">
                             ${toPersianNum(d)}
                         </button>
                     `;

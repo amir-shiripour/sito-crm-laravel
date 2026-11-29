@@ -1438,6 +1438,197 @@
                     </template>
                 </div>
             </div>
+
+            {{-- ======================================================== --}}
+            {{-- کارت اختصاصی: مدیریت «سیاست‌های لغو رزرو» --}}
+            {{-- ======================================================== --}}
+            @php
+                $defaultPoliciesJson = \Modules\Properties\Services\CancellationPolicyService::getDefaultPolicies();
+                $defaultCommonRulesJson = \Modules\Properties\Services\CancellationPolicyService::getDefaultCommonRules();
+                $activePoliciesList = $rental_cancellation_policies ?? $defaultPoliciesJson;
+                $activeDefaultPolicyKey = $rental_default_cancellation_policy_key ?? 'moderate';
+            @endphp
+            <div class="{{ $cardClass }} p-5 sm:p-6 space-y-5 border-indigo-100 dark:border-indigo-900/50"
+                 x-data="{
+                    activePolicyTab: '{{ $activeDefaultPolicyKey }}',
+                    defaultPolicyKey: '{{ $activeDefaultPolicyKey }}',
+                    policies: @js($activePoliciesList),
+                    commonRules: @js($rental_cancellation_common_rules ?? $defaultCommonRulesJson),
+                    showCommonRules: false,
+                    addTier(pKey) {
+                        if (!this.policies[pKey].tiers) this.policies[pKey].tiers = [];
+                        this.policies[pKey].tiers.push({ color: 'emerald', title: '', time: '۱۲ ظهر', text: '' });
+                    },
+                    removeTier(pKey, idx) {
+                        this.policies[pKey].tiers.splice(idx, 1);
+                    },
+                    addCommonRule() {
+                        this.commonRules.push('');
+                    },
+                    removeCommonRule(idx) {
+                        this.commonRules.splice(idx, 1);
+                    },
+                    resetPoliciesToDefault() {
+                        if (!confirm('آیا از بازنشانی تمام سیاست‌های لغو رزرو و بندهای مشترک به مقادیر پیش‌فرض اطمینان دارید؟')) return;
+                        this.policies = JSON.parse(JSON.stringify(@js($defaultPoliciesJson)));
+                        this.commonRules = JSON.parse(JSON.stringify(@js($defaultCommonRulesJson)));
+                        this.defaultPolicyKey = 'moderate';
+                        this.activePolicyTab = 'moderate';
+                    }
+                 }">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-gray-100 dark:border-gray-700/60 pb-3.5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center font-bold shrink-0">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        </div>
+                        <div>
+                            <h2 class="text-xs sm:text-sm font-black text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
+                                <span>مدیریت «سیاست‌های لغو رزرو»</span>
+                                <span class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 text-[10px] font-bold">تنظیمات اقامتگاه و مهمان</span>
+                            </h2>
+                            <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                                تعریف و ویرایش ۵ سیاست استاندارد لغو رزرو، سیاست پیش‌فرض و بندهای مشترک نمایش‌داده‌شده در صفحه اقامتگاه، پیش‌فاکتور و رزروها.
+                            </p>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            @click="resetPoliciesToDefault()"
+                            class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-gray-700 text-[11px] font-bold transition self-start sm:self-auto shrink-0">
+                        بازنشانی به پیش‌فرض
+                    </button>
+                </div>
+
+                {{-- انتخاب سیاست پیش‌فرض سیستم --}}
+                <div class="p-3.5 rounded-2xl bg-gray-50/70 dark:bg-gray-900/40 border border-gray-200/70 dark:border-gray-700/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <span class="text-xs font-bold text-gray-900 dark:text-slate-100 block">سیاست پیش‌فرض اقامتگاه‌های جدید:</span>
+                        <span class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 block">در صورتی که میزبان سیاستی انتخاب نکرده باشد، این سیاست اعمال می‌شود (پیش‌فرض: متعادل).</span>
+                    </div>
+                    <select name="rental_default_cancellation_policy_key" x-model="defaultPolicyKey" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 sm:w-56 font-bold text-xs shrink-0">
+                        @foreach($activePoliciesList as $pKey => $pol)
+                            <option value="{{ $pKey }}" {{ $activeDefaultPolicyKey === $pKey ? 'selected' : '' }}>
+                                {{ $pol['label'] ?? $pKey }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                {{-- تب‌های ۵ سیاست --}}
+                <div class="flex flex-wrap items-center gap-2 border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                    @foreach($activePoliciesList as $pKey => $pol)
+                        <button type="button"
+                                @click="activePolicyTab = '{{ $pKey }}'"
+                                class="px-3.5 py-2 rounded-xl text-xs font-bold transition border flex items-center gap-1.5 cursor-pointer"
+                                :class="activePolicyTab === '{{ $pKey }}'
+                                    ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/40'
+                                    : 'bg-gray-50 dark:bg-gray-800/80 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                            <span x-text="policies['{{ $pKey }}']?.label || '{{ $pol['label'] }}'">{{ $pol['label'] }}</span>
+                            <span x-show="defaultPolicyKey === '{{ $pKey }}'"
+                                  class="text-[10px] px-1.5 py-0.5 rounded-md font-bold"
+                                  :class="activePolicyTab === '{{ $pKey }}' ? 'bg-white/20 text-white dark:bg-indigo-500/30 dark:text-indigo-200' : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'">
+                                پیش‌فرض
+                            </span>
+                        </button>
+                    @endforeach
+                </div>
+
+                {{-- پنل ویرایش هر سیاست --}}
+                <template x-for="(pol, pKey) in policies" :key="pKey">
+                    <div x-show="activePolicyTab === pKey" class="space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1.5">عنوان سیاست:</label>
+                                <input type="text" :name="'rental_cancellation_policies[' + pKey + '][label]'" x-model="pol.label" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 font-bold text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1.5">خلاصه کوتاه (نمایش در کارت و پیش‌فاکتور):</label>
+                                <input type="text" :name="'rental_cancellation_policies[' + pKey + '][summary]'" x-model="pol.summary" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 text-xs">
+                            </div>
+                        </div>
+
+                        <div x-show="pKey === 'non_refundable'">
+                            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1.5">متن توضیح سیاست:</label>
+                            <textarea :name="'rental_cancellation_policies[' + pKey + '][description]'" x-model="pol.description" rows="2" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 text-xs"></textarea>
+                        </div>
+
+                        {{-- تایم‌لاین بازه‌های زمانی --}}
+                        <div x-show="pKey !== 'non_refundable'" class="space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-gray-900 dark:text-slate-100">بازه‌های زمان لغو رزرو:</span>
+                                <button type="button" @click="addTier(pKey)" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border dark:border-indigo-500/30 text-[11px] font-bold transition">
+                                    + افزودن بازه
+                                </button>
+                            </div>
+
+                            <template x-for="(tier, tIdx) in pol.tiers" :key="tIdx">
+                                <div class="p-3.5 rounded-xl bg-gray-50/70 dark:bg-gray-900/40 border border-gray-200/70 dark:border-gray-700/70 space-y-2.5">
+                                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                                        <div>
+                                            <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">وضعیت رنگ</label>
+                                            <select :name="'rental_cancellation_policies[' + pKey + '][tiers][' + tIdx + '][color]'" x-model="tier.color" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 py-1.5 text-xs">
+                                                <option value="emerald">سبز (عودت بالا)</option>
+                                                <option value="amber">زرد (کسر بخشی)</option>
+                                                <option value="rose">قرمز (جریمه/عدم عودت)</option>
+                                            </select>
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">عنوان بازه زمانی</label>
+                                            <input type="text" :name="'rental_cancellation_policies[' + pKey + '][tiers][' + tIdx + '][title]'" x-model="tier.title" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 py-1.5 text-xs font-bold">
+                                        </div>
+                                        <div class="flex items-end gap-2">
+                                            <div class="flex-1">
+                                                <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">ساعت مبنا</label>
+                                                <input type="text" :name="'rental_cancellation_policies[' + pKey + '][tiers][' + tIdx + '][time]'" x-model="tier.time" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 py-1.5 text-xs">
+                                            </div>
+                                            <button type="button" @click="removeTier(pKey, tIdx)" class="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition" title="حذف بازه">
+                                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">شرح محاسبه و استرداد</label>
+                                        <textarea :name="'rental_cancellation_policies[' + pKey + '][tiers][' + tIdx + '][text]'" x-model="tier.text" rows="2" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 text-xs"></textarea>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div x-show="pKey === 'peak'">
+                            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1.5">نکته ویژه (ایام پیک و غیرپیک ترکیبی):</label>
+                            <textarea :name="'rental_cancellation_policies[' + pKey + '][note]'" x-model="pol.note" rows="2" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 text-xs"></textarea>
+                        </div>
+                    </div>
+                </template>
+
+                {{-- بندهای مشترک در تمام شرایط (جمع‌شونده برای تمیزی صفحه) --}}
+                <div class="pt-4 border-t border-gray-100 dark:border-gray-700/60 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <button type="button"
+                                @click="showCommonRules = !showCommonRules"
+                                class="flex items-center gap-2 text-xs font-black text-gray-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-300 transition cursor-pointer">
+                            <svg class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-180': showCommonRules }" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                            <span>موارد زیر در همه شرایط بصورت یکسان اعمال می‌گردد (<span x-text="commonRules.length"></span> بند)</span>
+                        </button>
+                        <button type="button"
+                                @click="addCommonRule(); showCommonRules = true;"
+                                class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border dark:border-indigo-500/30 text-[11px] font-bold transition">
+                            + افزودن بند مشترک
+                        </button>
+                    </div>
+                    <div x-show="showCommonRules" x-collapse class="space-y-2.5 pt-1">
+                        <template x-for="(cRule, cIdx) in commonRules" :key="cIdx">
+                            <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-gray-50/70 dark:bg-gray-900/40 border border-gray-200/70 dark:border-gray-700/60">
+                                <span class="mt-2.5 w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+                                <textarea :name="'rental_cancellation_common_rules[' + cIdx + ']'" x-model="commonRules[cIdx]" rows="2" class="{{ $inputClass }} border border-gray-200 dark:border-gray-700 !bg-white dark:!bg-gray-800 text-xs flex-1"></textarea>
+                                <button type="button" @click="removeCommonRule(cIdx)" class="mt-1 p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0 transition" title="حذف بند">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
             </div>
 
             {{-- ======================================================== --}}

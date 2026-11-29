@@ -8,7 +8,7 @@
         <h1 class="text-3xl sm:text-4xl font-black text-gray-900 dark:text-white leading-tight">
             {{ $post->title }}
         </h1>
-        <div class="w-12 h-1 bg-[#007A5E] dark:bg-emerald-500 mx-auto rounded-full"></div>
+        <div class="w-12 h-1 bg-theme-primary mx-auto rounded-full"></div>
     </div>
 
     @if($post->cover_image)
