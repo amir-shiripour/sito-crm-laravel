@@ -28,18 +28,35 @@ class MissionFeed extends Component
     public string $cancelReason = 'vehicle_breakdown';
     public string $cancelNote = '';
 
+    // Live GPS Area Search State
+    public ?float $liveLat = null;
+    public ?float $liveLng = null;
+    public ?string $liveAreaName = null;
+    public int $searchRadiusKm = 0;
+    public string $areaSearch = '';
+
     public function getListeners()
     {
         return [
             'technician-authenticated'                          => 'refreshTechnician',
             'technician-duty-changed'                           => '$refresh',
             'refresh-mission-feed'                              => '$refresh',
+            'live-gps-location-updated'                         => 'updateLiveLocation',
             'order-pin-clicked'                                 => 'selectMissionFromMap',
             'echo:fieldservice.fleet,ServiceOrderCreated'       => 'onServiceOrderCreated',
             'echo:fieldservice.fleet,.ServiceOrderCreated'      => 'onServiceOrderCreated',
             'echo:fieldservice.fleet,ServiceOrderStatusChanged'  => 'onServiceOrderStatusChanged',
             'echo:fieldservice.fleet,.ServiceOrderStatusChanged' => 'onServiceOrderStatusChanged',
         ];
+    }
+
+    public function updateLiveLocation(float $lat, float $lng, ?string $areaName = null): void
+    {
+        $this->liveLat = $lat;
+        $this->liveLng = $lng;
+        if ($areaName !== null && $areaName !== '') {
+            $this->liveAreaName = $areaName;
+        }
     }
 
     public function onServiceOrderCreated(array $payload)
@@ -57,19 +74,19 @@ class MissionFeed extends Component
             }
         }
 
-        // Check city
-        if (!empty($payload['city']) && !empty($tech->city) && $payload['city'] !== $tech->city) {
-            return;
-        }
+        $techLat = $this->liveLat ?: (float) $tech->lat;
+        $techLng = $this->liveLng ?: (float) $tech->lng;
+        $maxRadius = $this->searchRadiusKm > 0 ? $this->searchRadiusKm : (float) ($tech->operational_radius_km ?: 25);
 
-        // Check distance if coordinates present
-        if (!empty($payload['lat']) && !empty($payload['lng']) && $tech->lat && $tech->lng) {
-            $dist = self::calculateDistance((float)$tech->lat, (float)$tech->lng, (float)$payload['lat'], (float)$payload['lng']);
-            $maxRadius = (float) ($tech->operational_radius_km ?: 25);
+        // Check distance if coordinates present, otherwise fall back to registered city
+        if (!empty($payload['lat']) && !empty($payload['lng']) && $techLat && $techLng) {
+            $dist = self::calculateDistance($techLat, $techLng, (float) $payload['lat'], (float) $payload['lng']);
             if ($dist > $maxRadius) {
                 return;
             }
             $payload['distance_km'] = round($dist, 1);
+        } elseif (!empty($payload['city']) && !empty($tech->city) && $payload['city'] !== $tech->city) {
+            return;
         }
 
         // Dispatch to map
@@ -453,19 +470,50 @@ class MissionFeed extends Component
                     $query->whereIn('category_id', $techCategoryIds);
                 }
 
-                if (!empty($tech->city)) {
+                $techLat = $this->liveLat ?: ((float) $tech->lat ?: 36.5444);
+                $techLng = $this->liveLng ?: ((float) $tech->lng ?: 52.6780);
+                $hasTechCoords = ($this->liveLat && $this->liveLng) || ($tech->lat && $tech->lng);
+                $maxRadius = $this->searchRadiusKm > 0 ? $this->searchRadiusKm : (int) ($tech->operational_radius_km ?: 25);
+
+                if ($hasTechCoords) {
+                    // Bounding box pre-filter around live GPS position (approx. 1 deg lat ~= 111km)
+                    $latDelta = ($maxRadius / 111.0) * 1.35;
+                    $lngDelta = ($maxRadius / max(10.0, 111.0 * cos(deg2rad($techLat)))) * 1.35;
+
+                    $query->where(function ($q) use ($techLat, $techLng, $latDelta, $lngDelta, $tech) {
+                        $q->where(function ($geo) use ($techLat, $techLng, $latDelta, $lngDelta) {
+                            $geo->whereBetween('lat', [$techLat - $latDelta, $techLat + $latDelta])
+                                ->whereBetween('lng', [$techLng - $lngDelta, $techLng + $lngDelta]);
+                        })->orWhere(function ($noGeo) use ($tech) {
+                            $noGeo->where(function ($n) {
+                                $n->whereNull('lat')->orWhereNull('lng');
+                            });
+                            if (!empty($tech->city)) {
+                                $noGeo->where(function ($c) use ($tech) {
+                                    $c->where('city', $tech->city)->orWhereNull('city');
+                                });
+                            }
+                        });
+                    });
+                } elseif (!empty($tech->city)) {
                     $query->where(function ($q) use ($tech) {
                         $q->where('city', $tech->city)
                           ->orWhereNull('city');
                     });
                 }
 
-                $availableMissions = $query->take(12)->get();
+                $areaTerm = trim($this->areaSearch);
+                if ($areaTerm !== '') {
+                    $query->where(function ($q) use ($areaTerm) {
+                        $q->where('city', 'like', "%{$areaTerm}%")
+                          ->orWhere('district', 'like', "%{$areaTerm}%")
+                          ->orWhere('address', 'like', "%{$areaTerm}%")
+                          ->orWhere('order_number', 'like', "%{$areaTerm}%")
+                          ->orWhereHas('category', fn ($cat) => $cat->where('name', 'like', "%{$areaTerm}%"));
+                    });
+                }
 
-                // Calculate distance for each available mission and filter by operational radius
-                $techLat = (float) $tech->lat ?: 36.5444;
-                $techLng = (float) $tech->lng ?: 52.6780;
-                $maxRadius = (int) ($tech->operational_radius_km ?: 25);
+                $availableMissions = $query->take(40)->get();
 
                 $availableMissions = $availableMissions->map(function ($order) use ($techLat, $techLng) {
                     if ($order->lat && $order->lng) {
@@ -476,7 +524,9 @@ class MissionFeed extends Component
                     return $order;
                 })->filter(function ($order) use ($maxRadius) {
                     return is_null($order->distance_km) || $order->distance_km <= $maxRadius;
-                })->take(8)->values();
+                })->sortBy(function ($order) {
+                    return $order->distance_km ?? 99999;
+                })->take(12)->values();
             }
 
             $activeMission = ServiceOrder::where('technician_id', $tech->id)
@@ -545,6 +595,7 @@ class MissionFeed extends Component
             'availableMissions'             => $availableMissions,
             'activeMission'                 => $activeMission,
             'previewOrder'                  => $previewOrder,
+            'activeRadiusKm'                => $tech ? ($this->searchRadiusKm > 0 ? $this->searchRadiusKm : (int) ($tech->operational_radius_km ?: 25)) : 25,
             'technicianCancellationReasons' => ServiceOrder::technicianCancellationReasons(),
         ]);
     }

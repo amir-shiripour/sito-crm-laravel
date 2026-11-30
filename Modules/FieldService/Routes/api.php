@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Modules\FieldService\App\Enums\OrderStatus;
+use Modules\FieldService\App\Events\TechnicianLocationUpdated;
 use Modules\FieldService\App\Models\ServiceOrder;
 use Modules\FieldService\App\Models\Technician;
 
@@ -13,20 +14,45 @@ use Modules\FieldService\App\Models\Technician;
 */
 
 Route::prefix('fieldservice')->group(function () {
-    // Technician GPS heartbeat & status
+    // Technician GPS heartbeat & live location broadcast
     Route::post('/technician/location', function (Request $request) {
         $validated = $request->validate([
             'technician_id' => 'required|exists:field_service_technicians,id',
-            'lat'           => 'required|numeric',
-            'lng'           => 'required|numeric',
+            'lat'           => 'required|numeric|between:-90,90',
+            'lng'           => 'required|numeric|between:-180,180',
+            'bearing'       => 'nullable|numeric',
+            'speed'         => 'nullable|numeric',
         ]);
 
         $tech = Technician::find($validated['technician_id']);
         if ($tech) {
-            $tech->lat = $validated['lat'];
-            $tech->lng = $validated['lng'];
+            $tech->lat = (float) $validated['lat'];
+            $tech->lng = (float) $validated['lng'];
             $tech->last_active_at = now();
             $tech->save();
+
+            try {
+                $activeOrderId = ServiceOrder::where('technician_id', $tech->id)
+                    ->whereIn('status', [
+                        OrderStatus::ACCEPTED,
+                        OrderStatus::EN_ROUTE,
+                        OrderStatus::ARRIVED,
+                        OrderStatus::IN_PROGRESS,
+                        OrderStatus::INVOICE_PENDING,
+                    ])
+                    ->value('id');
+
+                event(new TechnicianLocationUpdated(
+                    $tech->id,
+                    $activeOrderId ? (int) $activeOrderId : null,
+                    (float) $tech->lat,
+                    (float) $tech->lng,
+                    isset($validated['bearing']) ? (float) $validated['bearing'] : null,
+                    isset($validated['speed']) ? (float) $validated['speed'] : null,
+                ));
+            } catch (\Throwable $e) {
+                // Keep GPS heartbeat resilient even if broadcast driver is offline
+            }
         }
 
         return response()->json(['success' => true]);
