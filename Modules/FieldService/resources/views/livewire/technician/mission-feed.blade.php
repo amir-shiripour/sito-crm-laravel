@@ -291,6 +291,33 @@
     {{-- ========================================================================= --}}
     @if($tech && !$activeMission && $tech->is_online)
     <div class="space-y-3">
+        {{-- Live GPS Area & Radius Filter --}}
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
+                    <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+                        {{ $liveAreaName ? "منطقه فعلی: {$liveAreaName}" : 'جستجو بر اساس موقعیت لحظه‌ای' }}
+                    </span>
+                </div>
+                <select wire:model.live="searchRadiusKm"
+                        class="text-[11px] font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-2.5 py-1 focus:outline-none focus:border-indigo-500 shrink-0">
+                    <option value="0">شعاع پیش‌فرض ({{ $tech->operational_radius_km ?: 25 }} ک‌م)</option>
+                    <option value="5">تا ۵ کیلومتر</option>
+                    <option value="10">تا ۱۰ کیلومتر</option>
+                    <option value="25">تا ۲۵ کیلومتر</option>
+                    <option value="50">تا ۵۰ کیلومتر</option>
+                </select>
+            </div>
+            <div class="relative">
+                <input type="text"
+                       wire:model.live.debounce.300ms="areaSearch"
+                       placeholder="جستجوی محله، خیابان، خدمت یا شماره سفارش..."
+                       class="w-full text-xs rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 pr-8 pl-3 py-2 focus:outline-none focus:border-indigo-500">
+                <svg class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+            </div>
+        </div>
+
         <div class="space-y-2.5">
             @forelse($availableMissions as $m)
             <div id="mission-card-{{ $m->id }}"

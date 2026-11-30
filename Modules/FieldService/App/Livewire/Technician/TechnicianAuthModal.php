@@ -15,7 +15,6 @@ use Modules\FieldService\App\Models\FieldServiceSetting;
 use Modules\FieldService\App\Models\Technician;
 use Modules\FieldService\App\Services\TechnicianLifecycleService;
 use Modules\FieldService\App\Support\TechnicianCustomFieldsHelper;
-use Modules\Sms\Entities\SmsOtp;
 use Spatie\Permission\Models\Role;
 
 class TechnicianAuthModal extends Component
@@ -39,7 +38,6 @@ class TechnicianAuthModal extends Component
     public string $otpCode = '';
     public bool $otpSent = false;
     public int $otpResendIn = 60;
-    public ?string $devOtpCode = null;
     public bool $isPhoneVerified = false;
 
     // Step 3: Registration details (harmonized with /admin/custom-fields show_in_register)
@@ -205,17 +203,6 @@ class TechnicianAuthModal extends Component
         $this->otpResendIn = (int) ($res['resend_in'] ?? 60);
         $this->step = 2;
 
-        // Developer testing convenience on local / debug
-        if (config('app.debug') || app()->environment('local', 'testing')) {
-            $latestOtp = SmsOtp::where('phone', $this->phone)->where('context', RegistrationOtpService::CONTEXT)->latest()->first();
-            if ($latestOtp) {
-                $this->devOtpCode = $latestOtp->code;
-                $prefix = $this->authFlow === 'login' ? 'کد تایید ورود' : 'کد تایید ثبت‌نام';
-                $this->successMessage = "{$prefix} ارسال شد. (کد تستی: {$latestOtp->code})";
-                return;
-            }
-        }
-
         $this->successMessage = $this->authFlow === 'login'
             ? "کد تایید ورود به شماره {$this->phone} پیامک شد."
             : "کد تایید احراز شماره جهت عضویت در ناوگان به {$this->phone} ارسال گردید.";
@@ -226,7 +213,6 @@ class TechnicianAuthModal extends Component
         $this->step = 1;
         $this->otpSent = false;
         $this->otpCode = '';
-        $this->devOtpCode = null;
         $this->isPhoneVerified = false;
         $this->clearMessages();
     }

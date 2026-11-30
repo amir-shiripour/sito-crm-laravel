@@ -198,6 +198,8 @@
     <script>
         let rawTechMap = null;
         let rawTechMarker = null;
+        let rawTechAccuracyCircle = null;
+        let gpsWatchId = null;
         let rawCustomerMarker = null;
         let rawRouteGlowPolyline = null;
         let rawRoutePolyline = null;
@@ -245,9 +247,16 @@
                 activeCategories: activeCategories || [],
                 techSkills: techSkills || [],
                 sheetExpanded: (!(!technician || !technician.is_online)),
+                sheetHeight: 56,
                 statsModalOpen: false,
                 isDark: document.documentElement.classList.contains('dark'),
                 isLocating: false,
+                followGps: true,
+                gpsAccuracy: null,
+                lastBackendGpsSyncAt: 0,
+                lastSyncedLat: null,
+                lastSyncedLng: null,
+                lastLivewireSyncAt: 0,
                 currentCityName: '',
                 currentAreaName: '',
                 toast: { show: false, type: 'info', text: '', timer: null },
@@ -360,11 +369,30 @@
 
                     rawMissionsLayer = L.layerGroup().addTo(rawTechMap);
 
+                    // Disable auto-follow when technician manually pans the map (Google Maps behavior)
+                    rawTechMap.on('dragstart', () => {
+                        this.followGps = false;
+                    });
+
                     // Render initial technician marker
                     this.renderTechnicianMarker(techLat, techLng);
 
-                    // Auto-acquire real GPS location of the technician
+                    // Start continuous live GPS tracking (watchPosition + initial fix)
                     this.acquireGpsLocation(true);
+                    this.startLiveGpsTracking();
+
+                    // Track actual bottom sheet height so floating buttons always sit cleanly above it
+                    this.$nextTick(() => {
+                        if (this.$refs.sheetCard) {
+                            const updateSheetHeight = () => {
+                                this.sheetHeight = this.$refs.sheetCard.offsetHeight || 56;
+                            };
+                            updateSheetHeight();
+                            if (typeof ResizeObserver !== 'undefined') {
+                                new ResizeObserver(updateSheetHeight).observe(this.$refs.sheetCard);
+                            }
+                        }
+                    });
 
                     // Render active mission, available radar missions, or dynamic offline simulated demands
                     if (this.activeMission && this.activeMission.lat && this.activeMission.lng) {
@@ -590,91 +618,194 @@
                     });
                 },
 
-                // Acquire Real GPS Location of Technician
-                acquireGpsLocation(silent = false) {
+                // Start continuous Google Maps-style live GPS tracking
+                startLiveGpsTracking(highAccuracy = true) {
+                    if (!navigator.geolocation || window.isSecureContext === false) return;
+                    if (gpsWatchId !== null) {
+                        navigator.geolocation.clearWatch(gpsWatchId);
+                        gpsWatchId = null;
+                    }
+
+                    gpsWatchId = navigator.geolocation.watchPosition(
+                        (pos) => {
+                            const lat = Number(pos.coords.latitude.toFixed(6));
+                            const lng = Number(pos.coords.longitude.toFixed(6));
+                            const accuracy = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
+                            const bearing = Number.isFinite(pos.coords.heading) ? pos.coords.heading : null;
+                            const speed = Number.isFinite(pos.coords.speed) ? pos.coords.speed : null;
+                            this.applyGpsCoordinates(lat, lng, accuracy, bearing, speed, false);
+                        },
+                        (err) => {
+                            if (highAccuracy && (err.code === 2 || err.code === 3)) {
+                                this.startLiveGpsTracking(false);
+                            }
+                        },
+                        highAccuracy
+                            ? { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+                            : { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
+                    );
+                },
+
+                // Acquire Real GPS Location of Technician (with desktop low-accuracy fallback)
+                acquireGpsLocation(silent = false, allowLowAccuracyFallback = true) {
                     if (!navigator.geolocation) {
                         if (!silent) alert('مرورگر شما از قابلیت موقعیت‌یابی GPS پشتیبانی نمی‌کند.');
                         return;
                     }
 
+                    if (window.isSecureContext === false) {
+                        if (!silent) alert('مرورگر برای دسترسی به موقعیت مکانی نیازمند اتصال امن (HTTPS) یا localhost است.');
+                        return;
+                    }
+
                     this.isLocating = true;
+                    const options = allowLowAccuracyFallback
+                        ? { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+                        : { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 };
+
                     navigator.geolocation.getCurrentPosition(
                         async (pos) => {
                             this.isLocating = false;
                             const lat = Number(pos.coords.latitude.toFixed(6));
                             const lng = Number(pos.coords.longitude.toFixed(6));
-
-                            if (this.technician) {
-                                this.technician.lat = lat;
-                                this.technician.lng = lng;
-                            }
-
-                            // Update technician marker position
-                            this.renderTechnicianMarker(lat, lng);
-
-                            // Center map if not currently engaged in an active mission route
-                            if (!this.hasActiveMission && rawTechMap) {
-                                rawTechMap.setView([lat, lng], Math.max(rawTechMap.getZoom(), 14), { animate: true });
-                            }
-
-                            // Reverse geocode to resolve neighborhood and city name
-                            try {
-                                const revRes = await fetch(`/api/fieldservice/customer/reverse-geocode?lat=${lat}&lng=${lng}`);
-                                if (revRes.ok) {
-                                    const revData = await revRes.json();
-                                    if (revData && revData.display_name) {
-                                        this.currentAreaName = revData.display_name;
-                                    }
-                                    if (revData && revData.city) {
-                                        this.currentCityName = revData.city;
-                                    }
-                                }
-                            } catch (e) {}
-
-                            // Send GPS heartbeat to backend
-                            if (this.technician && this.technician.id) {
-                                try {
-                                    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-                                    fetch('/api/fieldservice/technician/location', {
-                                        method: 'POST',
-                                        headers: {
-                                            'Content-Type': 'application/json',
-                                            'Accept': 'application/json',
-                                            'X-CSRF-TOKEN': token || ''
-                                        },
-                                        body: JSON.stringify({
-                                            technician_id: this.technician.id,
-                                            lat: lat,
-                                            lng: lng
-                                        })
-                                    }).catch(() => {});
-                                } catch (e) {}
-                            }
-
-                            // Re-generate demands dynamically around the real GPS position
-                            if (this.isOffline && !this.hasActiveMission) {
-                                this.renderSimulatedOfflineDemand();
-                            }
+                            const accuracy = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
+                            const bearing = Number.isFinite(pos.coords.heading) ? pos.coords.heading : null;
+                            const speed = Number.isFinite(pos.coords.speed) ? pos.coords.speed : null;
+                            await this.applyGpsCoordinates(lat, lng, accuracy, bearing, speed, true);
                         },
                         (err) => {
+                            // On desktop browsers without hardware GPS, high-accuracy often fails with POSITION_UNAVAILABLE (2) or TIMEOUT (3)
+                            if (allowLowAccuracyFallback && (err.code === 2 || err.code === 3)) {
+                                this.acquireGpsLocation(silent, false);
+                                return;
+                            }
+
                             this.isLocating = false;
-                            console.warn('GPS location error:', err.message);
+                            console.warn('GPS location error:', err.code, err.message);
                             if (!silent) {
-                                alert('امکان دریافت موقعیت دقیق GPS وجود نداشت. لطفاً دسترسی موقعیت مکانی مرورگر را بررسی نمایید.');
+                                if (err.code === 1) {
+                                    alert('دسترسی موقعیت مکانی در مرورگر مسدود است. از نوار آدرس مرورگر مجوز Location را تایید کنید و سرویس Location سیستم‌عامل را روشن نمایید.');
+                                } else {
+                                    alert('موقعیت مکانی از مرورگر دریافت نشد. در کامپیوتر، فعال بودن Location Services در تنظیمات سیستم‌عامل (و اتصال به شبکه) لازم است.');
+                                }
                             }
                         },
-                        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+                        options
                     );
                 },
 
-                renderTechnicianMarker(lat, lng) {
-                    if (!rawTechMap) return;
-                    if (rawTechMarker) {
-                        rawTechMap.removeLayer(rawTechMarker);
-                        rawTechMarker = null;
+                async applyGpsCoordinates(lat, lng, accuracy = null, bearing = null, speed = null, forceSync = false) {
+                    const prevLat = this.lastSyncedLat;
+                    const prevLng = this.lastSyncedLng;
+                    const nowTs = Date.now();
+
+                    if (this.technician) {
+                        this.technician.lat = lat;
+                        this.technician.lng = lng;
+                    }
+                    this.gpsAccuracy = accuracy;
+
+                    this.renderTechnicianMarker(lat, lng, accuracy);
+
+                    if (this.followGps && !this.hasActiveMission && rawTechMap) {
+                        const targetZoom = Math.max(rawTechMap.getZoom(), 15);
+                        if (forceSync) {
+                            rawTechMap.setView([lat, lng], targetZoom, { animate: true });
+                        } else {
+                            rawTechMap.panTo([lat, lng], { animate: true });
+                        }
                     }
 
+                    // Approximate distance moved in meters since last sync
+                    let movedMeters = 9999;
+                    if (prevLat !== null && prevLng !== null) {
+                        movedMeters = this.calculateHaversineDistance(prevLat, prevLng, lat, lng) * 1000;
+                    }
+                    const shouldSyncBackend = forceSync || movedMeters >= 15 || (nowTs - this.lastBackendGpsSyncAt) >= 10000;
+
+                    if (shouldSyncBackend) {
+                        this.lastBackendGpsSyncAt = nowTs;
+                        this.lastSyncedLat = lat;
+                        this.lastSyncedLng = lng;
+
+                        try {
+                            const revRes = await fetch(`/api/fieldservice/customer/reverse-geocode?lat=${lat}&lng=${lng}`);
+                            if (revRes.ok) {
+                                const revData = await revRes.json();
+                                if (revData && revData.display_name) {
+                                    this.currentAreaName = revData.display_name;
+                                }
+                                if (revData && revData.city) {
+                                    this.currentCityName = revData.city;
+                                }
+                            }
+                        } catch (e) {}
+
+                        if (this.technician && this.technician.id) {
+                            try {
+                                const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                                fetch('/api/fieldservice/technician/location', {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Accept': 'application/json',
+                                        'X-CSRF-TOKEN': token || ''
+                                    },
+                                    body: JSON.stringify({
+                                        technician_id: this.technician.id,
+                                        lat: lat,
+                                        lng: lng,
+                                        bearing: bearing,
+                                        speed: speed
+                                    })
+                                }).catch(() => {});
+                            } catch (e) {}
+                        }
+                    }
+
+                    // Sync live GPS area with MissionFeed Livewire component (throttled)
+                    if (window.Livewire && (forceSync || movedMeters >= 50 || (nowTs - this.lastLivewireSyncAt) >= 12000)) {
+                        this.lastLivewireSyncAt = nowTs;
+                        Livewire.dispatch('live-gps-location-updated', {
+                            lat: lat,
+                            lng: lng,
+                            areaName: this.currentAreaName || this.currentCityName || null
+                        });
+                    }
+
+                    if (this.isOffline && !this.hasActiveMission && forceSync) {
+                        this.renderSimulatedOfflineDemand();
+                    }
+                },
+
+                renderTechnicianMarker(lat, lng, accuracy = null) {
+                    if (!rawTechMap) return;
+
                     const isOnline = this.technician ? !!this.technician.is_online : false;
+
+                    // Google Maps-style accuracy halo circle
+                    if (accuracy && accuracy > 5) {
+                        const clampedRadius = Math.min(Math.max(accuracy, 15), 250);
+                        if (rawTechAccuracyCircle) {
+                            rawTechAccuracyCircle.setLatLng([lat, lng]).setRadius(clampedRadius);
+                        } else {
+                            rawTechAccuracyCircle = L.circle([lat, lng], {
+                                radius: clampedRadius,
+                                color: isOnline ? '#4f46e5' : '#64748b',
+                                weight: 1,
+                                opacity: 0.35,
+                                fillColor: isOnline ? '#6366f1' : '#94a3b8',
+                                fillOpacity: 0.12,
+                                interactive: false,
+                            }).addTo(rawTechMap);
+                        }
+                    }
+
+                    // Smoothly move existing marker without flickering
+                    if (rawTechMarker) {
+                        rawTechMarker.setLatLng([lat, lng]);
+                        return;
+                    }
 
                     const techIcon = L.divIcon({
                         className: 'technician-radar-pin',
@@ -962,11 +1093,15 @@
 
                 centerOnTechnician() {
                     if (!rawTechMap) return;
+                    this.followGps = true;
                     if (this.technician && this.technician.lat && this.technician.lng) {
-                        rawTechMap.setView([this.technician.lat, this.technician.lng], 14, { animate: true });
+                        rawTechMap.setView([this.technician.lat, this.technician.lng], 15, { animate: true });
                     }
-                    // Refresh GPS location accurately
+                    // Refresh GPS location accurately and restart live watch if needed
                     this.acquireGpsLocation(false);
+                    if (gpsWatchId === null) {
+                        this.startLiveGpsTracking();
+                    }
                 },
 
                 centerOnRoute(destLat, destLng) {
@@ -1501,9 +1636,9 @@
     {{-- ========================================================================= --}}
     {{-- 3. FLOATING GPS (BOTTOM-RIGHT) & MOBILE DUTY TOGGLE (BOTTOM-LEFT)         --}}
     {{-- ========================================================================= --}}
-    <div :class="sheetExpanded ? 'bottom-[330px] sm:bottom-[350px]' : 'bottom-20 sm:bottom-20'"
-         class="fixed right-4 sm:right-6 z-20 transition-all duration-300 ease-out">
-        <button type="button" @click="centerOnTechnician()" title="موقعیت فعلی من (GPS)" :class="isLocating ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400 animate-pulse' : 'text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400'" class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl border border-slate-200/90 dark:border-slate-800 flex items-center justify-center transition-all active:scale-95">
+    <div :style="{ bottom: (sheetHeight + 20) + 'px' }"
+         class="fixed right-4 sm:right-6 lg:!bottom-6 z-20 transition-[bottom] duration-200 ease-out">
+        <button type="button" @click="centerOnTechnician()" title="موقعیت زنده من (GPS)" :class="isLocating ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400 animate-pulse' : (followGps ? 'border-indigo-500/70 text-indigo-600 dark:text-indigo-400' : 'text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400')" class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl border border-slate-200/90 dark:border-slate-800 flex items-center justify-center transition-all active:scale-95">
             <svg class="w-5 h-5 sm:w-6 sm:h-6" :class="isLocating ? 'animate-spin' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
@@ -1512,8 +1647,8 @@
     </div>
 
     @if($technician)
-    <div :class="sheetExpanded ? 'bottom-[330px]' : 'bottom-20'"
-         class="fixed left-4 z-20 sm:hidden transition-all duration-300 ease-out">
+    <div :style="{ bottom: (sheetHeight + 20) + 'px' }"
+         class="fixed left-4 z-20 sm:hidden transition-[bottom] duration-200 ease-out">
         <div class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl rounded-full p-1 border border-slate-200/90 dark:border-slate-800 flex items-center">
             @livewire('fieldservice::technician-duty-toggle', ['technicianId' => $technician->id])
         </div>
@@ -1524,7 +1659,8 @@
     {{-- 4. FLOATING BOTTOM SHEET: MISSION CONSOLE (SWIPEABLE & COLLAPSIBLE)       --}}
     {{-- ========================================================================= --}}
     <section class="fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:left-6 lg:right-auto lg:w-[480px] pointer-events-none transition-all duration-300 ease-out">
-        <div class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col transition-all duration-300 ease-out"
+        <div x-ref="sheetCard"
+             class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col transition-all duration-300 ease-out"
              :class="{
                  'h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': sheetExpanded,
                  'h-14 max-h-14 lg:h-14 lg:max-h-14': !sheetExpanded
