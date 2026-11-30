@@ -15,9 +15,9 @@
     $inputTypes = ['text','number','email','date','datetime-local','time','month','week','url','tel','password','color','range','hidden'];
 
     // استایل‌های مشترک
-    $cardClass = "bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden";
-    $inputClass = "w-full rounded-xl border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:focus:bg-gray-800 placeholder-gray-400 dark:placeholder-gray-600";
-    $labelClass = "block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2";
+    $cardClass = "bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden";
+    $inputClass = "w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-indigo-400 placeholder-slate-400 dark:placeholder-slate-500";
+    $labelClass = "block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2";
 @endphp
 
 @section('content')
@@ -150,9 +150,9 @@
                     {{-- فیلدهای سفارشی (داینامیک بر اساس نقش) --}}
                     <div class="space-y-6 mt-6">
                         @foreach($grouped as $roleName => $fields)
-                            <div x-show="role === '{{ $roleName }}'" x-collapse x-cloak class="grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-50 dark:bg-gray-900/30 p-5 rounded-xl border border-gray-100 dark:border-gray-700/50">
+                            <div x-show="role === '{{ $roleName }}'" x-collapse x-cloak class="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50/80 dark:bg-slate-900/50 p-5 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-700/80">
                                 <div class="md:col-span-2">
-                                    <h3 class="text-sm font-bold text-gray-700 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700 pb-2">فیلدهای اختصاصی نقش</h3>
+                                    <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-2.5">فیلدهای اختصاصی نقش</h3>
                                 </div>
 
                                 @foreach($fields as $field)
@@ -162,17 +162,22 @@
                                         $isFullWidth = in_array($type, ['textarea']);
                                     @endphp
                                     <div class="{{ $isFullWidth ? 'md:col-span-2' : '' }}">
-                                        <label class="{{ $labelClass }}">{{ $field->label }}</label>
+                                        <label class="{{ $labelClass }}">
+                                            {{ $field->label }}
+                                            @if($field->is_required)
+                                                <span class="text-rose-500">*</span>
+                                            @endif
+                                        </label>
 
                                         @if($type === 'textarea')
                                             <textarea name="custom[{{ $field->field_name }}]" rows="3" class="{{ $inputClass }} resize-none leading-relaxed">{{ $valueOld }}</textarea>
 
                                         @elseif($type === 'file')
                                             <div class="flex items-center justify-center w-full">
-                                                <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-gray-300 border-dashed rounded-xl cursor-pointer bg-white dark:hover:bg-gray-800 dark:bg-gray-900 hover:bg-gray-50 dark:border-gray-600 dark:hover:border-gray-500 transition-colors">
+                                                <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-slate-300 dark:border-slate-600 border-dashed rounded-xl cursor-pointer bg-white dark:bg-slate-900/80 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors">
                                                     <div class="flex flex-col items-center justify-center pt-5 pb-6">
-                                                        <svg class="w-6 h-6 mb-2 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
-                                                        <p class="text-xs text-gray-500 dark:text-gray-400">انتخاب فایل</p>
+                                                        <svg class="w-6 h-6 mb-2 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                                                        <p class="text-xs text-slate-600 dark:text-slate-300">انتخاب فایل</p>
                                                     </div>
                                                     <input type="file" name="custom[{{ $field->field_name }}]" class="hidden" />
                                                 </label>
