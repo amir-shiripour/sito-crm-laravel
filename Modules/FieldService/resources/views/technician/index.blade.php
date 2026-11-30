@@ -229,7 +229,11 @@
                     fail(({ status, preventDefault }) => {
                         if (status === 419) {
                             preventDefault();
-                            window.location.reload();
+                            const lastReload = Number(sessionStorage.getItem('fs_tech_419_reload') || 0);
+                            if (Date.now() - lastReload > 15000) {
+                                sessionStorage.setItem('fs_tech_419_reload', String(Date.now()));
+                                window.location.reload();
+                            }
                         }
                     });
                 });
@@ -377,9 +381,11 @@
                     // Render initial technician marker
                     this.renderTechnicianMarker(techLat, techLng);
 
-                    // Start continuous live GPS tracking (watchPosition + initial fix)
-                    this.acquireGpsLocation(true);
-                    this.startLiveGpsTracking();
+                    // Start continuous live GPS tracking only when technician is logged in
+                    if (this.technician && this.technician.id) {
+                        this.acquireGpsLocation(true);
+                        this.startLiveGpsTracking();
+                    }
 
                     // Track actual bottom sheet height so floating buttons always sit cleanly above it
                     this.$nextTick(() => {
@@ -618,8 +624,9 @@
                     });
                 },
 
-                // Start continuous Google Maps-style live GPS tracking
+                // Start continuous Google Maps-style live GPS tracking (only when logged in)
                 startLiveGpsTracking(highAccuracy = true) {
+                    if (!this.technician || !this.technician.id) return;
                     if (!navigator.geolocation || window.isSecureContext === false) return;
                     if (gpsWatchId !== null) {
                         navigator.geolocation.clearWatch(gpsWatchId);
@@ -763,8 +770,8 @@
                         }
                     }
 
-                    // Sync live GPS area with MissionFeed Livewire component (throttled)
-                    if (window.Livewire && (forceSync || movedMeters >= 50 || (nowTs - this.lastLivewireSyncAt) >= 12000)) {
+                    // Sync live GPS area with MissionFeed Livewire component only when logged in & online
+                    if (window.Livewire && this.technician && this.technician.id && this.technician.is_online && (forceSync || prevLat === null || movedMeters >= 50)) {
                         this.lastLivewireSyncAt = nowTs;
                         Livewire.dispatch('live-gps-location-updated', {
                             lat: lat,

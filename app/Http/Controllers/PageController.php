@@ -122,13 +122,25 @@ class PageController extends Controller
                     $propertiesQuery->where('listing_type', 'daily_rental');
                 }
 
+                $withRelations = ['status', 'category', 'attributeValues.attribute', 'rentalConfig', 'host.user', 'images', 'revisions'];
+
                 $propertiesLimit = $appThemeLower === 'mrvilalafoor' ? 100 : 16;
-                $data['latestProperties'] = $propertiesQuery
-                    ->with(['status', 'category', 'attributeValues.attribute', 'rentalConfig', 'host.user', 'images', 'revisions'])
+                $latestProperties = (clone $propertiesQuery)
+                    ->with($withRelations)
                     ->latest()
                     ->take($propertiesLimit)
                     ->get();
 
+                // واکشی جداگانه اقامتگاه‌های دارای تخفیف فعال تا در صورت قدیمی‌تر بودن از لیست محدودشده جا نمانند
+                $discountedProperties = (clone $propertiesQuery)
+                    ->whereHas('rentalConfig', function ($q) {
+                        $q->where('has_discount', 1)->where('discount_value', '>', 0);
+                    })
+                    ->with($withRelations)
+                    ->latest()
+                    ->get();
+
+                $data['latestProperties'] = $latestProperties->merge($discountedProperties)->unique('id')->values();
                 $data['properties'] = $data['latestProperties'];
 
                 // واکشی امن تنظیمات دسترسی برای جلوگیری از ارور در View
