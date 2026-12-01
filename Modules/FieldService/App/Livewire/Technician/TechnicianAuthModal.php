@@ -76,9 +76,9 @@ class TechnicianAuthModal extends Component
         $this->isOpen = $autoOpen;
         $this->initDefaultLocation();
 
-        $phoneParam = request()->query('phone');
+        $phoneParam = request()->query('phone') ?: request()->query('mobile');
         if (!empty($phoneParam)) {
-            $this->phone = self::normalizePhoneNumber($phoneParam);
+            $this->phone = self::normalizePhoneNumber((string) $phoneParam);
         }
     }
 

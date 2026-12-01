@@ -39,12 +39,22 @@ class OtpLoginController extends Controller
                     ->filter(fn($s) => isset($s['enabled']) && $s['enabled'] == '1')
                     ->keys();
 
-                if ($enabledRoleIds->isNotEmpty() && \Spatie\Permission\Models\Role::whereIn('id', $enabledRoleIds)->exists()) {
+                $enabledRoles = $enabledRoleIds->isNotEmpty()
+                    ? \Spatie\Permission\Models\Role::whereIn('id', $enabledRoleIds)->get()
+                    : collect();
+
+                if ($enabledRoles->isNotEmpty()) {
                     $canRegister = true;
-                    $queryParams = filter_var($identifier, FILTER_VALIDATE_EMAIL)
-                        ? ['email' => $identifier]
-                        : ['mobile' => $identifier];
-                    $registerUrl = route('register', $queryParams);
+                    $isEmail = (bool) filter_var($identifier, FILTER_VALIDATE_EMAIL);
+
+                    if ($enabledRoles->count() === 1 && $enabledRoles->first()->name === 'technician' && \Illuminate\Support\Facades\Route::has('fieldservice.technician')) {
+                        $registerUrl = route('fieldservice.technician', $isEmail ? [] : ['phone' => $identifier]);
+                    } else {
+                        $queryParams = $isEmail
+                            ? ['email' => $identifier]
+                            : ['mobile' => $identifier];
+                        $registerUrl = route('register', $queryParams);
+                    }
                 }
             } catch (\Throwable $e) {}
 
