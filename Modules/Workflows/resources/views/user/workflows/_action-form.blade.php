@@ -163,6 +163,9 @@
     // Manual merge to ensure structure
     $groupedTokens = $defaultTokens;
     foreach ($configTokens as $group => $tokens) {
+        if (!($propertiesModuleEnabled ?? false) && in_array($group, ['rental_booking', 'property', 'property_host'], true)) {
+            continue;
+        }
         if (!isset($groupedTokens[$group])) {
             $groupedTokens[$group] = [];
         }
@@ -357,6 +360,14 @@
                                 <option value="TASK_CREATOR">ایجادکننده وظیفه/پیگیری</option>
                                 <option value="TASK_ASSIGNEE">ارجاع‌شونده وظیفه/پیگیری</option>
                             </optgroup>
+                            @if($propertiesModuleEnabled ?? false)
+                                <optgroup label="املاک، اجاره روزانه و چندمیزبانی">
+                                    <option value="RENTAL_GUEST">مهمان / رزروکننده اقامتگاه</option>
+                                    <option value="RENTAL_HOST">میزبان اقامتگاه / رزرو</option>
+                                    <option value="PROPERTY_OWNER">مالک ملک</option>
+                                    <option value="PROPERTY_AGENT">کارشناس / مشاور مسئول ملک</option>
+                                </optgroup>
+                            @endif
                         </select>
 
                         {{-- Dynamic Target Inputs --}}
@@ -448,7 +459,7 @@
                         <div class="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-0.5">
                             @foreach($groupedTokens as $group => $tokens)
                                 <div class="w-full text-[10px] font-extrabold text-gray-400 dark:text-gray-500 border-b border-gray-200/50 dark:border-gray-700 pb-0.5 mb-1.5 mt-2.5 first:mt-0">
-                                    {{ $group === 'appointment' ? 'اطلاعات نوبت‌دهی بیمار' : ($group === 'statement' ? 'اطلاعات صورت وضعیت مالی' : ($group === 'treatment_plan' ? 'اطلاعات طرح درمان' : ($group === 'invoice' ? 'اطلاعات فاکتور' : ($group === 'order' ? 'اطلاعات سفارش' : ($group === 'payment' ? 'اطلاعات پرداخت' : ($group === 'service' ? 'اطلاعات سرویس' : ($group === 'client' ? 'اطلاعات مشتری' : $group)))))))  }}
+                                    {{ $group === 'appointment' ? 'اطلاعات نوبت‌دهی بیمار' : ($group === 'statement' ? 'اطلاعات صورت وضعیت مالی' : ($group === 'treatment_plan' ? 'اطلاعات طرح درمان' : ($group === 'invoice' ? 'اطلاعات فاکتور' : ($group === 'order' ? 'اطلاعات سفارش' : ($group === 'payment' ? 'اطلاعات پرداخت' : ($group === 'service' ? 'اطلاعات سرویس' : ($group === 'client' ? 'اطلاعات مشتری' : ($group === 'rental_booking' ? 'اطلاعات رزرو و پرداخت اقامتگاه' : ($group === 'property' ? 'اطلاعات ملک و آگهی' : ($group === 'property_host' ? 'اطلاعات میزبان (چندمیزبانی)' : $group))))))))))  }}
                                 </div>
                                 @foreach($tokens as $k => $l)
                                     <button type="button" @click="insertToken('{{ $k }}')" 
@@ -509,6 +520,14 @@
                                 <option value="TASK_CREATOR">ایجادکننده وظیفه/پیگیری</option>
                                 <option value="TASK_ASSIGNEE">ارجاع‌شونده وظیفه/پیگیری</option>
                             </optgroup>
+                            @if($propertiesModuleEnabled ?? false)
+                                <optgroup label="املاک، اجاره روزانه و چندمیزبانی">
+                                    <option value="RENTAL_GUEST">مهمان / رزروکننده اقامتگاه</option>
+                                    <option value="RENTAL_HOST">میزبان اقامتگاه / رزرو</option>
+                                    <option value="PROPERTY_OWNER">مالک ملک</option>
+                                    <option value="PROPERTY_AGENT">کارشناس / مشاور مسئول ملک</option>
+                                </optgroup>
+                            @endif
                         </select>
                         <div x-show="assigneeTarget === 'SPECIFIC_USER'" class="mt-2">
                             <select name="config[assignee_id]"
@@ -611,6 +630,14 @@
                                 <option value="TASK_CREATOR">ایجادکننده وظیفه/پیگیری</option>
                                 <option value="TASK_ASSIGNEE">ارجاع‌شونده وظیفه/پیگیری</option>
                             </optgroup>
+                            @if($propertiesModuleEnabled ?? false)
+                                <optgroup label="املاک، اجاره روزانه و چندمیزبانی">
+                                    <option value="RENTAL_GUEST">مهمان / رزروکننده اقامتگاه</option>
+                                    <option value="RENTAL_HOST">میزبان اقامتگاه / رزرو</option>
+                                    <option value="PROPERTY_OWNER">مالک ملک</option>
+                                    <option value="PROPERTY_AGENT">کارشناس / مشاور مسئول ملک</option>
+                                </optgroup>
+                            @endif
                         </select>
                         <div x-show="notificationTarget === 'SPECIFIC_USER'" class="mt-2">
                             <select name="config[notification_target_user_id]"
@@ -634,7 +661,7 @@
                         <div class="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-0.5">
                             @foreach($groupedTokens as $group => $tokens)
                                 <div class="w-full text-[10px] font-extrabold text-gray-400 dark:text-gray-500 border-b border-gray-200/50 dark:border-gray-700 pb-0.5 mb-1.5 mt-2.5 first:mt-0">
-                                    {{ $group === 'appointment' ? 'اطلاعات نوبت‌دهی بیمار' : ($group === 'statement' ? 'اطلاعات صورت وضعیت مالی' : ($group === 'treatment_plan' ? 'اطلاعات طرح درمان' : ($group === 'invoice' ? 'اطلاعات فاکتور' : ($group === 'order' ? 'اطلاعات سفارش' : ($group === 'payment' ? 'اطلاعات پرداخت' : ($group === 'service' ? 'اطلاعات سرویس' : ($group === 'client' ? 'اطلاعات مشتری' : $group)))))))  }}
+                                    {{ $group === 'appointment' ? 'اطلاعات نوبت‌دهی بیمار' : ($group === 'statement' ? 'اطلاعات صورت وضعیت مالی' : ($group === 'treatment_plan' ? 'اطلاعات طرح درمان' : ($group === 'invoice' ? 'اطلاعات فاکتور' : ($group === 'order' ? 'اطلاعات سفارش' : ($group === 'payment' ? 'اطلاعات پرداخت' : ($group === 'service' ? 'اطلاعات سرویس' : ($group === 'client' ? 'اطلاعات مشتری' : ($group === 'rental_booking' ? 'اطلاعات رزرو و پرداخت اقامتگاه' : ($group === 'property' ? 'اطلاعات ملک و آگهی' : ($group === 'property_host' ? 'اطلاعات میزبان (چندمیزبانی)' : $group))))))))))  }}
                                 </div>
                                 @foreach($tokens as $k => $l)
                                     <button type="button" @click="insertToken('{{ $k }}')" 

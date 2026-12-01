@@ -131,6 +131,12 @@ class HostController extends Controller
             $msg = 'درخواست میزبانی شما ثبت شد و پس از بررسی توسط مدیریت پلتفرم فعال خواهد شد.';
         }
 
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('host_registered', 'PROPERTY_HOST', $host->id, [
+            'host_id'    => $host->id,
+            'status'     => $host->status,
+            'kyc_status' => $host->kyc_status,
+        ]);
+
         return redirect()->route('user.properties.hosts.dashboard')->with('success', $msg);
     }
 
@@ -467,6 +473,13 @@ class HostController extends Controller
 
         $host->update($data);
 
+        if ($hasVerificationChanges) {
+            \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('host_kyc_submitted', 'PROPERTY_HOST', $host->id, [
+                'host_id'    => $host->id,
+                'kyc_status' => $host->kyc_status,
+            ]);
+        }
+
         return back()->with('success', 'اطلاعات با موفقیت ذخیره شد.');
     }
 
@@ -740,6 +753,13 @@ class HostController extends Controller
 
         $successMsg = "میزبان «{$host->display_name}» با موفقیت ایجاد شد.";
 
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('host_registered', 'PROPERTY_HOST', $host->id, [
+            'host_id'    => $host->id,
+            'status'     => $host->status,
+            'kyc_status' => $host->kyc_status,
+            'created_by' => auth()->id(),
+        ]);
+
         return redirect()->route('user.properties.hosts.admin.index')
             ->with('success', $successMsg)
             ->with('created_host_credentials', $credentials);
@@ -846,6 +866,11 @@ class HostController extends Controller
             $host->user->assignRole('property_host');
         }
 
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('host_approved', 'PROPERTY_HOST', $host->id, [
+            'host_id'     => $host->id,
+            'approved_by' => $user->id,
+        ]);
+
         return back()->with('success', "میزبان «{$host->display_name}» با موفقیت تأیید و فعال شد.");
     }
 
@@ -862,6 +887,11 @@ class HostController extends Controller
         $host->update([
             'kyc_status' => 'approved',
             'kyc_rejection_reason' => null,
+        ]);
+
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('host_kyc_approved', 'PROPERTY_HOST', $host->id, [
+            'host_id'     => $host->id,
+            'approved_by' => $user->id,
         ]);
 
         return back()->with('success', "مدارک احراز هویت میزبان «{$host->display_name}» با موفقیت تأیید شد.");
@@ -885,6 +915,12 @@ class HostController extends Controller
             'status' => 'suspended',
             'kyc_status' => 'rejected',
             'kyc_rejection_reason' => $request->reason,
+        ]);
+
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('host_rejected', 'PROPERTY_HOST', $host->id, [
+            'host_id'     => $host->id,
+            'reason'      => $request->reason,
+            'rejected_by' => $user->id,
         ]);
 
         return back()->with('success', "میزبان «{$host->display_name}» رد/تعلیق شد.");

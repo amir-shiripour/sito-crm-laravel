@@ -435,6 +435,11 @@ class RentalController extends Controller
                 ]);
             }
             $statusText = 'تأیید شد';
+            \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_approved', 'PROPERTY', $property->id, [
+                'property_id'     => $property->id,
+                'approval_status' => 'approved',
+                'reviewer_id'     => $user->id,
+            ]);
         } else {
             if ($pendingRevision) {
                 $revisionService->rejectRevision($pendingRevision, $user, $request->rejection_reason);
@@ -445,6 +450,12 @@ class RentalController extends Controller
                 ]);
             }
             $statusText = 'رد شد';
+            \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_rejected', 'PROPERTY', $property->id, [
+                'property_id'      => $property->id,
+                'approval_status'  => 'rejected',
+                'rejection_reason' => $request->rejection_reason,
+                'reviewer_id'      => $user->id,
+            ]);
         }
 
         return back()->with('success', "وضعیت اقامتگاه با موفقیت به «{$statusText}» تغییر یافت.");

@@ -168,6 +168,11 @@
                                     <option value="INVOICE_REMINDER" @selected($triggerType === 'INVOICE_REMINDER')>یادآوری سررسید فاکتور (قبل/بعد از سررسید)</option>
                                     <option value="ORDER_RENEWAL_REMINDER" @selected($triggerType === 'ORDER_RENEWAL_REMINDER')>یادآوری تمدید سفارش (ساخت خودکار فاکتور)</option>
                                 </optgroup>
+                                @if((($propertiesModuleEnabled ?? false) && ($rentalModeEnabled ?? false)) || $triggerType === 'RENTAL_BOOKING_REMINDER')
+                                    <optgroup label="بر اساس زمان (اجاره روزانه و رزرواسیون)">
+                                        <option value="RENTAL_BOOKING_REMINDER" @selected($triggerType === 'RENTAL_BOOKING_REMINDER')>یادآوری رزرو اقامتگاه (ورود / خروج / مهلت پرداخت)</option>
+                                    </optgroup>
+                                @endif
                                 <optgroup label="بر اساس زمان‌بندی (دوره‌ای)">
                                     <option value="SCHEDULE" @selected($triggerType === 'SCHEDULE')>زمان‌بندی دوره‌ای خاص (Cron Job)</option>
                                 </optgroup>
@@ -368,6 +373,65 @@
                                                 @endforeach
                                             </div>
                                         </div>
+
+                                        @if($propertiesModuleEnabled ?? false)
+                                            <!-- دسته‌بندی املاک و آگهی‌ها -->
+                                            @if(!empty($triggerOptions['PROPERTY']))
+                                                <div class="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+                                                    <button type="button" class="event-group-toggle w-full flex justify-between items-center px-4 py-3 bg-gray-50 dark:bg-gray-800/50 text-xs font-bold text-gray-700 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
+                                                        <span>رویدادهای املاک و آگهی‌ها (Properties)</span>
+                                                        <svg class="h-4 w-4 transform transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                                    </button>
+                                                    <div class="event-group-content p-4 grid grid-cols-1 md:grid-cols-2 gap-3 hidden">
+                                                        @foreach($triggerOptions['PROPERTY'] as $k => $label)
+                                                            <label class="flex items-center gap-3 p-2 bg-gray-50/50 dark:bg-gray-800/30 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 transition-all select-none">
+                                                                <input type="checkbox" name="triggers[{{ $index }}][config][event_key][]" value="{{ $k }}" @checked(in_array($k, $selectedEvents))
+                                                                       class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 event-checkbox h-4.5 w-4.5">
+                                                                <span class="text-sm text-gray-700 dark:text-gray-300">{{ $label }}</span>
+                                                            </label>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endif
+
+                                            <!-- دسته‌بندی اجاره روزانه و رزرواسیون -->
+                                            @if(($rentalModeEnabled ?? false) && !empty($triggerOptions['RENTAL_BOOKING']))
+                                                <div class="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+                                                    <button type="button" class="event-group-toggle w-full flex justify-between items-center px-4 py-3 bg-gray-50 dark:bg-gray-800/50 text-xs font-bold text-gray-700 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
+                                                        <span>رویدادهای اجاره روزانه و رزرواسیون (Daily Rental &amp; Bookings)</span>
+                                                        <svg class="h-4 w-4 transform transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                                    </button>
+                                                    <div class="event-group-content p-4 grid grid-cols-1 md:grid-cols-2 gap-3 hidden">
+                                                        @foreach($triggerOptions['RENTAL_BOOKING'] as $k => $label)
+                                                            <label class="flex items-center gap-3 p-2 bg-gray-50/50 dark:bg-gray-800/30 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 transition-all select-none">
+                                                                <input type="checkbox" name="triggers[{{ $index }}][config][event_key][]" value="{{ $k }}" @checked(in_array($k, $selectedEvents))
+                                                                       class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 event-checkbox h-4.5 w-4.5">
+                                                                <span class="text-sm text-gray-700 dark:text-gray-300">{{ $label }}</span>
+                                                            </label>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endif
+
+                                            <!-- دسته‌بندی سیستم چندمیزبانی -->
+                                            @if(($multiHostEnabled ?? false) && !empty($triggerOptions['PROPERTY_HOST']))
+                                                <div class="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+                                                    <button type="button" class="event-group-toggle w-full flex justify-between items-center px-4 py-3 bg-gray-50 dark:bg-gray-800/50 text-xs font-bold text-gray-700 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
+                                                        <span>رویدادهای سیستم چندمیزبانی (Multi-Host)</span>
+                                                        <svg class="h-4 w-4 transform transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                                    </button>
+                                                    <div class="event-group-content p-4 grid grid-cols-1 md:grid-cols-2 gap-3 hidden">
+                                                        @foreach($triggerOptions['PROPERTY_HOST'] as $k => $label)
+                                                            <label class="flex items-center gap-3 p-2 bg-gray-50/50 dark:bg-gray-800/30 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 transition-all select-none">
+                                                                <input type="checkbox" name="triggers[{{ $index }}][config][event_key][]" value="{{ $k }}" @checked(in_array($k, $selectedEvents))
+                                                                       class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 event-checkbox h-4.5 w-4.5">
+                                                                <span class="text-sm text-gray-700 dark:text-gray-300">{{ $label }}</span>
+                                                            </label>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endif
+                                        @endif
                                     </div>
                                 </div>
 
@@ -818,6 +882,49 @@
                                             </div>
                                         </div>
 
+                                        @if($propertiesModuleEnabled ?? false)
+                                            <!-- آکاردئون ۷: فیلترهای املاک، اجاره روزانه و چندمیزبانی -->
+                                            <div class="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-900">
+                                                <button type="button" class="event-group-toggle w-full flex justify-between items-center px-4 py-3 bg-gray-50/70 dark:bg-gray-800/20 text-xs font-bold text-gray-700 dark:text-gray-300 border-b border-gray-100 dark:border-gray-800">
+                                                    <span>فیلترهای اختصاصی املاک، رزرواسیون و میزبانان (Properties)</span>
+                                                    <svg class="h-4 w-4 transform transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                                </button>
+                                                <div class="event-group-content p-4 space-y-4 hidden">
+                                                    @if(isset($rentalProperties) && $rentalProperties->isNotEmpty())
+                                                        <div class="space-y-2">
+                                                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">فیلتر بر اساس ملک / اقامتگاه خاص (اختیاری):</label>
+                                                            @php $selectedPropIds = (array)($tConfig['rental_property_ids'] ?? []); @endphp
+                                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-40 overflow-y-auto bg-gray-50/40 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                                                                @foreach($rentalProperties as $propItem)
+                                                                    <label class="flex items-center gap-2 p-1.5 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 select-none">
+                                                                        <input type="checkbox" name="triggers[{{ $index }}][config][rental_property_ids][]" value="{{ $propItem->id }}" @checked(in_array($propItem->id, $selectedPropIds))
+                                                                               class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                                                                        <span class="text-xs text-gray-700 dark:text-gray-300 font-medium truncate">{{ $propItem->title }}</span>
+                                                                    </label>
+                                                                @endforeach
+                                                            </div>
+                                                        </div>
+                                                    @endif
+
+                                                    @if(($multiHostEnabled ?? false) && isset($propertyHosts) && $propertyHosts->isNotEmpty())
+                                                        <div class="space-y-2">
+                                                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">فیلتر بر اساس میزبان خاص (اختیاری):</label>
+                                                            @php $selectedHostIds = (array)($tConfig['rental_host_ids'] ?? []); @endphp
+                                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-40 overflow-y-auto bg-gray-50/40 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                                                                @foreach($propertyHosts as $hostItem)
+                                                                    <label class="flex items-center gap-2 p-1.5 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 select-none">
+                                                                        <input type="checkbox" name="triggers[{{ $index }}][config][rental_host_ids][]" value="{{ $hostItem->id }}" @checked(in_array($hostItem->id, $selectedHostIds))
+                                                                               class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                                                                        <span class="text-xs text-gray-700 dark:text-gray-300 font-medium truncate">{{ $hostItem->display_name }}</span>
+                                                                    </label>
+                                                                @endforeach
+                                                            </div>
+                                                        </div>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @endif
+
                                     </div>
                                 </div>
                             </div>
@@ -1046,6 +1153,77 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <!-- 3.5. RENTAL_BOOKING_REMINDER CONFIG -->
+                            @if((($propertiesModuleEnabled ?? false) && ($rentalModeEnabled ?? false)) || $triggerType === 'RENTAL_BOOKING_REMINDER')
+                                <div class="trigger-config config-RENTAL_BOOKING_REMINDER hidden space-y-6">
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
+                                        <div class="space-y-2">
+                                            <label class="block text-xs font-bold text-gray-500 dark:text-gray-400">مبنای زمان یادآوری</label>
+                                            <select name="triggers[{{ $index }}][config][reference_field]" class="block w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent text-gray-900 dark:text-white py-2 px-3 text-xs font-bold focus:ring-indigo-500 focus:border-indigo-500">
+                                                <option value="check_in_date" @selected(($tConfig['reference_field'] ?? 'check_in_date') === 'check_in_date')>تاریخ ورود مسافر (Check-in)</option>
+                                                <option value="check_out_date" @selected(($tConfig['reference_field'] ?? '') === 'check_out_date')>تاریخ خروج مسافر (Check-out)</option>
+                                                <option value="payment_deadline_at" @selected(($tConfig['reference_field'] ?? '') === 'payment_deadline_at')>مهلت پرداخت رزرو</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="space-y-2">
+                                            <label class="block text-xs font-bold text-gray-500 dark:text-gray-400">فاصله زمانی</label>
+                                            @php
+                                                $rbOffset = (int)($tConfig['offset_minutes'] ?? -1440);
+                                                $rbDir = $rbOffset < 0 ? -1 : 1;
+                                                $rbAbs = abs($rbOffset);
+                                                $rbVal = $rbAbs;
+                                                $rbUnit = 1;
+                                                if ($rbAbs % 1440 === 0 && $rbAbs > 0) { $rbVal = $rbAbs / 1440; $rbUnit = 1440; }
+                                                elseif ($rbAbs % 60 === 0 && $rbAbs > 0) { $rbVal = $rbAbs / 60; $rbUnit = 60; }
+                                            @endphp
+                                            <div class="flex rounded-lg shadow-sm border border-gray-300 dark:border-gray-700 overflow-hidden">
+                                                <input type="number" value="{{ $rbVal }}" min="0" class="offset-val-input block w-16 border-0 bg-transparent text-gray-900 dark:text-white py-2 px-2 text-center focus:ring-0 focus:outline-none text-sm font-semibold">
+                                                <select class="offset-unit-select block border-r border-0 bg-transparent text-gray-900 dark:text-white py-2 px-2 focus:ring-0 focus:outline-none border-gray-300 dark:border-gray-700 text-xs font-bold">
+                                                    <option value="1" @selected($rbUnit === 1)>دقیقه</option>
+                                                    <option value="60" @selected($rbUnit === 60)>ساعت</option>
+                                                    <option value="1440" @selected($rbUnit === 1440)>روز</option>
+                                                </select>
+                                                <select class="offset-dir-select block border-r border-0 bg-transparent text-gray-900 dark:text-white py-2 px-2 focus:ring-0 focus:outline-none border-gray-300 dark:border-gray-700 text-xs font-bold">
+                                                    <option value="-1" @selected($rbDir === -1)>قبل از موعد</option>
+                                                    <option value="1" @selected($rbDir === 1)>بعد از موعد</option>
+                                                </select>
+                                            </div>
+                                            <input type="hidden" name="triggers[{{ $index }}][config][offset_minutes]" value="{{ $rbOffset }}" class="real-offset-input">
+                                        </div>
+
+                                        <div class="space-y-2">
+                                            <label class="block text-xs font-bold text-gray-500 dark:text-gray-400">ساعت اجرا (برای تاریخ ورود/خروج)</label>
+                                            <input type="time" name="triggers[{{ $index }}][config][run_at_time]" value="{{ $tConfig['run_at_time'] ?? '09:00' }}"
+                                                   class="block w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent text-gray-900 dark:text-white py-2 px-3 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-semibold">
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-3">
+                                        <label class="block text-sm font-semibold text-gray-700 dark:text-gray-300">وضعیت‌های مجاز رزرو (اختیاری)</label>
+                                        @php
+                                            $selectedRbStatuses = (array)($tConfig['statuses'] ?? ['confirmed']);
+                                            $rbStatuses = [
+                                                'pending_host' => 'در انتظار تأیید میزبان',
+                                                'awaiting_payment' => 'در انتظار پرداخت',
+                                                'confirmed' => 'تأیید شده و قطعی',
+                                                'checked_in' => 'پذیرش شده (در حال اقامت)',
+                                                'completed' => 'پایان اقامت (تخلیه شده)',
+                                            ];
+                                        @endphp
+                                        <div class="grid grid-cols-2 md:grid-cols-3 gap-2.5 bg-white dark:bg-gray-900 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
+                                            @foreach($rbStatuses as $k => $label)
+                                                <label class="flex items-center gap-2 p-1.5 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 select-none">
+                                                    <input type="checkbox" name="triggers[{{ $index }}][config][statuses][]" value="{{ $k }}" @checked(in_array($k, $selectedRbStatuses))
+                                                           class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                                                    <span class="text-xs text-gray-700 dark:text-gray-300 font-medium">{{ $label }}</span>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
 
                             <!-- 4. INVOICE_REMINDER CONFIG -->
                             <div class="trigger-config config-INVOICE_REMINDER hidden space-y-6">
@@ -1313,7 +1491,28 @@
             'statement_completed': 'تکمیل صورت وضعیت مالی',
             'treatment_plan_draft': 'طرح درمان در وضعیت پیش‌نویس',
             'treatment_plan_active': 'طرح درمان در وضعیت فعال',
-            'treatment_plan_completed': 'طرح درمان در وضعیت تکمیل شده'
+            'treatment_plan_completed': 'طرح درمان در وضعیت تکمیل شده',
+            'property_created': 'ثبت ملک / اقامتگاه جدید',
+            'property_updated': 'ویرایش اطلاعات ملک / اقامتگاه',
+            'property_status_changed': 'تغییر وضعیت ملک / اقامتگاه',
+            'property_revision_submitted': 'ثبت ویرایش اقامتگاه جهت بازبینی',
+            'property_approved': 'تأیید و انتشار ملک / اقامتگاه',
+            'property_rejected': 'رد انتشار ملک / اقامتگاه',
+            'property_owner_created': 'ثبت مالک جدید',
+            'property_building_created': 'ثبت ساختمان / مجتمع جدید',
+            'rental_booking_created': 'ثبت درخواست رزرو اقامتگاه',
+            'rental_booking_approved': 'تأیید درخواست رزرو توسط میزبان',
+            'rental_booking_confirmed': 'قطعی شدن و پرداخت رزرو اقامتگاه',
+            'rental_booking_rejected': 'رد رزرو توسط میزبان',
+            'rental_booking_cancelled': 'لغو رزرو اقامتگاه',
+            'rental_booking_checked_in': 'ثبت ورود مسافر (Check-in)',
+            'rental_booking_completed': 'تخلیه و پایان اقامت (Completed)',
+            'rental_booking_expired': 'انقضای مهلت پرداخت رزرو (Expired)',
+            'host_registered': 'ثبت‌نام / درخواست میزبانی جدید',
+            'host_kyc_submitted': 'ارسال یا ویرایش مدارک احراز هویت میزبان',
+            'host_approved': 'تأیید و فعال‌سازی حساب میزبان',
+            'host_kyc_approved': 'تأیید مدارک احراز هویت میزبان',
+            'host_rejected': 'رد یا تعلیق حساب میزبان'
         };
 
         const statusLabels = {

@@ -257,6 +257,39 @@ class WorkflowEngine
                     }
                 }
 
+                // 5. Properties / Rental Booking Filters
+                if ($relatedType === 'RENTAL_BOOKING' && $this->isPropertiesActive() && class_exists(\Modules\Properties\Entities\PropertyRentalBooking::class)) {
+                    $rb = \Modules\Properties\Entities\PropertyRentalBooking::find($relatedId);
+                    if ($rb) {
+                        $propIds = array_filter(array_map('intval', (array)($config['rental_property_ids'] ?? [])));
+                        if (!empty($propIds) && !in_array((int)$rb->property_id, $propIds, true)) {
+                            Log::info("[Workflows] Skipping workflow {$wf->name} due to rental property filter mismatch.");
+                            continue;
+                        }
+                        $hostIds = array_filter(array_map('intval', (array)($config['rental_host_ids'] ?? [])));
+                        if (!empty($hostIds) && !in_array((int)$rb->host_id, $hostIds, true)) {
+                            Log::info("[Workflows] Skipping workflow {$wf->name} due to rental host filter mismatch.");
+                            continue;
+                        }
+                    }
+                }
+
+                if ($relatedType === 'PROPERTY' && $this->isPropertiesActive() && class_exists(\Modules\Properties\Entities\Property::class)) {
+                    $prop = \Modules\Properties\Entities\Property::find($relatedId);
+                    if ($prop) {
+                        $listingTypes = array_filter(array_map('strval', (array)($config['property_listing_types'] ?? [])));
+                        if (!empty($listingTypes) && !in_array((string)$prop->listing_type, $listingTypes, true)) {
+                            Log::info("[Workflows] Skipping workflow {$wf->name} due to property listing_type filter mismatch.");
+                            continue;
+                        }
+                        $hostIds = array_filter(array_map('intval', (array)($config['rental_host_ids'] ?? [])));
+                        if (!empty($hostIds) && !in_array((int)$prop->host_id, $hostIds, true)) {
+                            Log::info("[Workflows] Skipping workflow {$wf->name} due to property host filter mismatch.");
+                            continue;
+                        }
+                    }
+                }
+
                 // 5. Task / FollowUp Filter
                 if (($relatedType === 'TASK' || $relatedType === 'FOLLOW_UP') && class_exists(\Modules\Tasks\Entities\Task::class)) {
                     $task = \Modules\Tasks\Entities\Task::find($relatedId);
@@ -734,6 +767,18 @@ class WorkflowEngine
             $targetUserId = $context['invoice']->created_by ?? $targetUserId;
         } elseif ($assigneeTarget === 'ORDER_CREATOR' && isset($context['order'])) {
             $targetUserId = $context['order']->created_by ?? $targetUserId;
+        } elseif (in_array($assigneeTarget, ['RENTAL_HOST', 'PROPERTY_HOST', 'HOST_USER'], true)) {
+            if (isset($context['property_host'])) {
+                $targetUserId = $context['property_host']->user_id ?? $targetUserId;
+            } elseif (isset($context['rental_booking'])) {
+                $targetUserId = $context['rental_booking']->host?->user_id ?? $targetUserId;
+            } elseif (isset($context['property'])) {
+                $targetUserId = $context['property']->host?->user_id ?? $targetUserId;
+            }
+        } elseif ($assigneeTarget === 'PROPERTY_AGENT' && isset($context['property'])) {
+            $targetUserId = $context['property']->agent_id ?? $context['property']->created_by ?? $targetUserId;
+        } elseif ($assigneeTarget === 'PROPERTY_CREATOR' && isset($context['property'])) {
+            $targetUserId = $context['property']->created_by ?? $targetUserId;
         }
 
         switch ($action->action_type) {
@@ -803,6 +848,12 @@ class WorkflowEngine
                     $actionUrl = '/user/services/orders/' . $context['order']->id;
                 } elseif (isset($context['client']) && !empty($context['client']->id)) {
                     $actionUrl = '/user/clients/' . $context['client']->id;
+                } elseif (isset($context['rental_booking']) && !empty($context['rental_booking']->id)) {
+                    $actionUrl = '/user/properties/bookings/' . $context['rental_booking']->id;
+                } elseif (isset($context['property']) && !empty($context['property']->id)) {
+                    $actionUrl = '/user/properties/' . $context['property']->id . '/edit';
+                } elseif (isset($context['property_host']) && !empty($context['property_host']->id)) {
+                    $actionUrl = '/user/properties/hosts/admin';
                 }
 
                 // Check if target is a system Role (e.g. ROLE_1, ROLE_2)
@@ -866,6 +917,18 @@ class WorkflowEngine
                     $notifUserId = $taskObj->assignee_id ?? $notifUserId;
                 } elseif ($notifTarget === 'INVOICE_CREATOR' && isset($context['invoice'])) {
                     $notifUserId = $context['invoice']->created_by ?? $notifUserId;
+                } elseif (in_array($notifTarget, ['RENTAL_HOST', 'PROPERTY_HOST', 'HOST_USER'], true)) {
+                    if (isset($context['property_host'])) {
+                        $notifUserId = $context['property_host']->user_id ?? $notifUserId;
+                    } elseif (isset($context['rental_booking'])) {
+                        $notifUserId = $context['rental_booking']->host?->user_id ?? $notifUserId;
+                    } elseif (isset($context['property'])) {
+                        $notifUserId = $context['property']->host?->user_id ?? $notifUserId;
+                    }
+                } elseif ($notifTarget === 'PROPERTY_AGENT' && isset($context['property'])) {
+                    $notifUserId = $context['property']->agent_id ?? $context['property']->created_by ?? $notifUserId;
+                } elseif ($notifTarget === 'PROPERTY_CREATOR' && isset($context['property'])) {
+                    $notifUserId = $context['property']->created_by ?? $notifUserId;
                 }
 
                 $recipient = $notifUserId ? \App\Models\User::find($notifUserId) : null;
@@ -1203,6 +1266,11 @@ class WorkflowEngine
         return true;
     }
 
+    protected function isPropertiesActive(): bool
+    {
+        return $this->isModuleEnabled('Properties') && Schema::hasTable('properties');
+    }
+
     protected function calcOffsetDate(int $days, $base)
     {
         $base = $base ? \Illuminate\Support\Carbon::parse($base) : now();
@@ -1478,7 +1546,7 @@ class WorkflowEngine
         }
 
         // Handle RENTAL_BOOKING context
-        if ($instance->related_type === 'RENTAL_BOOKING' && class_exists(\Modules\Properties\Entities\PropertyRentalBooking::class)) {
+        if ($instance->related_type === 'RENTAL_BOOKING' && $this->isPropertiesActive() && class_exists(\Modules\Properties\Entities\PropertyRentalBooking::class)) {
             $booking = \Modules\Properties\Entities\PropertyRentalBooking::with(['property', 'host.user', 'client'])->find($instance->related_id);
             if ($booking) {
                 $data['rental_booking'] = $booking;
@@ -1542,6 +1610,62 @@ class WorkflowEngine
                 ];
 
                 $data['tokens'] = array_merge($data['tokens'], $rentalTokens);
+            }
+        }
+
+        // Handle PROPERTY context
+        if ($instance->related_type === 'PROPERTY' && $this->isPropertiesActive() && class_exists(\Modules\Properties\Entities\Property::class)) {
+            $property = \Modules\Properties\Entities\Property::with(['owner', 'agent', 'host.user', 'status'])->find($instance->related_id);
+            if ($property) {
+                $data['property'] = $property;
+                $currencyLabel = class_exists(\Modules\Properties\Entities\PropertySetting::class)
+                    ? \Modules\Properties\Entities\PropertySetting::getCurrencyLabel()
+                    : 'تومان';
+                $ownerName = $property->owner ? trim(($property->owner->first_name ?? '') . ' ' . ($property->owner->last_name ?? '')) : '';
+                $hostName = $property->host?->display_name ?? $property->host?->user?->name ?? '';
+                $hostPhone = $property->host?->phone ?? $property->host?->user?->mobile ?? $property->host?->user?->phone ?? '';
+                $agentName = $property->agent?->name ?? '';
+                $agentPhone = $property->agent?->mobile ?? $property->agent?->phone ?? '';
+
+                $propertyTokens = [
+                    'property_id'      => $property->id,
+                    'property_code'    => $property->code ?? '',
+                    'property_title'   => $property->title ?? '',
+                    'property_type'    => $property->property_type ?? '',
+                    'listing_type'     => $property->listing_type ?? '',
+                    'property_city'    => $property->city ?? '',
+                    'property_address' => $property->address ?? '',
+                    'property_price'   => self::formatCurrencyValue($property->price ?? 0, $currencyLabel),
+                    'property_status'  => $property->status?->name ?? '',
+                    'approval_status'  => $property->approval_status ?? '',
+                    'rejection_reason' => $payload['rejection_reason'] ?? $property->rejection_reason ?? '',
+                    'owner_name'       => $ownerName,
+                    'owner_phone'      => $property->owner?->phone ?? '',
+                    'agent_name'       => $agentName,
+                    'agent_phone'      => $agentPhone,
+                    'host_name'        => $hostName,
+                    'host_phone'       => $hostPhone,
+                ];
+                $data['tokens'] = array_merge($data['tokens'], $propertyTokens);
+            }
+        }
+
+        // Handle PROPERTY_HOST context
+        if ($instance->related_type === 'PROPERTY_HOST' && $this->isPropertiesActive() && class_exists(\Modules\Properties\Entities\PropertyHost::class)) {
+            $host = \Modules\Properties\Entities\PropertyHost::with(['user', 'owner'])->find($instance->related_id);
+            if ($host) {
+                $data['property_host'] = $host;
+                $hostPhone = $host->phone ?? $host->user?->mobile ?? $host->user?->phone ?? '';
+                $hostTokens = [
+                    'host_id'              => $host->id,
+                    'host_name'            => $host->display_name ?? $host->user?->name ?? 'میزبان',
+                    'host_phone'           => $hostPhone,
+                    'host_status'          => $host->status ?? '',
+                    'kyc_status'           => $host->kyc_status ?? '',
+                    'kyc_rejection_reason' => $payload['reason'] ?? $host->kyc_rejection_reason ?? '',
+                    'host_commission_rate' => $host->effective_commission_rate ?? '',
+                ];
+                $data['tokens'] = array_merge($data['tokens'], $hostTokens);
             }
         }
 
@@ -1882,7 +2006,7 @@ class WorkflowEngine
                 }
             }
         } elseif ($instance->related_type === 'RENTAL_BOOKING') {
-            if (class_exists(\Modules\Properties\Entities\PropertyRentalBooking::class)) {
+            if ($this->isPropertiesActive() && class_exists(\Modules\Properties\Entities\PropertyRentalBooking::class)) {
                 $booking = \Modules\Properties\Entities\PropertyRentalBooking::find($instance->related_id);
                 return $booking?->client_id;
             }
@@ -1987,8 +2111,16 @@ class WorkflowEngine
             return $context['tokens']['guest_phone'] ?? $context['tokens']['client_phone'] ?? null;
         }
 
-        if ($target === 'RENTAL_HOST') {
+        if (in_array($target, ['RENTAL_HOST', 'PROPERTY_HOST', 'HOST_USER'], true)) {
             return $context['tokens']['host_phone'] ?? null;
+        }
+
+        if ($target === 'PROPERTY_OWNER') {
+            return $context['tokens']['owner_phone'] ?? null;
+        }
+
+        if ($target === 'PROPERTY_AGENT') {
+            return $context['tokens']['agent_phone'] ?? null;
         }
 
         return null;

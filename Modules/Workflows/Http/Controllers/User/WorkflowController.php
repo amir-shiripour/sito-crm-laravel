@@ -115,19 +115,106 @@ class WorkflowController extends Controller
             ];
         }
 
-        if (class_exists(\Modules\Properties\Entities\PropertyRentalBooking::class)) {
-            $triggerOptions['RENTAL_BOOKING'] = [
-                'rental_booking_created'   => 'ثبت درخواست رزرو اقامتگاه',
-                'rental_booking_approved'  => 'تأیید درخواست رزرو توسط میزبان',
-                'rental_booking_confirmed' => 'قطعی شدن و پرداخت رزرو اقامتگاه',
-                'rental_booking_rejected'  => 'رد رزرو توسط میزبان',
-                'rental_booking_cancelled' => 'لغو رزرو اقامتگاه',
-                'rental_booking_checked_in'=> 'ثبت ورود مسافر (Check-in)',
-                'rental_booking_completed' => 'تخلیه و پایان اقامت (Completed)',
+        $propsCtx = $this->getPropertiesContextData();
+        if ($propsCtx['propertiesModuleEnabled']) {
+            $triggerOptions['PROPERTY'] = [
+                'property_created'            => 'ثبت ملک / اقامتگاه جدید',
+                'property_updated'            => 'ویرایش اطلاعات ملک / اقامتگاه',
+                'property_status_changed'     => 'تغییر وضعیت ملک / اقامتگاه',
+                'property_revision_submitted' => 'ثبت ویرایش اقامتگاه جهت بازبینی',
+                'property_approved'           => 'تأیید و انتشار ملک / اقامتگاه',
+                'property_rejected'           => 'رد انتشار ملک / اقامتگاه',
+                'property_owner_created'      => 'ثبت مالک جدید',
+                'property_building_created'   => 'ثبت ساختمان / مجتمع جدید',
             ];
+
+            if ($propsCtx['rentalModeEnabled']) {
+                $triggerOptions['RENTAL_BOOKING'] = [
+                    'rental_booking_created'    => 'ثبت درخواست رزرو اقامتگاه',
+                    'rental_booking_approved'   => 'تأیید درخواست رزرو توسط میزبان',
+                    'rental_booking_confirmed'  => 'قطعی شدن و پرداخت رزرو اقامتگاه',
+                    'rental_booking_rejected'   => 'رد رزرو توسط میزبان',
+                    'rental_booking_cancelled'  => 'لغو رزرو اقامتگاه',
+                    'rental_booking_checked_in' => 'ثبت ورود مسافر (Check-in)',
+                    'rental_booking_completed'  => 'تخلیه و پایان اقامت (Completed)',
+                    'rental_booking_expired'    => 'انقضای مهلت پرداخت رزرو (Expired)',
+                ];
+            }
+
+            if ($propsCtx['multiHostEnabled']) {
+                $triggerOptions['PROPERTY_HOST'] = [
+                    'host_registered'    => 'ثبت‌نام / درخواست میزبانی جدید',
+                    'host_kyc_submitted' => 'ارسال یا ویرایش مدارک احراز هویت میزبان (KYC)',
+                    'host_approved'      => 'تأیید و فعال‌سازی حساب میزبان',
+                    'host_kyc_approved'  => 'تأیید مدارک احراز هویت میزبان',
+                    'host_rejected'      => 'رد یا تعلیق حساب میزبان',
+                ];
+            }
         }
 
         return $triggerOptions;
+    }
+
+    protected function getPropertiesContextData(): array
+    {
+        $enabled = class_exists(\Nwidart\Modules\Facades\Module::class)
+            && \Nwidart\Modules\Facades\Module::has('Properties')
+            && \Nwidart\Modules\Facades\Module::isEnabled('Properties')
+            && \Illuminate\Support\Facades\Schema::hasTable('properties');
+
+        if (!$enabled) {
+            return [
+                'propertiesModuleEnabled' => false,
+                'rentalModeEnabled'       => false,
+                'multiHostEnabled'        => false,
+                'rentalProperties'        => collect(),
+                'propertyHosts'           => collect(),
+            ];
+        }
+
+        $rentalModeEnabled = false;
+        $multiHostEnabled = false;
+        try {
+            if (class_exists(\Modules\Properties\Entities\PropertySetting::class)) {
+                $rentalModeEnabled = (bool) \Modules\Properties\Entities\PropertySetting::get('rental_mode_enabled', 0);
+                $multiHostEnabled = (bool) \Modules\Properties\Entities\PropertySetting::get('rental_multi_host_enabled', 0);
+            }
+        } catch (\Throwable $e) {
+            $rentalModeEnabled = false;
+            $multiHostEnabled = false;
+        }
+
+        $rentalProperties = collect();
+        try {
+            if (class_exists(\Modules\Properties\Entities\Property::class)) {
+                $rentalProperties = \Modules\Properties\Entities\Property::query()
+                    ->select(['id', 'title', 'listing_type'])
+                    ->orderBy('title')
+                    ->get();
+            }
+        } catch (\Throwable $e) {
+            $rentalProperties = collect();
+        }
+
+        $propertyHosts = collect();
+        try {
+            if ($multiHostEnabled && class_exists(\Modules\Properties\Entities\PropertyHost::class) && \Illuminate\Support\Facades\Schema::hasTable('property_hosts')) {
+                $propertyHosts = \Modules\Properties\Entities\PropertyHost::query()
+                    ->select(['id', 'display_name'])
+                    ->orderBy('display_name')
+                    ->get();
+            }
+        } catch (\Throwable $e) {
+            $propertyHosts = collect();
+        }
+
+        return [
+            'propertiesModuleEnabled' => true,
+            'rentalModeEnabled'       => $rentalModeEnabled,
+            'multiHostEnabled'        => $multiHostEnabled,
+            'rentalProperties'        => $rentalProperties,
+            'propertyHosts'           => $propertyHosts,
+        ];
     }
 
 
@@ -206,7 +293,10 @@ class WorkflowController extends Controller
         }
         $roles = $rolesQuery->get();
 
-        return view('workflows::user.workflows.create', compact('triggerOptions', 'services', 'users', 'providers', 'tokens', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses', 'serviceModuleStatuses', 'roles'));
+        return view('workflows::user.workflows.create', array_merge(
+            compact('triggerOptions', 'services', 'users', 'providers', 'tokens', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses', 'serviceModuleStatuses', 'roles'),
+            $this->getPropertiesContextData()
+        ));
     }
 
     public function store(Request $request)
@@ -327,7 +417,10 @@ class WorkflowController extends Controller
         }
         $roles = $rolesQuery->get();
 
-        return view('workflows::user.workflows.edit', compact('workflow', 'triggerOptions', 'users', 'services', 'providers', 'tokens', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses', 'serviceModuleStatuses', 'roles'));
+        return view('workflows::user.workflows.edit', array_merge(
+            compact('workflow', 'triggerOptions', 'users', 'services', 'providers', 'tokens', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses', 'serviceModuleStatuses', 'roles'),
+            $this->getPropertiesContextData()
+        ));
     }
 
     public function update(Request $request, Workflow $workflow)
@@ -640,7 +733,10 @@ class WorkflowController extends Controller
             ? \Modules\Clients\Entities\ClientStatus::active()->get()
             : collect();
 
-        return view('workflows::user.workflows.designer', compact('workflow', 'roles', 'subWorkflows', 'users', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses'));
+        return view('workflows::user.workflows.designer', array_merge(
+            compact('workflow', 'roles', 'subWorkflows', 'users', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses'),
+            $this->getPropertiesContextData()
+        ));
     }
 
     public function saveGraph(Request $request, Workflow $workflow)

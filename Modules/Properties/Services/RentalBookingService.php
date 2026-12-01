@@ -314,21 +314,14 @@ class RentalBookingService
      */
     protected function dispatchWorkflow(string $eventKey, PropertyRentalBooking $booking, array $payload = []): void
     {
-        try {
-            if (class_exists(\Modules\Workflows\Services\WorkflowEngine::class)) {
-                $engine = app(\Modules\Workflows\Services\WorkflowEngine::class);
-                $engine->start($eventKey, 'RENTAL_BOOKING', $booking->id, array_merge([
-                    'booking_id'   => $booking->id,
-                    'booking_code' => $booking->booking_code,
-                    'property_id'  => $booking->property_id,
-                    'client_id'    => $booking->client_id,
-                    'host_id'      => $booking->host_id,
-                    'status'       => $booking->status,
-                ], $payload));
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("[RentalBookingService] Workflow dispatch error: {$e->getMessage()}");
-        }
+        PropertyWorkflowDispatcher::dispatch($eventKey, 'RENTAL_BOOKING', $booking->id, array_merge([
+            'booking_id'   => $booking->id,
+            'booking_code' => $booking->booking_code,
+            'property_id'  => $booking->property_id,
+            'client_id'    => $booking->client_id,
+            'host_id'      => $booking->host_id,
+            'status'       => $booking->status,
+        ], $payload));
     }
 
     /**
@@ -533,6 +526,9 @@ class RentalBookingService
         foreach ($overdueBookings as $b) {
             $this->cancelBooking($b, 'admin', 'انقضای مهلت پرداخت');
             $b->update(['status' => PropertyRentalBooking::STATUS_EXPIRED]);
+            $this->dispatchWorkflow('rental_booking_expired', $b, [
+                'reason' => 'انقضای مهلت پرداخت',
+            ]);
             $count++;
         }
 

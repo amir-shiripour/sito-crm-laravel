@@ -512,6 +512,13 @@ class PropertyController extends Controller
             $successMsg = 'مشخصات اولیه ثبت شد. لطفا قیمت‌گذاری را انجام دهید.';
         }
 
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_created', 'PROPERTY', $property->id, [
+            'property_id'     => $property->id,
+            'listing_type'    => $property->listing_type,
+            'approval_status' => $property->approval_status,
+            'host_id'         => $property->host_id,
+        ]);
+
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -1207,7 +1214,23 @@ class PropertyController extends Controller
         }
 
         if ($mustStageForReview && $revision) {
+            \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_revision_submitted', 'PROPERTY', $property->id, [
+                'property_id' => $property->id,
+                'revision_id' => $revision->id,
+            ]);
             return back()->with('success', 'تغییرات اقامتگاه ثبت شد و پس از بررسی و تأیید مدیریت در سایت اعمال خواهد شد.');
+        }
+
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_updated', 'PROPERTY', $property->id, [
+            'property_id'  => $property->id,
+            'listing_type' => $property->listing_type,
+        ]);
+
+        if (array_key_exists('status_id', $dirtyAttributes)) {
+            \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_status_changed', 'PROPERTY', $property->id, [
+                'property_id' => $property->id,
+                'status_id'   => $property->status_id,
+            ]);
         }
 
         if ($isRentalOrHost) {
