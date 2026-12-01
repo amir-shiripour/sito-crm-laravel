@@ -148,8 +148,8 @@
                             <div class="text-left md:text-right">
                                 <span class="text-gray-400 block text-[11px]">مبلغ کل:</span>
                                 <span class="text-sm font-black text-gray-900 dark:text-white">
-                                    {{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }}
-                                    <span class="text-[11px] font-normal text-gray-500">{{ $booking->currency === 'IRR' ? 'ریال' : 'تومان' }}</span>
+                                    {{ CalendarUtils::convertNumbers(number_format(\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($booking->total_price))) }}
+                                    <span class="text-[11px] font-normal text-gray-500">{{ \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel() }}</span>
                                 </span>
                             </div>
 

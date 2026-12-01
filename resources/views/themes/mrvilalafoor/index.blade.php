@@ -38,7 +38,7 @@
         }
     } catch (\Throwable $e) {}
 
-    $currencyLabel = $currencyLabel ?? (\Modules\Properties\Entities\PropertySetting::getCurrencyLabel() ?? 'تومان');
+    $currencyLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
 
     $rentalTypes = [];
     try {
@@ -1726,8 +1726,8 @@
                     'maxGuests' => $rentalConfig?->max_guests ?? $prop->max_guests ?? null,
                     'area' => $prop->area ?? null,
                     'rating' => !empty($prop->rating) ? number_format($prop->rating, 1) : null,
-                    'price' => $price > 0 ? (int)$price : null,
-                    'oldPrice' => ($oldPrice && $oldPrice > 0) ? (int)$oldPrice : null,
+                    'price' => $price > 0 ? (int)\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($price) : null,
+                    'oldPrice' => ($oldPrice && $oldPrice > 0) ? (int)\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($oldPrice) : null,
                     'discountPercent' => $discount ? (int)$discount : null,
                     'instant' => (bool) ($rentalConfig?->instant_booking ?? false),
                     'image' => $coverUrl,

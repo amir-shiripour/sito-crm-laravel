@@ -291,25 +291,27 @@ class PropertyController extends Controller
             return $v !== '' ? (int)$v : null;
         };
 
+        $priceMultiplier = PropertySetting::getFrontendPriceDivisor();
+
         if ($listingType === 'rent') {
             if ($request->filled('min_deposit_price') && ($v = $cleanNumber($request->min_deposit_price)) !== null) {
-                $query->where('deposit_price', '>=', $v);
+                $query->where('deposit_price', '>=', $v * $priceMultiplier);
             }
             if ($request->filled('max_deposit_price') && ($v = $cleanNumber($request->max_deposit_price)) !== null) {
-                $query->where('deposit_price', '<=', $v);
+                $query->where('deposit_price', '<=', $v * $priceMultiplier);
             }
             if ($request->filled('min_rent_price') && ($v = $cleanNumber($request->min_rent_price)) !== null) {
-                $query->where('rent_price', '>=', $v);
+                $query->where('rent_price', '>=', $v * $priceMultiplier);
             }
             if ($request->filled('max_rent_price') && ($v = $cleanNumber($request->max_rent_price)) !== null) {
-                $query->where('rent_price', '<=', $v);
+                $query->where('rent_price', '<=', $v * $priceMultiplier);
             }
         } else {
             if ($request->filled('min_price') && ($v = $cleanNumber($request->min_price)) !== null) {
-                $query->where('price', '>=', $v);
+                $query->where('price', '>=', $v * $priceMultiplier);
             }
             if ($request->filled('max_price') && ($v = $cleanNumber($request->max_price)) !== null) {
-                $query->where('price', '<=', $v);
+                $query->where('price', '<=', $v * $priceMultiplier);
             }
         }
 

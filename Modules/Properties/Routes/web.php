@@ -92,6 +92,13 @@ Route::middleware(['web', 'auth'])
 
                 // Host Portal Routes
                 Route::prefix('hosts')->name('hosts.')->group(function () {
+                    Route::get('/', function () {
+                        $user = auth()->user();
+                        if ($user && ($user->hasRole(['super-admin', 'admin']) || $user->can('properties.hosts.view') || $user->can('properties.manage'))) {
+                            return redirect()->route('user.properties.hosts.admin.index');
+                        }
+                        return redirect()->route('user.properties.hosts.dashboard');
+                    })->name('index');
                     Route::get('/become', [HostController::class, 'becomeHost'])->name('register');
                     Route::post('/become', [HostController::class, 'storeHostRequest'])->name('store');
                     Route::get('/dashboard', [HostController::class, 'dashboard'])->name('dashboard');

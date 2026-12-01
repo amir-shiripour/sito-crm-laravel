@@ -890,33 +890,49 @@
                                                     <svg class="h-4 w-4 transform transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
                                                 </button>
                                                 <div class="event-group-content p-4 space-y-4 hidden">
-                                                    @if(isset($rentalProperties) && $rentalProperties->isNotEmpty())
-                                                        <div class="space-y-2">
-                                                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">فیلتر بر اساس ملک / اقامتگاه خاص (اختیاری):</label>
-                                                            @php $selectedPropIds = (array)($tConfig['rental_property_ids'] ?? []); @endphp
-                                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-40 overflow-y-auto bg-gray-50/40 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
-                                                                @foreach($rentalProperties as $propItem)
-                                                                    <label class="flex items-center gap-2 p-1.5 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 select-none">
-                                                                        <input type="checkbox" name="triggers[{{ $index }}][config][rental_property_ids][]" value="{{ $propItem->id }}" @checked(in_array($propItem->id, $selectedPropIds))
-                                                                               class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
-                                                                        <span class="text-xs text-gray-700 dark:text-gray-300 font-medium truncate">{{ $propItem->title }}</span>
-                                                                    </label>
-                                                                @endforeach
-                                                            </div>
+                                                    <!-- جستجو و انتخاب ملک / اقامتگاه خاص -->
+                                                    @php $selectedPropIds = array_filter(array_map('intval', (array)($tConfig['rental_property_ids'] ?? []))); @endphp
+                                                    <div class="space-y-2 prop-async-filter" data-search-url="{{ route('user.workflows.search-properties') }}" data-field-name="rental_property_ids">
+                                                        <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">فیلتر بر اساس ملک / اقامتگاه خاص (اختیاری):</label>
+                                                        <div class="relative">
+                                                            <input type="text" class="prop-async-search-input block w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white py-2 px-3 text-xs focus:border-indigo-500 focus:ring-indigo-500/20 focus:ring-2"
+                                                                   placeholder="جستجوی عنوان یا کد ملک / اقامتگاه...">
+                                                            <div class="prop-async-results hidden mt-1 max-h-44 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg divide-y divide-gray-100 dark:divide-gray-800"></div>
                                                         </div>
-                                                    @endif
+                                                        <div class="prop-async-selected flex flex-wrap gap-2 pt-1">
+                                                            @foreach($selectedPropIds as $pid)
+                                                                @php $pItem = isset($rentalProperties) ? $rentalProperties->get($pid) : null; @endphp
+                                                                @if($pItem)
+                                                                    <span class="prop-selected-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30" data-id="{{ $pItem->id }}">
+                                                                        <input type="hidden" name="triggers[{{ $index }}][config][rental_property_ids][]" value="{{ $pItem->id }}">
+                                                                        <span>{{ $pItem->title }}@if($pItem->code) ({{ $pItem->code }})@endif</span>
+                                                                        <button type="button" class="prop-chip-remove text-indigo-500 hover:text-red-500 dark:text-indigo-300 dark:hover:text-red-400 font-bold">&times;</button>
+                                                                    </span>
+                                                                @endif
+                                                            @endforeach
+                                                        </div>
+                                                    </div>
 
-                                                    @if(($multiHostEnabled ?? false) && isset($propertyHosts) && $propertyHosts->isNotEmpty())
-                                                        <div class="space-y-2">
+                                                    @if($multiHostEnabled ?? false)
+                                                        <!-- جستجو و انتخاب میزبان خاص -->
+                                                        @php $selectedHostIds = array_filter(array_map('intval', (array)($tConfig['rental_host_ids'] ?? []))); @endphp
+                                                        <div class="space-y-2 prop-async-filter" data-search-url="{{ route('user.workflows.search-property-hosts') }}" data-field-name="rental_host_ids">
                                                             <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">فیلتر بر اساس میزبان خاص (اختیاری):</label>
-                                                            @php $selectedHostIds = (array)($tConfig['rental_host_ids'] ?? []); @endphp
-                                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-40 overflow-y-auto bg-gray-50/40 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-200 dark:border-gray-800">
-                                                                @foreach($propertyHosts as $hostItem)
-                                                                    <label class="flex items-center gap-2 p-1.5 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 select-none">
-                                                                        <input type="checkbox" name="triggers[{{ $index }}][config][rental_host_ids][]" value="{{ $hostItem->id }}" @checked(in_array($hostItem->id, $selectedHostIds))
-                                                                               class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
-                                                                        <span class="text-xs text-gray-700 dark:text-gray-300 font-medium truncate">{{ $hostItem->display_name }}</span>
-                                                                    </label>
+                                                            <div class="relative">
+                                                                <input type="text" class="prop-async-search-input block w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white py-2 px-3 text-xs focus:border-indigo-500 focus:ring-indigo-500/20 focus:ring-2"
+                                                                       placeholder="جستجوی نام یا شماره تماس میزبان...">
+                                                                <div class="prop-async-results hidden mt-1 max-h-44 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg divide-y divide-gray-100 dark:divide-gray-800"></div>
+                                                            </div>
+                                                            <div class="prop-async-selected flex flex-wrap gap-2 pt-1">
+                                                                @foreach($selectedHostIds as $hid)
+                                                                    @php $hItem = isset($propertyHosts) ? $propertyHosts->get($hid) : null; @endphp
+                                                                    @if($hItem)
+                                                                        <span class="prop-selected-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30" data-id="{{ $hItem->id }}">
+                                                                            <input type="hidden" name="triggers[{{ $index }}][config][rental_host_ids][]" value="{{ $hItem->id }}">
+                                                                            <span>{{ $hItem->display_name }}@if($hItem->phone) ({{ $hItem->phone }})@endif</span>
+                                                                            <button type="button" class="prop-chip-remove text-indigo-500 hover:text-red-500 dark:text-indigo-300 dark:hover:text-red-400 font-bold">&times;</button>
+                                                                        </span>
+                                                                    @endif
                                                                 @endforeach
                                                             </div>
                                                         </div>
@@ -2114,7 +2130,103 @@
                 } else {
                     alert('حداقل یک شرط برای شروع گردش کار لازم است.');
                 }
+                return;
             }
+
+            const removeChipBtn = e.target.closest('.prop-chip-remove');
+            if (removeChipBtn) {
+                removeChipBtn.closest('.prop-selected-chip')?.remove();
+                return;
+            }
+
+            const pickBtn = e.target.closest('.prop-async-pick');
+            if (pickBtn) {
+                const filterBox = pickBtn.closest('.prop-async-filter');
+                const triggerItem = pickBtn.closest('.trigger-item');
+                const typeSelect = triggerItem?.querySelector('.trigger-type-select');
+                const match = typeSelect?.name?.match(/triggers\[(\d+)\]/);
+                const triggerIdx = match ? match[1] : '0';
+                const fieldName = filterBox.dataset.fieldName;
+                const id = pickBtn.dataset.id;
+                const label = pickBtn.dataset.label;
+                const selectedWrap = filterBox.querySelector('.prop-async-selected');
+
+                if (!selectedWrap.querySelector(`.prop-selected-chip[data-id="${id}"]`)) {
+                    const chip = document.createElement('span');
+                    chip.className = 'prop-selected-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30';
+                    chip.dataset.id = id;
+
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = `triggers[${triggerIdx}][config][${fieldName}][]`;
+                    input.value = id;
+
+                    const textSpan = document.createElement('span');
+                    textSpan.textContent = label;
+
+                    const closeBtn = document.createElement('button');
+                    closeBtn.type = 'button';
+                    closeBtn.className = 'prop-chip-remove text-indigo-500 hover:text-red-500 dark:text-indigo-300 dark:hover:text-red-400 font-bold';
+                    closeBtn.innerHTML = '&times;';
+
+                    chip.appendChild(input);
+                    chip.appendChild(textSpan);
+                    chip.appendChild(closeBtn);
+                    selectedWrap.appendChild(chip);
+                }
+
+                filterBox.querySelector('.prop-async-results').classList.add('hidden');
+                filterBox.querySelector('.prop-async-search-input').value = '';
+            }
+        });
+
+        // Async Search for Properties & Hosts (debounced)
+        let propSearchTimer = null;
+        container.addEventListener('input', function(e) {
+            const input = e.target.closest('.prop-async-search-input');
+            if (!input) return;
+
+            const filterBox = input.closest('.prop-async-filter');
+            const resultsBox = filterBox.querySelector('.prop-async-results');
+            const url = filterBox.dataset.searchUrl;
+            const q = input.value.trim();
+
+            clearTimeout(propSearchTimer);
+            if (q.length < 1) {
+                resultsBox.classList.add('hidden');
+                resultsBox.innerHTML = '';
+                return;
+            }
+
+            propSearchTimer = setTimeout(async () => {
+                resultsBox.classList.remove('hidden');
+                resultsBox.innerHTML = '<div class="p-3 text-xs text-slate-500 dark:text-slate-400 text-center">در حال جستجو...</div>';
+                try {
+                    const res = await fetch(`${url}?q=${encodeURIComponent(q)}`, {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    const items = await res.json();
+                    if (!Array.isArray(items) || items.length === 0) {
+                        resultsBox.innerHTML = '<div class="p-3 text-xs text-slate-500 dark:text-slate-400 text-center">موردی یافت نشد.</div>';
+                        return;
+                    }
+                    resultsBox.innerHTML = '';
+                    items.forEach(item => {
+                        const label = item.title
+                            ? (item.code ? `${item.title} (${item.code})` : item.title)
+                            : (item.phone ? `${item.display_name} (${item.phone})` : item.display_name);
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'prop-async-pick w-full text-right px-3 py-2 text-xs text-gray-800 dark:text-gray-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition flex items-center justify-between';
+                        btn.dataset.id = item.id;
+                        btn.dataset.label = label;
+                        btn.textContent = label;
+                        resultsBox.appendChild(btn);
+                    });
+                } catch (err) {
+                    resultsBox.innerHTML = '<div class="p-3 text-xs text-red-500 text-center">خطا در دریافت اطلاعات.</div>';
+                }
+            }, 300);
         });
     });
 </script>

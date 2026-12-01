@@ -3,6 +3,8 @@
 
 @php
     $title = 'جزئیات رزرو ' . $booking->booking_code;
+    $currencyLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
+    $fmtPrice = fn ($v) => \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($v);
     $badge = $booking->status_badge ?? ['label' => $booking->status_label ?? 'نامشخص', 'class' => 'bg-gray-100 text-gray-700'];
     $payBadge = $booking->payment_status_badge ?? ['label' => $booking->payment_status_label ?? 'نامشخص', 'class' => 'bg-gray-100 text-gray-700'];
     // قطعی شدن رزرو منوط به پرداخت صورت‌حساب و تسویه است (نه صرفاً تأیید اولیه میزبان)
@@ -207,7 +209,7 @@
                             @click="showPayModal = true"
                             class="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition text-xs font-black shadow-sm shadow-emerald-600/20 active:scale-95 whitespace-nowrap">
                         <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                        <span>پرداخت صورت‌حساب ({{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }} {{ $currencyLabel }})</span>
+                        <span>پرداخت صورت‌حساب ({{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }})</span>
                     </button>
                 @elseif($isPendingHost)
                     <div class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold whitespace-nowrap">
@@ -665,33 +667,33 @@
                     <div class="space-y-3 text-xs font-bold text-gray-600 dark:text-gray-300">
                         <div class="flex items-center justify-between">
                             <span>هزینه اقامت ({{ CalendarUtils::convertNumbers($booking->nights_count) }} شب):</span>
-                            <span class="font-black text-gray-900 dark:text-white">{{ CalendarUtils::convertNumbers(number_format($booking->nights_total)) }}</span>
+                            <span class="font-black text-gray-900 dark:text-white">{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->nights_total))) }}</span>
                         </div>
 
                         @if($booking->cleaning_fee > 0)
                             <div class="flex items-center justify-between">
                                 <span>هزینه نظافت:</span>
-                                <span class="font-black text-gray-900 dark:text-white">{{ CalendarUtils::convertNumbers(number_format($booking->cleaning_fee)) }}</span>
+                                <span class="font-black text-gray-900 dark:text-white">{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->cleaning_fee))) }}</span>
                             </div>
                         @endif
 
                         @if($booking->extra_guests_fee > 0)
                             <div class="flex items-center justify-between">
                                 <span>هزینه نفرات اضافه:</span>
-                                <span class="font-black text-gray-900 dark:text-white">{{ CalendarUtils::convertNumbers(number_format($booking->extra_guests_fee)) }}</span>
+                                <span class="font-black text-gray-900 dark:text-white">{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->extra_guests_fee))) }}</span>
                             </div>
                         @endif
 
                         @if($booking->discount_amount > 0)
                             <div class="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
                                 <span>تخفیف:</span>
-                                <span class="font-black">-{{ CalendarUtils::convertNumbers(number_format($booking->discount_amount)) }}</span>
+                                <span class="font-black">-{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->discount_amount))) }}</span>
                             </div>
                         @endif
 
                         <div class="pt-3 border-t border-gray-100 dark:border-gray-700/80 flex items-center justify-between text-sm font-black text-indigo-600 dark:text-indigo-400">
                             <span>مبلغ کل قابل پرداخت:</span>
-                            <span>{{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }} {{ $currencyLabel }}</span>
+                            <span>{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }}</span>
                         </div>
                     </div>
 
@@ -743,7 +745,7 @@
                             </div>
                             <div>
                                 <h3 class="text-base font-black text-gray-900 dark:text-white">پرداخت صورت‌حساب رزرو اقامتگاه</h3>
-                                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">مبلغ قابل پرداخت: <span class="text-emerald-600 dark:text-emerald-400 font-black">{{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }} {{ $currencyLabel }}</span></p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">مبلغ قابل پرداخت: <span class="text-emerald-600 dark:text-emerald-400 font-black">{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }}</span></p>
                             </div>
                         </div>
                         <button type="button" @click="showPayModal = false" class="w-8 h-8 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 flex items-center justify-center transition">

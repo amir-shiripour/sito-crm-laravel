@@ -15,6 +15,8 @@ Route::middleware(['web', 'auth'])
         // Workflow Instance Actions (Static routes first to prevent wildcard overlap)
         Route::get('/instances', [WorkflowController::class, 'getInstances'])->name('instances.get');
         Route::get('/canvas-data', [WorkflowController::class, 'getCanvasData'])->name('instances.canvas-data');
+        Route::get('/search-properties', [WorkflowController::class, 'searchProperties'])->name('search-properties');
+        Route::get('/search-property-hosts', [WorkflowController::class, 'searchPropertyHosts'])->name('search-property-hosts');
         Route::post('/instances/start', [WorkflowController::class, 'startInstance'])->name('instances.start');
         Route::post('/instances/{instance}/advance', [WorkflowController::class, 'advanceInstance'])->name('instances.advance');
         Route::post('/instances/{instance}/go-back', [WorkflowController::class, 'goBackInstance'])->name('instances.go-back');

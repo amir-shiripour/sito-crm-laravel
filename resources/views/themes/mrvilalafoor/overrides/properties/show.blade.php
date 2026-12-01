@@ -21,7 +21,7 @@
     $canViewPrice = $checkVisibility('price_info', false);
     $canViewCover = $checkVisibility('cover_image', false);
     $canViewGallery = $checkVisibility('gallery_images', false);
-    $currLabel = $currencyLabel ?? (\Modules\Properties\Entities\PropertySetting::getCurrencyLabel() ?? 'تومان');
+    $currLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
 
     $coverUrl = ($canViewCover && $property->cover_image) 
         ? (str_starts_with($property->cover_image, 'http') ? $property->cover_image : asset('storage/' . $property->cover_image))
@@ -124,11 +124,11 @@
         <div class="text-left">
             @if($canViewPrice)
                 @if($property->listing_type === 'rent')
-                    <div class="text-sm font-bold text-zinc-500">رهن: {{ $property->deposit_price > 0 ? number_format($property->deposit_price) . ' ' . $currLabel : 'توافقی' }}</div>
-                    <div class="text-base font-black text-theme-primary">اجاره: {{ $property->rent_price > 0 ? number_format($property->rent_price) . ' ' . $currLabel : 'توافقی' }}</div>
+                    <div class="text-sm font-bold text-zinc-500">رهن: {{ $property->deposit_price > 0 ? number_format(\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($property->deposit_price)) . ' ' . $currLabel : 'توافقی' }}</div>
+                    <div class="text-base font-black text-theme-primary">اجاره: {{ $property->rent_price > 0 ? number_format(\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($property->rent_price)) . ' ' . $currLabel : 'توافقی' }}</div>
                 @else
                     <div class="text-xl font-black text-theme-primary">
-                        {{ $property->price > 0 ? number_format($property->price) . ' ' . $currLabel : 'قیمت توافقی' }}
+                        {{ $property->price > 0 ? number_format(\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($property->price)) . ' ' . $currLabel : 'قیمت توافقی' }}
                     </div>
                 @endif
             @else

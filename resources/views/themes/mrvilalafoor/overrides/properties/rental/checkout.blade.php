@@ -52,6 +52,10 @@
     $guestsCount = (int) ($quote['guests_count'] ?? 1);
     $grandTotal = (float) ($quote['grand_total'] ?? 0);
     $prepaymentAmount = (float) ($quote['prepayment_amount'] ?? $grandTotal);
+    $currencyLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
+    $priceDivisor = \Modules\Properties\Entities\PropertySetting::getFrontendPriceDivisor();
+    $displayNightsTotal = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($quote['nights_total'] ?? 0);
+    $displayGrandTotal = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($grandTotal);
     $isInstant = !empty($quote['instant_booking']);
 
     $clientName = old('full_name', old('guest_full_name', $client->full_name ?: ($client->first_name ? $client->first_name . ' ' . $client->last_name : '')));
@@ -567,7 +571,7 @@
                                     <span x-text="formatNumber(pricePerNightDisplay()) + ' ' + currencyLabel"></span>
                                 </span>
                                 <span class="font-bold text-[#18181B] dark:text-zinc-200" x-text="formatNumber(nightsTotalDisplay()) + ' ' + currencyLabel">
-                                    {{ number_format($quote['nights_total'] ?? 0) }} {{ $currencyLabel }}
+                                    {{ number_format($displayNightsTotal) }} {{ $currencyLabel }}
                                 </span>
                             </div>
 
@@ -599,7 +603,7 @@
                         <div class="pt-4 border-t border-[#ECECEE] dark:border-zinc-800 flex items-center justify-between text-sm font-black text-[#18181B] dark:text-zinc-100">
                             <span>قابل پرداخت نهایی:</span>
                             <span class="text-base sm:text-lg text-theme-primary font-black font-sans" x-text="formatNumber(grandTotalDisplay()) + ' ' + currencyLabel">
-                                {{ number_format($grandTotal) }} {{ $currencyLabel }}
+                                {{ number_format($displayGrandTotal) }} {{ $currencyLabel }}
                             </span>
                         </div>
 
@@ -657,7 +661,7 @@
                     <div>
                         <span class="text-[10px] text-zinc-400 block font-medium">قابل پرداخت:</span>
                         <div class="text-sm font-black text-[#18181B] dark:text-zinc-100 font-sans" x-text="formatNumber(grandTotalDisplay()) + ' ' + currencyLabel">
-                            {{ number_format($grandTotal) }} {{ $currencyLabel }}
+                            {{ number_format($displayGrandTotal) }} {{ $currencyLabel }}
                         </div>
                     </div>
 
@@ -769,7 +773,7 @@
                                             $iso = $day['carbon_date'];
                                             $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                             $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                            $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
+                                            $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
                                             $isHoliday = !empty($day['is_holiday']);
                                             $isFriday = ($day['day_of_week'] ?? 0) == 6;
                                             $isHolidayOrFriday = $isHoliday || $isFriday;
@@ -851,7 +855,7 @@
                                                         $iso = $day['carbon_date'];
                                                         $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                         $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                        $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
+                                                        $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
                                                         $isHoliday = !empty($day['is_holiday']);
                                                         $isFriday = ($day['day_of_week'] ?? 0) == 6;
                                                         $isHolidayOrFriday = $isHoliday || $isFriday;
@@ -931,7 +935,7 @@
                                                         $iso = $day['carbon_date'];
                                                         $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                         $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                        $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
+                                                        $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
                                                         $isHoliday = !empty($day['is_holiday']);
                                                         $isFriday = ($day['day_of_week'] ?? 0) == 6;
                                                         $isHolidayOrFriday = $isHoliday || $isFriday;
@@ -1292,6 +1296,11 @@
                 quoteUrl: quoteUrl,
                 bookUrl: bookUrl,
                 currencyLabel: currencyLabel,
+                priceDivisor: {{ $priceDivisor }},
+                toDisplayPrice(val) {
+                    const num = Number(val || 0);
+                    return this.priceDivisor > 1 ? Math.round(num / this.priceDivisor) : num;
+                },
 
                 checkIn: initialQuote?.check_in_date || '',
                 checkOut: initialQuote?.check_out_date || '',
@@ -1342,30 +1351,30 @@
 
                 // Pricing accessors
                 pricePerNightDisplay() {
-                    let total = Number(this.quote?.nights_total || 0);
+                    let total = this.toDisplayPrice(this.quote?.nights_total || 0);
                     let count = Math.max(1, Number(this.nightsCount || 1));
                     return Math.round(total / count);
                 },
                 nightsTotalDisplay() {
-                    return Number(this.quote?.nights_total || 0);
+                    return this.toDisplayPrice(this.quote?.nights_total || 0);
                 },
                 totalDiscountDisplay() {
-                    return Number(this.quote?.discount_amount || 0);
+                    return this.toDisplayPrice(this.quote?.discount_amount || 0);
                 },
                 extraGuestsCountDisplay() {
                     return Number(this.quote?.extra_guests_count || 0);
                 },
                 extraGuestsFeeDisplay() {
-                    return Number(this.quote?.extra_guests_fee || 0);
+                    return this.toDisplayPrice(this.quote?.extra_guests_fee || 0);
                 },
                 cleaningFeeDisplay() {
-                    return Number(this.quote?.cleaning_fee || 0);
+                    return this.toDisplayPrice(this.quote?.cleaning_fee || 0);
                 },
                 grandTotalDisplay() {
-                    return Number(this.quote?.grand_total || 0);
+                    return this.toDisplayPrice(this.quote?.grand_total || 0);
                 },
                 prepaymentAmountDisplay() {
-                    return Number(this.quote?.prepayment_amount || this.quote?.grand_total || 0);
+                    return this.toDisplayPrice(this.quote?.prepayment_amount || this.quote?.grand_total || 0);
                 },
 
                 // Formatters
