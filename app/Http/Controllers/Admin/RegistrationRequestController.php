@@ -43,7 +43,7 @@ class RegistrationRequestController extends Controller
 
         // FieldService categories lookup (with section & group hierarchy)
         $categoriesMap = [];
-        if (class_exists(\Modules\FieldService\App\Models\Category::class)) {
+        if (class_exists(\Modules\FieldService\App\Models\Category::class) && \Illuminate\Support\Facades\Schema::hasTable('field_service_categories')) {
             $categoriesMap = \Modules\FieldService\App\Models\Category::with(['section', 'group.section'])->get()->keyBy('id');
         }
 
