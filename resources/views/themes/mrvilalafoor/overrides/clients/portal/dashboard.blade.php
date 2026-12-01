@@ -326,8 +326,8 @@
                                     {{-- مبلغ کل --}}
                                     <td class="px-5 py-4 whitespace-nowrap">
                                         <div class="text-sm font-black text-gray-900 dark:text-white">
-                                            {{ \Morilog\Jalali\CalendarUtils::convertNumbers(number_format($booking->total_price)) }}
-                                            <span class="text-[11px] font-normal text-gray-400">{{ $booking->currency === 'IRR' ? 'ریال' : 'تومان' }}</span>
+                                            {{ \Morilog\Jalali\CalendarUtils::convertNumbers(number_format(\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($booking->total_price))) }}
+                                            <span class="text-[11px] font-normal text-gray-400">{{ \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel() }}</span>
                                         </div>
                                     </td>
 
@@ -397,7 +397,7 @@
                             <div class="flex items-center justify-between text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-900/60 p-2.5 rounded-xl">
                                 <span>{{ \Morilog\Jalali\CalendarUtils::convertNumbers($booking->check_in) }} تا {{ \Morilog\Jalali\CalendarUtils::convertNumbers($booking->check_out) }}</span>
                                 <span class="text-gray-900 dark:text-white font-black">
-                                    {{ \Morilog\Jalali\CalendarUtils::convertNumbers(number_format($booking->total_price)) }} {{ $booking->currency === 'IRR' ? 'ریال' : 'تومان' }}
+                                    {{ \Morilog\Jalali\CalendarUtils::convertNumbers(number_format(\Modules\Properties\Entities\PropertySetting::formatFrontendPrice($booking->total_price))) }} {{ \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel() }}
                                 </span>
                             </div>
 

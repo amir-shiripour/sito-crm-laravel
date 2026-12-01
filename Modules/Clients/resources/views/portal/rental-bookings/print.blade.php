@@ -1,5 +1,7 @@
 @php
     use Morilog\Jalali\CalendarUtils;
+    $currencyLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
+    $fmtPrice = fn ($v) => \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($v);
 
     $isConfirmed = ($booking->payment_status === \Modules\Properties\Entities\PropertyRentalBooking::PAYMENT_PAID)
         || in_array($booking->status, [
@@ -155,7 +157,7 @@
                 <div>
                     <span class="text-[10px] text-slate-400 font-bold block">مبلغ کل قرارداد اقامت</span>
                     <span class="text-xs sm:text-sm font-black text-slate-900 block mt-1">
-                        {{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }} {{ $currencyLabel }}
+                        {{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }}
                     </span>
                 </div>
                 <div>
@@ -333,7 +335,7 @@
                         <td class="px-4 py-2.5">اجاره بهای اقامتگاه</td>
                         <td class="px-4 py-2.5 text-center">{{ CalendarUtils::convertNumbers($booking->nights_count) }} شب</td>
                         <td class="px-4 py-2.5 text-left font-black text-slate-900">
-                            {{ CalendarUtils::convertNumbers(number_format($booking->nights_total ?? $booking->nights_price)) }}
+                            {{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->nights_total ?? $booking->nights_price))) }}
                         </td>
                     </tr>
                     @if($booking->extra_guests_fee > 0)
@@ -341,7 +343,7 @@
                             <td class="px-4 py-2.5">هزینه نفرات اضافه</td>
                             <td class="px-4 py-2.5 text-center">---</td>
                             <td class="px-4 py-2.5 text-left font-black text-slate-900">
-                                {{ CalendarUtils::convertNumbers(number_format($booking->extra_guests_fee)) }}
+                                {{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->extra_guests_fee))) }}
                             </td>
                         </tr>
                     @endif
@@ -350,7 +352,7 @@
                             <td class="px-4 py-2.5">هزینه خدمات و نظافت</td>
                             <td class="px-4 py-2.5 text-center">---</td>
                             <td class="px-4 py-2.5 text-left font-black text-slate-900">
-                                {{ CalendarUtils::convertNumbers(number_format($booking->cleaning_fee)) }}
+                                {{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->cleaning_fee))) }}
                             </td>
                         </tr>
                     @endif
@@ -359,14 +361,14 @@
                             <td class="px-4 py-2.5">تخفیف ویژه</td>
                             <td class="px-4 py-2.5 text-center">---</td>
                             <td class="px-4 py-2.5 text-left font-black">
-                                -{{ CalendarUtils::convertNumbers(number_format($booking->discount_amount)) }}
+                                -{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->discount_amount))) }}
                             </td>
                         </tr>
                     @endif
                     <tr class="bg-indigo-50/80 text-indigo-950 font-black text-xs sm:text-sm">
                         <td class="px-4 py-3" colspan="2">مبلغ کل قابل پرداخت / تسویه شده:</td>
                         <td class="px-4 py-3 text-left font-black text-indigo-700">
-                            {{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }} {{ $currencyLabel }}
+                            {{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }}
                         </td>
                     </tr>
                 </tbody>

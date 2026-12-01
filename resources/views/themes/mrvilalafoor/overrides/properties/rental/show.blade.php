@@ -87,7 +87,8 @@
         $host = $property->host;
         $hostPhone = $host && $host->phone ? $host->phone : ($displayAgent->mobile ?? $displayAgent->phone ?? null);
         $config = $property->rentalConfig;
-        $currencyLabel = $currencyLabel ?? ($currency === 'toman' ? 'تومان' : 'ریال');
+        $currencyLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
+        $priceDivisor = \Modules\Properties\Entities\PropertySetting::getFrontendPriceDivisor();
         $images = $property->images;
 
         $formatTimeOnly = function($time, $default = '14:00') {
@@ -104,6 +105,9 @@
         $hasDiscount = $lastMinuteInfo && $lastMinuteInfo['is_active'];
         $discountAmount = $hasDiscount ? $lastMinuteInfo['discount_amount'] : 0;
         $payablePrice = $hasDiscount ? $lastMinuteInfo['discounted_price'] : $baseNightPrice;
+        $displayBaseNightPrice = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($baseNightPrice);
+        $displayPayablePrice = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($payablePrice);
+        $displayOriginalPrice = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($lastMinuteInfo['original_price'] ?? $baseNightPrice);
         $discountBadge = $hasDiscount ? $lastMinuteInfo['badge_text'] : null;
         $isInstant = !empty($config?->instant_booking);
 
@@ -834,7 +838,7 @@
                                                 $iso = $day['carbon_date'];
                                                 $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                 $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
+                                                $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
                                                 $isHoliday = !empty($day['is_holiday']);
                                                 $isFriday = ($day['day_of_week'] ?? 0) == 6;
                                                 $isHolidayOrFriday = $isHoliday || $isFriday;
@@ -917,7 +921,7 @@
                                                             $iso = $day['carbon_date'];
                                                             $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                             $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                            $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
+                                                            $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
                                                             $isHoliday = !empty($day['is_holiday']);
                                                             $isFriday = ($day['day_of_week'] ?? 0) == 6;
                                                             $isHolidayOrFriday = $isHoliday || $isFriday;
@@ -997,7 +1001,7 @@
                                                             $iso = $day['carbon_date'];
                                                             $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                             $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                            $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
+                                                            $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
                                                             $isHoliday = !empty($day['is_holiday']);
                                                             $isFriday = ($day['day_of_week'] ?? 0) == 6;
                                                             $isHolidayOrFriday = $isHoliday || $isFriday;
@@ -1173,7 +1177,8 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             @foreach($similarList as $sim)
                                 @php
-                                    $simPrice = $sim->rentalConfig?->price_per_night ?? $sim->rent_price ?? $sim->price ?? null;
+                                    $rawSimPrice = $sim->rentalConfig?->price_per_night ?? $sim->rent_price ?? $sim->price ?? null;
+                                    $simPrice = $rawSimPrice ? \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($rawSimPrice) : null;
                                     $simCover = $sim->cover_image ? (str_starts_with($sim->cover_image, 'http') ? $sim->cover_image : asset('storage/' . $sim->cover_image)) : asset('images/property-placeholder.svg');
                                     $simGuests = $sim->rentalConfig?->max_guests ?? $sim->max_guests ?? null;
 
@@ -1252,14 +1257,14 @@
                             <div>
                                 @if($hasDiscount)
                                     <div class="flex items-center gap-2 mb-1">
-                                        <span class="text-xs text-gray-400 line-through font-sans">{{ number_format($lastMinuteInfo['original_price'] ?? $baseNightPrice) }}</span>
+                                        <span class="text-xs text-gray-400 line-through font-sans">{{ number_format($displayOriginalPrice) }}</span>
                                         <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[11px] font-bold border border-rose-200/60 dark:border-rose-800/40 font-sans">
                                             {{ $discountBadge }}
                                         </span>
                                     </div>
                                     <div class="flex items-baseline gap-1">
                                         <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-sans">
-                                            {{ number_format($payablePrice) }}
+                                            {{ number_format($displayPayablePrice) }}
                                         </span>
                                         <span class="text-xs font-bold text-gray-400 mr-1 font-sans">{{ $currencyLabel }} / هر شب</span>
                                     </div>
@@ -1268,7 +1273,7 @@
                                     </p>
                                 @else
                                     <span class="text-2xl font-black text-gray-900 dark:text-white font-sans">
-                                        {{ number_format($baseNightPrice) }}
+                                        {{ number_format($displayBaseNightPrice) }}
                                     </span>
                                     <span class="text-xs font-bold text-gray-400 mr-1 font-sans">{{ $currencyLabel }} / هر شب</span>
                                 @endif
@@ -1321,27 +1326,27 @@
                     <div x-show="nightsCount > 0" x-transition class="space-y-2.5 pt-4 border-t border-gray-100 dark:border-zinc-800 text-xs">
                         <div class="flex items-center justify-between text-gray-600 dark:text-gray-400">
                             <span x-text="'مجموع هزینه ' + formatNumber(nightsCount) + ' شب اقامت:'"></span>
-                            <span class="font-bold text-gray-900 dark:text-white" x-text="formatNumber(originalNightsTotal) + ' ' + currencyLabel"></span>
+                            <span class="font-bold text-gray-900 dark:text-white" x-text="formatNumber(toDisplayPrice(originalNightsTotal)) + ' ' + currencyLabel"></span>
                         </div>
 
                         <div x-show="totalDiscount > 0" class="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-bold">
                             <span>تخفیف لحظه آخری اعمال‌شده:</span>
-                            <span x-text="'- ' + formatNumber(totalDiscount) + ' ' + currencyLabel"></span>
+                            <span x-text="'- ' + formatNumber(toDisplayPrice(totalDiscount)) + ' ' + currencyLabel"></span>
                         </div>
 
                         <div x-show="extraGuestsFeeTotal > 0" class="flex items-center justify-between text-gray-600 dark:text-gray-400">
                             <span x-text="'هزینه ' + formatNumber(extraGuestsCount) + ' نفر اضافه:'">هزینه نفرات اضافه:</span>
-                            <span class="font-bold text-gray-900 dark:text-white" x-text="formatNumber(extraGuestsFeeTotal) + ' ' + currencyLabel"></span>
+                            <span class="font-bold text-gray-900 dark:text-white" x-text="formatNumber(toDisplayPrice(extraGuestsFeeTotal)) + ' ' + currencyLabel"></span>
                         </div>
 
                         <div x-show="cleaningFee > 0" class="flex items-center justify-between text-gray-600 dark:text-gray-400">
                             <span>هزینه نظافت اقامتگاه:</span>
-                            <span class="font-bold text-gray-900 dark:text-white" x-text="formatNumber(cleaningFee) + ' ' + currencyLabel"></span>
+                            <span class="font-bold text-gray-900 dark:text-white" x-text="formatNumber(toDisplayPrice(cleaningFee)) + ' ' + currencyLabel"></span>
                         </div>
 
                         <div class="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-zinc-800 text-sm font-black text-gray-900 dark:text-white">
                             <span>مبلغ نهایی قابل پرداخت:</span>
-                            <span class="text-base text-theme-primary" x-text="formatNumber(grandTotal) + ' ' + currencyLabel"></span>
+                            <span class="text-base text-theme-primary" x-text="formatNumber(toDisplayPrice(grandTotal)) + ' ' + currencyLabel"></span>
                         </div>
                     </div>
 
@@ -1382,8 +1387,8 @@
                 <div>
                     <span class="text-[10px] text-gray-400 block font-medium">مبلغ هر شب</span>
                     <div class="flex items-baseline gap-1">
-                        <span class="text-lg font-black text-theme-primary font-sans" x-text="nightsCount > 0 ? formatNumber(grandTotal) + ' ' + currencyLabel : '{{ number_format($payablePrice) }} {{ $currencyLabel }}'">
-                            {{ number_format($payablePrice) }} {{ $currencyLabel }}
+                        <span class="text-lg font-black text-theme-primary font-sans" x-text="nightsCount > 0 ? formatNumber(toDisplayPrice(grandTotal)) + ' ' + currencyLabel : '{{ number_format($displayPayablePrice) }} {{ $currencyLabel }}'">
+                            {{ number_format($displayPayablePrice) }} {{ $currencyLabel }}
                         </span>
                     </div>
                 </div>
@@ -1445,6 +1450,11 @@
                 flatDates: flatDates || {},
                 config: config || {},
                 currencyLabel: currencyLabel,
+                priceDivisor: {{ $priceDivisor }},
+                toDisplayPrice(val) {
+                    const num = Number(val || 0);
+                    return this.priceDivisor > 1 ? Math.round(num / this.priceDivisor) : num;
+                },
                 propertyTitle: propertyTitle,
                 propertyCode: propertyCode,
                 client: clientPayload,

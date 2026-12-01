@@ -56,7 +56,7 @@
     $activeHosts = $activeHosts ?? ($multiHostEnabled ? \Modules\Properties\Entities\PropertyHost::where('status', 'active')->get() : collect());
     $categoriesList = $categories ?? \Modules\Properties\Entities\PropertyCategory::all();
     $destinationsList = $availableDestinations ?? [];
-    $currLabel = $currencyLabel ?? (\Modules\Properties\Entities\PropertySetting::getCurrencyLabel() ?? 'تومان');
+    $currLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
     $displayProperties = $properties;
 
     // Active filters detector for quick pills
@@ -537,11 +537,11 @@
                     $hasDiscount = $lastMinuteInfo && $lastMinuteInfo['is_active'];
 
                     if ($hasDiscount) {
-                        $rate = $lastMinuteInfo['discounted_price'];
-                        $oldRate = $lastMinuteInfo['original_price'];
+                        $rate = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($lastMinuteInfo['discounted_price']);
+                        $oldRate = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($lastMinuteInfo['original_price']);
                         $discountPercent = $lastMinuteInfo['discount_percent'];
                     } else {
-                        $rate = $basePrice;
+                        $rate = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($basePrice);
                         $oldRate = null;
                         $discountPercent = 0;
                     }

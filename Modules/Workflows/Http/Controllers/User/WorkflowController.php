@@ -155,7 +155,7 @@ class WorkflowController extends Controller
         return $triggerOptions;
     }
 
-    protected function getPropertiesContextData(): array
+    protected function getPropertiesContextData(?Workflow $workflow = null): array
     {
         $enabled = class_exists(\Nwidart\Modules\Facades\Module::class)
             && \Nwidart\Modules\Facades\Module::has('Properties')
@@ -184,13 +184,26 @@ class WorkflowController extends Controller
             $multiHostEnabled = false;
         }
 
+        $selectedPropIds = [];
+        $selectedHostIds = [];
+        $triggersSource = old('triggers', $workflow ? $workflow->triggers->toArray() : []);
+        foreach ((array) $triggersSource as $tr) {
+            $cfg = $tr['config'] ?? [];
+            $selectedPropIds = array_merge($selectedPropIds, (array) ($cfg['rental_property_ids'] ?? []));
+            $selectedHostIds = array_merge($selectedHostIds, (array) ($cfg['rental_host_ids'] ?? []));
+        }
+        $selectedPropIds = array_values(array_unique(array_filter(array_map('intval', $selectedPropIds))));
+        $selectedHostIds = array_values(array_unique(array_filter(array_map('intval', $selectedHostIds))));
+
         $rentalProperties = collect();
         try {
-            if (class_exists(\Modules\Properties\Entities\Property::class)) {
+            if (!empty($selectedPropIds) && class_exists(\Modules\Properties\Entities\Property::class)) {
                 $rentalProperties = \Modules\Properties\Entities\Property::query()
-                    ->select(['id', 'title', 'listing_type'])
+                    ->whereIn('id', $selectedPropIds)
+                    ->select(['id', 'title', 'code', 'listing_type'])
                     ->orderBy('title')
-                    ->get();
+                    ->get()
+                    ->keyBy('id');
             }
         } catch (\Throwable $e) {
             $rentalProperties = collect();
@@ -198,11 +211,13 @@ class WorkflowController extends Controller
 
         $propertyHosts = collect();
         try {
-            if ($multiHostEnabled && class_exists(\Modules\Properties\Entities\PropertyHost::class) && \Illuminate\Support\Facades\Schema::hasTable('property_hosts')) {
+            if (!empty($selectedHostIds) && $multiHostEnabled && class_exists(\Modules\Properties\Entities\PropertyHost::class) && \Illuminate\Support\Facades\Schema::hasTable('property_hosts')) {
                 $propertyHosts = \Modules\Properties\Entities\PropertyHost::query()
-                    ->select(['id', 'display_name'])
+                    ->whereIn('id', $selectedHostIds)
+                    ->select(['id', 'display_name', 'phone'])
                     ->orderBy('display_name')
-                    ->get();
+                    ->get()
+                    ->keyBy('id');
             }
         } catch (\Throwable $e) {
             $propertyHosts = collect();
@@ -215,6 +230,58 @@ class WorkflowController extends Controller
             'rentalProperties'        => $rentalProperties,
             'propertyHosts'           => $propertyHosts,
         ];
+    }
+
+    public function searchProperties(Request $request)
+    {
+        Gate::authorize('workflows.view');
+
+        if (!class_exists(\Nwidart\Modules\Facades\Module::class)
+            || !\Nwidart\Modules\Facades\Module::has('Properties')
+            || !\Nwidart\Modules\Facades\Module::isEnabled('Properties')
+            || !\Illuminate\Support\Facades\Schema::hasTable('properties')
+            || !class_exists(\Modules\Properties\Entities\Property::class)) {
+            return response()->json([]);
+        }
+
+        $q = trim((string) $request->get('q', ''));
+        $query = \Modules\Properties\Entities\Property::query()
+            ->select(['id', 'title', 'code', 'listing_type']);
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('title', 'like', "%{$q}%")
+                    ->orWhere('code', 'like', "%{$q}%");
+            });
+        }
+
+        return response()->json($query->orderByDesc('id')->limit(20)->get());
+    }
+
+    public function searchPropertyHosts(Request $request)
+    {
+        Gate::authorize('workflows.view');
+
+        if (!class_exists(\Nwidart\Modules\Facades\Module::class)
+            || !\Nwidart\Modules\Facades\Module::has('Properties')
+            || !\Nwidart\Modules\Facades\Module::isEnabled('Properties')
+            || !\Illuminate\Support\Facades\Schema::hasTable('property_hosts')
+            || !class_exists(\Modules\Properties\Entities\PropertyHost::class)) {
+            return response()->json([]);
+        }
+
+        $q = trim((string) $request->get('q', ''));
+        $query = \Modules\Properties\Entities\PropertyHost::query()
+            ->select(['id', 'display_name', 'phone']);
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('display_name', 'like', "%{$q}%")
+                    ->orWhere('phone', 'like', "%{$q}%");
+            });
+        }
+
+        return response()->json($query->orderByDesc('id')->limit(20)->get());
     }
 
 
@@ -419,7 +486,7 @@ class WorkflowController extends Controller
 
         return view('workflows::user.workflows.edit', array_merge(
             compact('workflow', 'triggerOptions', 'users', 'services', 'providers', 'tokens', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses', 'serviceModuleStatuses', 'roles'),
-            $this->getPropertiesContextData()
+            $this->getPropertiesContextData($workflow)
         ));
     }
 
@@ -735,7 +802,7 @@ class WorkflowController extends Controller
 
         return view('workflows::user.workflows.designer', array_merge(
             compact('workflow', 'roles', 'subWorkflows', 'users', 'cureStatuses', 'cureAssignableRoles', 'cureRoles', 'clientStatuses'),
-            $this->getPropertiesContextData()
+            $this->getPropertiesContextData($workflow)
         ));
     }
 
