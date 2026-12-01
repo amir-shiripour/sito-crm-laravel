@@ -43,6 +43,10 @@ class OwnerController extends Controller
         $owner->load('creator');
         $owner->loadCount('properties');
 
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_owner_created', 'PROPERTY_OWNER', $owner->id, [
+            'owner_id' => $owner->id,
+        ]);
+
         return response()->json([
             'success' => true,
             'message' => 'مالک جدید با موفقیت ایجاد شد.',

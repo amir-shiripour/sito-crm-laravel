@@ -60,6 +60,10 @@ class BuildingController extends Controller
         $building->load('creator');
         $building->loadCount('properties');
 
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('property_building_created', 'PROPERTY_BUILDING', $building->id, [
+            'building_id' => $building->id,
+        ]);
+
         return response()->json([
             'success' => true,
             'message' => 'ساختمان جدید با موفقیت ایجاد شد.',

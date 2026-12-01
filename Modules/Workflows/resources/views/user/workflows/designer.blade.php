@@ -125,6 +125,9 @@
     $configTokens = config('workflows.tokens', []);
     $groupedTokens = $defaultTokens;
     foreach ($configTokens as $group => $tokens) {
+        if (!($propertiesModuleEnabled ?? false) && in_array($group, ['rental_booking', 'property', 'property_host'], true)) {
+            continue;
+        }
         if (!isset($groupedTokens[$group])) {
             $groupedTokens[$group] = [];
         }
@@ -914,6 +917,15 @@
                                             <option value="TASK_CREATOR">ایجادکننده وظیفه/پیگیری</option>
                                             <option value="TASK_ASSIGNEE">ارجاع‌شونده وظیفه/پیگیری</option>
                                         </optgroup>
+                                        @if($propertiesModuleEnabled ?? false)
+                                            <optgroup label="املاک، اجاره روزانه و چندمیزبانی">
+                                                <option value="RENTAL_GUEST">مهمان / رزروکننده اقامتگاه</option>
+                                                <option value="RENTAL_HOST">میزبان اقامتگاه / رزرو</option>
+                                                <option value="PROPERTY_OWNER">مالک ملک</option>
+                                                <option value="PROPERTY_AGENT">کارشناس / مشاور مسئول ملک</option>
+                                                <option value="PROPERTY_CREATOR">ثبت‌کننده ملک</option>
+                                            </optgroup>
+                                        @endif
                                     </select>
                                     
                                     <div class="mt-2 space-y-2">
@@ -1056,6 +1068,15 @@
                                             <option value="TASK_CREATOR">ایجادکننده وظیفه/پیگیری</option>
                                             <option value="TASK_ASSIGNEE">ارجاع‌شونده وظیفه/پیگیری</option>
                                         </optgroup>
+                                        @if($propertiesModuleEnabled ?? false)
+                                            <optgroup label="املاک، اجاره روزانه و چندمیزبانی">
+                                                <option value="RENTAL_GUEST">مهمان / رزروکننده اقامتگاه</option>
+                                                <option value="RENTAL_HOST">میزبان اقامتگاه / رزرو</option>
+                                                <option value="PROPERTY_OWNER">مالک ملک</option>
+                                                <option value="PROPERTY_AGENT">کارشناس / مشاور مسئول ملک</option>
+                                                <option value="PROPERTY_CREATOR">ثبت‌کننده ملک</option>
+                                            </optgroup>
+                                        @endif
                                     </select>
                                     <div x-show="editingNode.config.followup_assignee_target === 'SPECIFIC_USER'" class="mt-2">
                                         <select x-model="editingNode.config.followup_assignee_id"
@@ -1143,6 +1164,15 @@
                                             <option value="TASK_CREATOR">ایجادکننده وظیفه/پیگیری</option>
                                             <option value="TASK_ASSIGNEE">ارجاع‌شونده وظیفه/پیگیری</option>
                                         </optgroup>
+                                        @if($propertiesModuleEnabled ?? false)
+                                            <optgroup label="املاک، اجاره روزانه و چندمیزبانی">
+                                                <option value="RENTAL_GUEST">مهمان / رزروکننده اقامتگاه</option>
+                                                <option value="RENTAL_HOST">میزبان اقامتگاه / رزرو</option>
+                                                <option value="PROPERTY_OWNER">مالک ملک</option>
+                                                <option value="PROPERTY_AGENT">کارشناس / مشاور مسئول ملک</option>
+                                                <option value="PROPERTY_CREATOR">ثبت‌کننده ملک</option>
+                                            </optgroup>
+                                        @endif
                                     </select>
                                     <div x-show="editingNode.config.notification_target === 'SPECIFIC_USER'" class="mt-2">
                                         <select x-model="editingNode.config.notification_target_user_id"

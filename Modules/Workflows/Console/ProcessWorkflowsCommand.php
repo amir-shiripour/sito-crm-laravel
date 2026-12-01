@@ -23,6 +23,7 @@ class ProcessWorkflowsCommand extends Command
         $this->processBookingPaymentReminders($engine);
         $this->processInvoiceReminders($engine);
         $this->processOrderRenewalReminders($engine);
+        $this->processRentalBookingReminders($engine);
     }
 
     protected function processScheduledWorkflows(WorkflowEngine $engine): void
@@ -492,6 +493,117 @@ class ProcessWorkflowsCommand extends Command
                     'payment_id' => $payment->id,
                     'payment_amount' => $payment->amount,
                     'payment_status' => $payment->status,
+                ]);
+            }
+        }
+    }
+
+    protected function processRentalBookingReminders(WorkflowEngine $engine): void
+    {
+        if (class_exists(\Nwidart\Modules\Facades\Module::class)) {
+            if (!\Nwidart\Modules\Facades\Module::has('Properties') || !\Nwidart\Modules\Facades\Module::isEnabled('Properties')) {
+                return;
+            }
+        }
+
+        if (!class_exists(\Modules\Properties\Entities\PropertyRentalBooking::class) || !\Illuminate\Support\Facades\Schema::hasTable('property_rental_bookings')) {
+            return;
+        }
+
+        $workflows = Workflow::where('is_active', true)
+            ->whereHas('triggers', function ($query) {
+                $query->where('type', WorkflowTrigger::TYPE_RENTAL_BOOKING_REMINDER);
+            })
+            ->with(['triggers' => function ($query) {
+                $query->where('type', WorkflowTrigger::TYPE_RENTAL_BOOKING_REMINDER);
+            }])
+            ->get();
+
+        foreach ($workflows as $workflow) {
+            foreach ($workflow->triggers as $trigger) {
+                $this->checkAndTriggerRentalBookingReminders($engine, $workflow, $trigger);
+            }
+        }
+    }
+
+    protected function checkAndTriggerRentalBookingReminders(WorkflowEngine $engine, Workflow $workflow, WorkflowTrigger $trigger): void
+    {
+        $config = $trigger->config ?? [];
+        $referenceField = $config['reference_field'] ?? 'check_in_date';
+        if (!in_array($referenceField, ['check_in_date', 'check_out_date', 'payment_deadline_at'], true)) {
+            $referenceField = 'check_in_date';
+        }
+
+        $offsetMinutes = (int)($config['offset_minutes'] ?? 0);
+        $statuses = array_filter(array_map('strval', (array)($config['statuses'] ?? [])));
+        $propertyIds = array_filter(array_map('intval', (array)($config['rental_property_ids'] ?? [])));
+        $hostIds = array_filter(array_map('intval', (array)($config['rental_host_ids'] ?? [])));
+
+        $scheduleTz = config('booking.timezones.display_default', 'Asia/Tehran');
+        $runAtTime = $config['run_at_time'] ?? null;
+        $now = now();
+        $nowLocal = $now->copy()->timezone($scheduleTz);
+
+        $query = \Modules\Properties\Entities\PropertyRentalBooking::query()
+            ->whereNotNull($referenceField);
+
+        if (!empty($statuses)) {
+            $query->whereIn('status', $statuses);
+        } else {
+            $query->whereNotIn('status', [
+                \Modules\Properties\Entities\PropertyRentalBooking::STATUS_REJECTED,
+                \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CANCELLED_BY_GUEST,
+                \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CANCELLED_BY_HOST,
+                \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CANCELLED_BY_ADMIN,
+                \Modules\Properties\Entities\PropertyRentalBooking::STATUS_EXPIRED,
+            ]);
+        }
+
+        if (!empty($propertyIds)) {
+            $query->whereIn('property_id', $propertyIds);
+        }
+        if (!empty($hostIds)) {
+            $query->whereIn('host_id', $hostIds);
+        }
+
+        if (!empty($runAtTime) && in_array($referenceField, ['check_in_date', 'check_out_date'], true)) {
+            try {
+                [$hours, $minutes] = explode(':', $runAtTime);
+                $scheduledRunTime = $nowLocal->copy()->hour((int)$hours)->minute((int)$minutes)->second(0);
+                if ($nowLocal->lessThan($scheduledRunTime)) {
+                    return;
+                }
+            } catch (\Throwable $e) {
+                return;
+            }
+
+            $offsetDays = (int) round($offsetMinutes / 1440);
+            $targetDate = $nowLocal->copy()->subDays($offsetDays)->format('Y-m-d');
+            $bookings = $query->whereDate($referenceField, $targetDate)->get();
+        } else {
+            $bookings = $query
+                ->where($referenceField, '>=', $now->copy()->subDays(7))
+                ->where($referenceField, '<=', $now->copy()->addDays(30))
+                ->get()
+                ->filter(function ($booking) use ($referenceField, $offsetMinutes, $now) {
+                    $refTime = \Illuminate\Support\Carbon::parse($booking->{$referenceField});
+                    $triggerTime = $refTime->copy()->addMinutes($offsetMinutes);
+                    return $now->greaterThanOrEqualTo($triggerTime) && $now->lessThanOrEqualTo($triggerTime->copy()->addHours(24));
+                });
+        }
+
+        foreach ($bookings as $booking) {
+            $exists = $workflow->instances()
+                ->where('related_type', 'RENTAL_BOOKING')
+                ->where('related_id', $booking->id)
+                ->exists();
+
+            if (!$exists) {
+                Log::info("[Workflows] Triggering rental booking reminder '{$workflow->name}' for Booking #{$booking->id} ({$referenceField})");
+                $engine->startWorkflow($workflow, 'RENTAL_BOOKING', $booking->id, [
+                    'booking_id'      => $booking->id,
+                    'booking_code'    => $booking->booking_code,
+                    'reference_field' => $referenceField,
                 ]);
             }
         }
