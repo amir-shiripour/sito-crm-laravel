@@ -9,6 +9,7 @@ use App\Models\CustomUserField;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Spatie\Permission\Models\Role;
@@ -80,6 +81,11 @@ class RegisteredUserController extends Controller
 
         if ($roles->isEmpty()) {
             abort(404, 'Registration is currently disabled.');
+        }
+
+        if ($roles->count() === 1 && $roles->first()->name === 'technician' && Route::has('fieldservice.technician')) {
+            $phone = $request->query('phone') ?: $request->query('mobile');
+            return redirect()->route('fieldservice.technician', $phone ? ['phone' => $phone] : []);
         }
 
         // اگر نقشی در URL مشخص شده باشد و ثبت‌نام برای آن فعال باشد
