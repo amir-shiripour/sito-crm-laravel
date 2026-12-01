@@ -408,6 +408,12 @@
 
                         const data = await res.json().catch(() => ({}));
 
+                        if (res.status === 419) {
+                            this.setAlert('error', 'نشست امنیتی صفحه منقضی شده است. در حال تازه‌سازی صفحه...');
+                            setTimeout(() => window.location.reload(), 900);
+                            return;
+                        }
+
                         if (!res.ok || !data.success) {
                             if (data.can_register && data.redirect_url) {
                                 this.setAlert('info', data.message || 'حساب کاربری یافت نشد. در حال انتقال به صفحه ثبت‌نام...');
@@ -477,6 +483,12 @@
 
                         const data = await res.json().catch(() => ({}));
 
+                        if (res.status === 419) {
+                            this.setAlert('error', 'نشست امنیتی صفحه منقضی شده است. در حال تازه‌سازی صفحه...');
+                            setTimeout(() => window.location.reload(), 900);
+                            return;
+                        }
+
                         if (!res.ok || !data.success) {
                             if (data.resend_in) {
                                 this.startResendTimer(data.resend_in);
@@ -519,6 +531,12 @@
                         });
 
                         const data = await res.json().catch(() => ({}));
+
+                        if (res.status === 419) {
+                            this.setAlert('error', 'نشست امنیتی صفحه منقضی شده است. در حال تازه‌سازی صفحه...');
+                            setTimeout(() => window.location.reload(), 900);
+                            return;
+                        }
 
                         if (!res.ok || !data.success) {
                             this.setAlert('error', data.message || 'کد تایید وارد شده نادرست یا منقضی است.');
