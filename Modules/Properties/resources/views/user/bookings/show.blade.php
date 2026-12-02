@@ -14,7 +14,9 @@
         showConfirmModal: false,
         showCancelModal: false,
         showRejectModal: false,
+        showRejectReceiptModal: false,
         rejectReason: '',
+        receiptRejectReason: '',
         cancelReason: '',
         paymentMethod: 'bank_transfer',
         transactionId: @js(data_get($booking->meta, 'bank_receipt.tracking_code', '')),
@@ -335,14 +337,22 @@
                 }
             @endphp
             @if(!empty($bankReceipt))
+                @php
+                    $receiptStatus = $bankReceipt['status'] ?? 'pending_review';
+                    $receiptStatusBadge = match($receiptStatus) {
+                        'approved' => ['label' => 'تأیید شده', 'class' => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'],
+                        'rejected' => ['label' => 'رد شده', 'class' => 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border-rose-200 dark:border-rose-800'],
+                        default    => ['label' => 'در انتظار بررسی', 'class' => 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200 dark:border-amber-800'],
+                    };
+                @endphp
                 <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-amber-200/80 dark:border-amber-800/50 shadow-xs space-y-3">
                     <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-700/60 pb-3">
                         <h3 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-2">
                             <span class="w-2 h-2 rounded-full bg-amber-500"></span>
                             فیش واریزی ثبت‌شده مهمان
                         </h3>
-                        <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                            کارت‌به‌کارت
+                        <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold border {{ $receiptStatusBadge['class'] }}">
+                            {{ $receiptStatusBadge['label'] }}
                         </span>
                     </div>
                     <div class="space-y-2.5 text-xs font-bold">
@@ -370,6 +380,11 @@
                                 <span class="font-black text-gray-800 dark:text-gray-200 dir-ltr">{{ CalendarUtils::convertNumbers($bankReceipt['payment_date']) }}</span>
                             </div>
                         @endif
+                        @if($receiptStatus === 'rejected' && !empty($bankReceipt['rejection_reason']))
+                            <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 text-[11px] leading-relaxed">
+                                <span class="font-black">علت رد فیش:</span> {{ $bankReceipt['rejection_reason'] }}
+                            </div>
+                        @endif
                         @if(!empty($bankReceipt['receipt_path']))
                             <div class="pt-2">
                                 <a href="{{ asset('storage/' . $bankReceipt['receipt_path']) }}" target="_blank"
@@ -377,6 +392,20 @@
                                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-12 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                     <span>مشاهده تصویر / فایل فیش واریزی</span>
                                 </a>
+                            </div>
+                        @endif
+                        @if($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT && $receiptStatus === 'pending_review')
+                            <div class="pt-2 flex flex-col sm:flex-row gap-2">
+                                @if($canManageAll)
+                                    <button type="button" @click="showConfirmModal = true"
+                                            class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition shadow-xs">
+                                        ✓ تأیید فیش و قطعی‌سازی
+                                    </button>
+                                @endif
+                                <button type="button" @click="showRejectReceiptModal = true"
+                                        class="flex-1 py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold transition">
+                                    ✕ رد فیش (ارسال مجدد)
+                                </button>
                             </div>
                         @endif
                     </div>
@@ -426,6 +455,42 @@
                         </button>
                         <button type="submit" class="w-2/3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md shadow-emerald-600/30">
                             تأیید و قفل تقویم
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {{-- مدال رد فیش واریزی و درخواست ارسال مجدد --}}
+    <div x-cloak x-show="showRejectReceiptModal" class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-black/60 backdrop-blur-sm" @click="showRejectReceiptModal = false"></div>
+        <div class="flex min-h-screen items-center justify-center p-4 text-center sm:p-0">
+            <div class="relative transform overflow-hidden rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-right shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-md p-6 space-y-4">
+                <form action="{{ route('user.properties.bookings.reject-receipt', $booking->id) }}" method="POST" class="space-y-4">
+                    @csrf
+                    <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+                        <h3 class="text-sm font-black text-rose-600 dark:text-rose-400">رد فیش واریزی و درخواست ارسال مجدد</h3>
+                        <button type="button" @click="showRejectReceiptModal = false" class="text-gray-400 hover:text-gray-600">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                        با رد فیش واریزی، رزرو لغو <strong>نمی‌شود</strong> و امکان ارسال مجدد فیش صحیح یا پرداخت آنلاین برای مهمان فعال خواهد شد.
+                    </p>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">علت رد فیش واریزی <span class="text-rose-500">*</span></label>
+                        <textarea name="rejection_reason" x-model="receiptRejectReason" required rows="3" placeholder="مثال: مبلغ واریزی مغایرت دارد / تصویر فیش ناخوانا است..." class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-2.5 text-xs font-bold text-gray-900 dark:text-white font-sans resize-none"></textarea>
+                    </div>
+
+                    <div class="flex items-center gap-3 pt-2">
+                        <button type="button" @click="showRejectReceiptModal = false" class="w-1/3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 font-bold text-xs">
+                            انصراف
+                        </button>
+                        <button type="submit" class="w-2/3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md shadow-rose-600/20">
+                            ثبت رد فیش و بازگشایی پرداخت
                         </button>
                     </div>
                 </form>

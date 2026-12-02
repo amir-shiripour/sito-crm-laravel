@@ -605,8 +605,9 @@
                                             {{ $payBadge['label'] }}
                                         </span>
                                         @if(!empty(data_get($booking->meta, 'bank_receipt.tracking_code')) && $booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT)
-                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/40">
-                                                فیش ثبت‌شده
+                                            @php $rSt = data_get($booking->meta, 'bank_receipt.status', 'pending_review'); @endphp
+                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black border {{ $rSt === 'rejected' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/40' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/40' }}">
+                                                {{ $rSt === 'rejected' ? 'فیش رد شده' : 'در انتظار بررسی فیش' }}
                                             </span>
                                         @endif
                                     </div>

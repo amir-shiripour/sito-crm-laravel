@@ -431,14 +431,38 @@ class ClientRentalBookingController extends Controller
 
         // ۲. پرداخت از طریق کارت به کارت / انتقال بانکی (آپلود فیش و شماره پیگیری)
         if ($paymentMethod === 'transfer') {
+            if ($booking->status !== PropertyRentalBooking::STATUS_AWAITING_PAYMENT) {
+                $errMsg = 'این رزرو در وضعیت در انتظار پرداخت قرار ندارد.';
+                if ($request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 422);
+                }
+                return back()->with('error', $errMsg);
+            }
+
+            $existingReceipt = data_get($booking->meta, 'bank_receipt');
+            $existingStatus = !empty($existingReceipt['tracking_code'])
+                ? ($existingReceipt['status'] ?? 'pending_review')
+                : null;
+
+            if ($existingStatus === 'pending_review') {
+                $errMsg = 'فیش واریزی شما قبلاً ثبت شده و در انتظار بررسی است. تا زمان تعیین تکلیف امکان ارسال مجدد وجود ندارد.';
+                if ($request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 422);
+                }
+                return back()->with('error', $errMsg);
+            }
+
             $request->validate([
                 'tracking_code' => 'required|string|max:100',
                 'payer_mobile'  => 'nullable|string|max:30',
                 'bank_id'       => 'nullable|string|max:100',
                 'payment_date'  => 'nullable|string|max:50',
-                'receipt_file'  => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:10240',
+                'receipt_file'  => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:10240',
             ], [
                 'tracking_code.required' => 'لطفاً شماره پیگیری یا ارجاع واریز را وارد نمایید.',
+                'receipt_file.required'  => 'بارگذاری تصویر یا فایل فیش واریزی الزامی است.',
+                'receipt_file.mimes'     => 'فرمت فایل فیش باید تصویر (JPG, PNG, WEBP) یا PDF باشد.',
+                'receipt_file.max'       => 'حجم فایل فیش نباید بیشتر از ۱۰ مگابایت باشد.',
             ]);
 
             $receiptPath = null;
@@ -452,14 +476,26 @@ class ClientRentalBookingController extends Controller
                 }
             }
 
+            if (empty($receiptPath)) {
+                $errMsg = 'خطا در ذخیره‌سازی فایل فیش واریزی. لطفاً مجدداً تلاش کنید.';
+                if ($request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 422);
+                }
+                return back()->with('error', $errMsg);
+            }
+
             $meta = $booking->meta ?? [];
             $meta['bank_receipt'] = [
-                'tracking_code' => $request->input('tracking_code'),
-                'payer_mobile'  => $request->input('payer_mobile'),
-                'bank_id'       => $request->input('bank_id'),
-                'payment_date'  => $request->input('payment_date', jdate()->format('Y/m/d')),
-                'receipt_path'  => $receiptPath,
-                'submitted_at'  => now()->toDateTimeString(),
+                'status'           => 'pending_review',
+                'tracking_code'    => $request->input('tracking_code'),
+                'payer_mobile'     => $request->input('payer_mobile'),
+                'bank_id'          => $request->input('bank_id'),
+                'payment_date'     => $request->input('payment_date', jdate()->format('Y/m/d')),
+                'receipt_path'     => $receiptPath,
+                'submitted_at'     => now()->toDateTimeString(),
+                'reviewed_at'      => null,
+                'reviewed_by'      => null,
+                'rejection_reason' => null,
             ];
 
             $booking->update([
