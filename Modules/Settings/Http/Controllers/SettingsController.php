@@ -223,6 +223,19 @@ class SettingsController extends Controller
             if (!$request->has('prevent_public_indexing')) {
                 $data['prevent_public_indexing'] = '0';
             }
+            if (array_key_exists('short_link_prefix', $data)) {
+                $cleanPrefix = trim(preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $data['short_link_prefix']));
+                $reserved = ['user', 'admin', 'api', 'portal', 'properties', 'login', 'register', 'logout', 'storage', 'assets', 'up', 'livewire'];
+                if ($cleanPrefix === '' || in_array(strtolower($cleanPrefix), $reserved, true)) {
+                    $cleanPrefix = 'l';
+                }
+                $data['short_link_prefix'] = $cleanPrefix;
+                try {
+                    \Illuminate\Support\Facades\Artisan::call('route:clear');
+                } catch (\Throwable $e) {
+                    // ignore if route cache is not active
+                }
+            }
         }
 
         if ($activeTab === 'registration') {

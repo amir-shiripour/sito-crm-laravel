@@ -1271,6 +1271,14 @@ class WorkflowEngine
         return $this->isModuleEnabled('Properties') && Schema::hasTable('properties');
     }
 
+    protected function shortRoute(string $routeName, array $params = []): string
+    {
+        if (!Route::has($routeName)) {
+            return '#';
+        }
+        return \Modules\Workflows\Entities\WorkflowShortLink::shorten(route($routeName, $params));
+    }
+
     protected function calcOffsetDate(int $days, $base)
     {
         $base = $base ? \Illuminate\Support\Carbon::parse($base) : now();
@@ -1603,7 +1611,13 @@ class WorkflowEngine
                     'booking_status'      => $booking->status_label ?? $booking->status,
                     'payment_status'      => $booking->payment_status_label ?? $booking->payment_status,
                     'payment_deadline'    => $booking->payment_deadline_at ? \Morilog\Jalali\Jalalian::fromCarbon($booking->payment_deadline_at)->format('Y/m/d H:i') : '',
-                    'voucher_link'        => route('client.portal.rental-bookings.show', $booking->id),
+                    'voucher_link'        => $this->shortRoute('client.portal.rental-bookings.show', [$booking->id]),
+                    'guest_payment_link'  => $this->shortRoute('client.portal.rental-bookings.show', [$booking->id]),
+                    'guest_booking_link'  => $this->shortRoute('client.portal.rental-bookings.show', [$booking->id]),
+                    'guest_print_link'    => $this->shortRoute('client.portal.rental-bookings.print', [$booking->id]),
+                    'host_booking_link'   => $this->shortRoute('user.properties.bookings.show', [$booking->id]),
+                    'host_bookings_list_link' => $this->shortRoute('user.properties.hosts.bookings.index'),
+                    'property_public_link'    => $booking->property?->slug ? $this->shortRoute('properties.show', [$booking->property->slug]) : '#',
                     // Standard tokens compatibility
                     'client_name'         => $guestName,
                     'client_phone'        => $guestPhone,
@@ -1628,23 +1642,25 @@ class WorkflowEngine
                 $agentPhone = $property->agent?->mobile ?? $property->agent?->phone ?? '';
 
                 $propertyTokens = [
-                    'property_id'      => $property->id,
-                    'property_code'    => $property->code ?? '',
-                    'property_title'   => $property->title ?? '',
-                    'property_type'    => $property->property_type ?? '',
-                    'listing_type'     => $property->listing_type ?? '',
-                    'property_city'    => $property->city ?? '',
-                    'property_address' => $property->address ?? '',
-                    'property_price'   => self::formatCurrencyValue($property->price ?? 0, $currencyLabel),
-                    'property_status'  => $property->status?->name ?? '',
-                    'approval_status'  => $property->approval_status ?? '',
-                    'rejection_reason' => $payload['rejection_reason'] ?? $property->rejection_reason ?? '',
-                    'owner_name'       => $ownerName,
-                    'owner_phone'      => $property->owner?->phone ?? '',
-                    'agent_name'       => $agentName,
-                    'agent_phone'      => $agentPhone,
-                    'host_name'        => $hostName,
-                    'host_phone'       => $hostPhone,
+                    'property_id'          => $property->id,
+                    'property_code'        => $property->code ?? '',
+                    'property_title'       => $property->title ?? '',
+                    'property_type'        => $property->property_type ?? '',
+                    'listing_type'         => $property->listing_type ?? '',
+                    'property_city'        => $property->city ?? '',
+                    'property_address'     => $property->address ?? '',
+                    'property_price'       => self::formatCurrencyValue($property->price ?? 0, $currencyLabel),
+                    'property_status'      => $property->status?->name ?? '',
+                    'approval_status'      => $property->approval_status ?? '',
+                    'rejection_reason'     => $payload['rejection_reason'] ?? $property->rejection_reason ?? '',
+                    'owner_name'           => $ownerName,
+                    'owner_phone'          => $property->owner?->phone ?? '',
+                    'agent_name'           => $agentName,
+                    'agent_phone'          => $agentPhone,
+                    'host_name'            => $hostName,
+                    'host_phone'           => $hostPhone,
+                    'property_public_link' => $property->slug ? $this->shortRoute('properties.show', [$property->slug]) : '#',
+                    'property_panel_link'  => $this->shortRoute('user.properties.edit', [$property->id]),
                 ];
                 $data['tokens'] = array_merge($data['tokens'], $propertyTokens);
             }
@@ -1657,13 +1673,17 @@ class WorkflowEngine
                 $data['property_host'] = $host;
                 $hostPhone = $host->phone ?? $host->user?->mobile ?? $host->user?->phone ?? '';
                 $hostTokens = [
-                    'host_id'              => $host->id,
-                    'host_name'            => $host->display_name ?? $host->user?->name ?? 'میزبان',
-                    'host_phone'           => $hostPhone,
-                    'host_status'          => $host->status ?? '',
-                    'kyc_status'           => $host->kyc_status ?? '',
-                    'kyc_rejection_reason' => $payload['reason'] ?? $host->kyc_rejection_reason ?? '',
-                    'host_commission_rate' => $host->effective_commission_rate ?? '',
+                    'host_id'                 => $host->id,
+                    'host_name'               => $host->display_name ?? $host->user?->name ?? 'میزبان',
+                    'host_phone'              => $hostPhone,
+                    'host_status'             => $host->status ?? '',
+                    'kyc_status'              => $host->kyc_status ?? '',
+                    'kyc_rejection_reason'    => $payload['reason'] ?? $host->kyc_rejection_reason ?? '',
+                    'host_commission_rate'    => $host->effective_commission_rate ?? '',
+                    'host_dashboard_link'     => $this->shortRoute('user.properties.hosts.dashboard'),
+                    'host_profile_link'       => $this->shortRoute('user.properties.hosts.profile'),
+                    'host_bookings_list_link' => $this->shortRoute('user.properties.hosts.bookings.index'),
+                    'host_admin_link'         => $this->shortRoute('user.properties.hosts.admin.index'),
                 ];
                 $data['tokens'] = array_merge($data['tokens'], $hostTokens);
             }

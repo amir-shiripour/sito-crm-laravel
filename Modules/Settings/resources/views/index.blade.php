@@ -272,6 +272,19 @@
                                 </div>
 
                                 <div>
+                                    <label for="short_link_prefix" class="{{ $labelClass }}">پیشوند لینک کوتاه (پیامک و گردش کار)</label>
+                                    <div class="flex items-center rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden" dir="ltr">
+                                        <span class="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400 bg-gray-50 dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 select-none">{{ rtrim(config('app.url'), '/') }}/</span>
+                                        <input type="text" class="flex-1 border-0 bg-transparent text-gray-900 dark:text-white py-2.5 px-3 text-sm focus:ring-0 focus:outline-none"
+                                               id="short_link_prefix" name="short_link_prefix"
+                                               value="{{ $settings['short_link_prefix'] ?? 'l' }}"
+                                               placeholder="l" pattern="[A-Za-z0-9_-]+" maxlength="20">
+                                        <span class="px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 select-none">/{code}</span>
+                                    </div>
+                                    <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1">فقط حروف انگلیسی، اعداد، خط تیره و زیرخط (مثلاً <code class="text-indigo-600 dark:text-indigo-400">l</code> یا <code class="text-indigo-600 dark:text-indigo-400">s</code>).</p>
+                                </div>
+
+                                <div>
                                     <label for="app_theme" class="{{ $labelClass }}">قالب اصلی سایت (Theme)</label>
                                     <div class="select-wrapper relative">
                                         <select class="{{ $selectClass }} !pl-10" id="app_theme" name="app_theme"
