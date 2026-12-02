@@ -604,6 +604,11 @@
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-black {{ $payBadge['class'] }}">
                                             {{ $payBadge['label'] }}
                                         </span>
+                                        @if(!empty(data_get($booking->meta, 'bank_receipt.tracking_code')) && $booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT)
+                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/40">
+                                                فیش ثبت‌شده
+                                            </span>
+                                        @endif
                                     </div>
                                 </td>
 
