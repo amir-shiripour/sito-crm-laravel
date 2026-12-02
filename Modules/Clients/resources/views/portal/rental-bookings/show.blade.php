@@ -49,17 +49,67 @@
             selectedGateway: '{{ $onlineGateways[0]['id'] ?? 'zarinpal' }}',
             trackingCode: '',
             paymentDate: '{{ jdate()->format('Y/m/d') }}',
+            payerMobile: '{{ auth('client')->user()->mobile ?? auth('client')->user()->phone ?? '' }}',
             selectedBankId: '{{ $bankAccounts[0]['id'] ?? '' }}',
+            activeBankIndex: 0,
+            totalBankAccounts: {{ count($bankAccounts) }},
+            bankAccountIds: @js(array_values(array_map(fn($a, $i) => $a['id'] ?? ($a['bank_name'] ?? ('acc_' . $i)), $bankAccounts, array_keys($bankAccounts)))),
             receiptFile: null,
+            receiptFileName: '',
             payLoading: false,
+            copiedKey: null,
             copySuccess: false,
             copyText(text) {
+                this.copyToClipboard(text, 'generic');
+            },
+            copyToClipboard(text, key) {
                 if (navigator.clipboard) {
                     navigator.clipboard.writeText(text).then(() => {
+                        this.copiedKey = key;
                         this.copySuccess = true;
-                        setTimeout(() => this.copySuccess = false, 2000);
+                        setTimeout(() => {
+                            if (this.copiedKey === key) this.copiedKey = null;
+                            this.copySuccess = false;
+                        }, 2000);
                     });
                 }
+            },
+            scrollToActiveBank() {
+                this.$nextTick(() => {
+                    const track = this.$refs.bankTrack;
+                    if (track && track.children && track.children[0] && track.children[0].children[this.activeBankIndex]) {
+                        const card = track.children[0].children[this.activeBankIndex];
+                        const targetLeft = card.offsetLeft - (track.clientWidth / 2) + (card.clientWidth / 2);
+                        track.scrollTo({ left: targetLeft, behavior: 'smooth' });
+                    }
+                });
+            },
+            nextBank() {
+                if (this.totalBankAccounts > 0) {
+                    this.activeBankIndex = (this.activeBankIndex + 1) % this.totalBankAccounts;
+                    if (this.bankAccountIds[this.activeBankIndex] !== undefined) {
+                        this.selectedBankId = this.bankAccountIds[this.activeBankIndex];
+                    }
+                    this.scrollToActiveBank();
+                }
+            },
+            prevBank() {
+                if (this.totalBankAccounts > 0) {
+                    this.activeBankIndex = (this.activeBankIndex - 1 + this.totalBankAccounts) % this.totalBankAccounts;
+                    if (this.bankAccountIds[this.activeBankIndex] !== undefined) {
+                        this.selectedBankId = this.bankAccountIds[this.activeBankIndex];
+                    }
+                    this.scrollToActiveBank();
+                }
+            },
+            selectBank(index, id) {
+                this.activeBankIndex = index;
+                this.selectedBankId = id;
+                this.scrollToActiveBank();
+            },
+            handleFileSelect(event) {
+                const file = event?.target?.files?.[0];
+                this.receiptFileName = file ? file.name : '';
             },
             submitCancel() {
                 if (!this.cancelReason.trim()) {
@@ -124,6 +174,7 @@
                 let formData = new FormData();
                 formData.append('_token', '{{ csrf_token() }}');
                 formData.append('payment_method', 'transfer');
+                formData.append('payer_mobile', this.payerMobile || '');
                 formData.append('tracking_code', this.trackingCode);
                 formData.append('payment_date', this.paymentDate);
                 formData.append('bank_id', this.selectedBankId);
@@ -792,42 +843,214 @@
                         </div>
                     </div>
 
-                    {{-- فرم کارت به کارت / انتقال بانکی --}}
-                    <div x-show="paymentMethod === 'transfer'" class="space-y-4 text-xs font-bold">
-                        {{-- نمایش مشخصات حساب‌های فعال --}}
-                        <div class="space-y-2.5 max-h-48 overflow-y-auto">
-                            @foreach($bankAccounts as $acc)
-                                <div class="p-3.5 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 space-y-1.5">
-                                    <div class="flex items-center justify-between">
-                                        <span class="font-black text-indigo-900 dark:text-indigo-200">{{ $acc['bank_name'] }} ({{ $acc['owner_name'] }})</span>
-                                        @if(!empty($acc['card_number']))
-                                            <button type="button" @click="copyText('{{ $acc['card_number'] }}')" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline">کپی کارت</button>
-                                        @endif
-                                    </div>
-                                    @if(!empty($acc['card_number']))
-                                        <div class="font-black text-sm text-gray-900 dark:text-white tracking-widest dir-ltr text-right">{{ $acc['card_number'] }}</div>
-                                    @endif
-                                    @if(!empty($acc['iban']))
-                                        <div class="text-[11px] text-gray-500 dir-ltr text-right font-sans">IR{{ $acc['iban'] }}</div>
-                                    @endif
+                    {{-- فرم کارت به کارت / انتقال بانکی (هماهنگ با ساختار صورتحساب پورتال کلاینت) --}}
+                    <div x-show="paymentMethod === 'transfer'" class="space-y-4 pt-1">
+                        <div class="border-t border-gray-100 dark:border-gray-800 pt-4 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                                    <label class="text-xs font-bold text-gray-800 dark:text-gray-200">
+                                        انتخاب کارت / حساب مقصد <span class="text-rose-500">*</span>
+                                    </label>
                                 </div>
-                            @endforeach
+
+                                @if(!empty($bankAccounts) && count($bankAccounts) > 1)
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[11px] font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 px-2.5 py-0.5 rounded-full border border-gray-200 dark:border-gray-700">
+                                            <span x-text="activeBankIndex + 1"></span> / {{ count($bankAccounts) }}
+                                        </span>
+
+                                        <button type="button" @click="prevBank()"
+                                                class="p-1.5 rounded-xl bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:bg-indigo-50 dark:hover:bg-gray-700 transition-all active:scale-95 shadow-xs">
+                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                        </button>
+
+                                        <button type="button" @click="nextBank()"
+                                                class="p-1.5 rounded-xl bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:bg-indigo-50 dark:hover:bg-gray-700 transition-all active:scale-95 shadow-xs">
+                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                @endif
+                            </div>
+
+                            @if(!empty($bankAccounts))
+                                <div class="relative w-full overflow-x-auto snap-x snap-mandatory py-2 scroll-smooth" x-ref="bankTrack">
+                                    <div class="flex items-center gap-3.5 sm:gap-4 px-[2%] min-w-full">
+                                        @foreach($bankAccounts as $index => $acc)
+                                            @php
+                                                $cardGradients = [
+                                                    0 => 'from-slate-900 via-indigo-950 to-blue-950',
+                                                    1 => 'from-zinc-900 via-purple-950 to-slate-950',
+                                                    2 => 'from-slate-900 via-emerald-950 to-teal-950',
+                                                    3 => 'from-stone-900 via-rose-950 to-zinc-950',
+                                                ];
+                                                $bgGradient = $cardGradients[$index % 4];
+                                                $ownerName = $acc['owner_name'] ?? ($acc['owner'] ?? ($acc['name'] ?? ''));
+                                                $bankName = $acc['bank_name'] ?? 'بانک';
+                                                $cardNumber = !empty($acc['card_number']) ? preg_replace('/[^0-9]/', '', $acc['card_number']) : '';
+                                                $accountNumber = !empty($acc['account_number']) ? trim($acc['account_number']) : '';
+                                                $rawIban = !empty($acc['iban']) ? preg_replace('/\s+/', '', trim($acc['iban'])) : '';
+                                                $ibanDisplay = $rawIban ? (str_starts_with(strtoupper($rawIban), 'IR') ? strtoupper($rawIban) : 'IR' . $rawIban) : '';
+                                                $accId = $acc['id'] ?? ($acc['bank_name'] ?? ('acc_' . $index));
+                                            @endphp
+                                            <div @click="selectBank({{ $index }}, '{{ $accId }}')"
+                                                 class="snap-center shrink-0 w-[88%] sm:w-[350px] transition-all duration-300 select-none cursor-pointer"
+                                                 :class="activeBankIndex === {{ $index }} ? 'scale-100 opacity-100 z-20' : 'scale-95 opacity-50 hover:opacity-80 z-10'">
+                                                <div class="relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between text-white border-2 transition-all duration-300 min-h-[200px] shadow-xl"
+                                                     :class="activeBankIndex === {{ $index }} ? 'border-indigo-400 ring-4 ring-indigo-500/30 shadow-indigo-500/25' : 'border-transparent'">
+                                                    <div class="absolute inset-0 bg-gradient-to-br {{ $bgGradient }}"></div>
+                                                    <div class="absolute -right-10 -bottom-10 w-40 h-40 bg-white/5 rounded-full blur-2xl"></div>
+
+                                                    <div class="relative z-10 flex items-center justify-between border-b border-white/20 pb-2.5 mb-2">
+                                                        <div>
+                                                            <span class="text-[11px] font-bold text-amber-200/90 block mb-0.5">نام صاحب حساب:</span>
+                                                            <h4 class="text-sm sm:text-base font-black text-white tracking-wide drop-shadow-md">
+                                                                {{ !empty($ownerName) ? $ownerName : $bankName }}
+                                                            </h4>
+                                                        </div>
+
+                                                        <div class="flex items-center gap-1.5">
+                                                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-amber-300 border border-white/20">
+                                                                {{ $bankName }}
+                                                            </span>
+                                                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full transition-all"
+                                                                  :class="activeBankIndex === {{ $index }} ? 'bg-indigo-600 text-white shadow-md border border-indigo-400/50' : 'bg-white/20 text-white/80'">
+                                                                <span x-text="activeBankIndex === {{ $index }} ? 'انتخاب‌شده' : 'کارت ' + ({{ $index }} + 1)"></span>
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="relative z-10 space-y-2 my-1">
+                                                        @if(!empty($cardNumber))
+                                                            <div class="flex items-center justify-between gap-2.5 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/20">
+                                                                <span class="text-[11px] font-bold text-amber-200/90 shrink-0">شماره کارت:</span>
+                                                                <div class="flex items-center gap-2">
+                                                                    <span class="text-xs sm:text-sm font-extrabold tracking-wider text-amber-300 block" dir="ltr">
+                                                                        {{ implode(' - ', str_split($cardNumber, 4)) }}
+                                                                    </span>
+                                                                    <button type="button"
+                                                                            @click.stop="copyToClipboard('{{ $cardNumber }}', 'card_{{ $index }}')"
+                                                                            class="p-1 rounded-lg bg-white/15 hover:bg-white/30 text-white transition-all shrink-0 active:scale-90">
+                                                                        <template x-if="copiedKey === 'card_{{ $index }}'">
+                                                                            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                                                                            </svg>
+                                                                        </template>
+                                                                        <template x-if="copiedKey !== 'card_{{ $index }}'">
+                                                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 012 2z"/>
+                                                                            </svg>
+                                                                        </template>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        @endif
+
+                                                        @if(!empty($accountNumber))
+                                                            <div class="flex items-center justify-between gap-2.5 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/20">
+                                                                <span class="text-[11px] font-bold text-amber-200/90 shrink-0">شماره حساب:</span>
+                                                                <div class="flex items-center gap-2">
+                                                                    <span class="text-xs sm:text-sm font-bold text-white block" dir="ltr">{{ $accountNumber }}</span>
+                                                                    <button type="button"
+                                                                            @click.stop="copyToClipboard('{{ $accountNumber }}', 'acc_{{ $index }}')"
+                                                                            class="p-1 rounded-lg bg-white/15 hover:bg-white/30 text-white transition-all shrink-0 active:scale-90">
+                                                                        <template x-if="copiedKey === 'acc_{{ $index }}'">
+                                                                            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                                                                            </svg>
+                                                                        </template>
+                                                                        <template x-if="copiedKey !== 'acc_{{ $index }}'">
+                                                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 012 2z"/>
+                                                                            </svg>
+                                                                        </template>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        @endif
+
+                                                        @if(!empty($ibanDisplay))
+                                                            <div class="flex items-center justify-between gap-2.5 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/20">
+                                                                <span class="text-[11px] font-bold text-amber-200/90 shrink-0">شماره شبا:</span>
+                                                                <div class="flex items-center gap-2 overflow-hidden">
+                                                                    <span class="text-xs font-bold text-indigo-100 block truncate" dir="ltr">{{ $ibanDisplay }}</span>
+                                                                    <button type="button"
+                                                                            @click.stop="copyToClipboard('{{ $ibanDisplay }}', 'iban_{{ $index }}')"
+                                                                            class="p-1 rounded-lg bg-white/15 hover:bg-white/30 text-white transition-all shrink-0 active:scale-90">
+                                                                        <template x-if="copiedKey === 'iban_{{ $index }}'">
+                                                                            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                                                                            </svg>
+                                                                        </template>
+                                                                        <template x-if="copiedKey !== 'iban_{{ $index }}'">
+                                                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 012 2z"/>
+                                                                            </svg>
+                                                                        </template>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        @endif
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs font-bold">
                             <div>
-                                <label class="block text-gray-700 dark:text-gray-300 mb-1">شماره پیگیری / کد ارجاع <span class="text-red-500">*</span></label>
-                                <input type="text" x-model="trackingCode" placeholder="شماره پیگیری فیش واریزی" class="w-full rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 font-sans">
+                                <label for="payer_mobile_input" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">شماره تماس واریزکننده</label>
+                                <input type="text" id="payer_mobile_input" x-model="payerMobile"
+                                       class="w-full rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-3.5 py-2.5 text-sm text-gray-900 dark:text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-bold text-left font-sans"
+                                       dir="ltr" placeholder="09123456789">
                             </div>
-                            <div>
-                                <label class="block text-gray-700 dark:text-gray-300 mb-1">تاریخ پرداخت</label>
-                                <input type="text" x-model="paymentDate" placeholder="۱۴۰۳/۰۷/۲۲" class="w-full rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 font-sans">
-                            </div>
-                        </div>
 
-                        <div>
-                            <label class="block text-gray-700 dark:text-gray-300 mb-1">تصویر فیش واریزی (اختیاری):</label>
-                            <input type="file" id="receipt_file_input" accept="image/*,.pdf" class="w-full rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 font-sans">
+                            <div>
+                                <label for="tracking_code_input" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">شماره پیگیری / کد ارجاع <span class="text-rose-500">*</span></label>
+                                <input type="text" id="tracking_code_input" x-model="trackingCode"
+                                       class="w-full rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-3.5 py-2.5 text-sm text-gray-900 dark:text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-bold font-sans"
+                                       placeholder="مثال: 7654321">
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <label for="payment_date_input" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">تاریخ واریز</label>
+                                <div class="relative">
+                                    <input data-jdp-only-date type="text" id="payment_date_input" x-model="paymentDate"
+                                           class="w-full rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-3.5 py-2.5 text-sm text-gray-900 dark:text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all text-left font-bold font-sans"
+                                           dir="ltr" placeholder="1403/05/20">
+                                    <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-gray-400">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                        </svg>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="sm:col-span-2 pt-1">
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">تصویر یا فایل فیش واریزی</label>
+                                <div class="relative border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-indigo-400 rounded-2xl p-4 text-center bg-white dark:bg-gray-800/60 transition-all">
+                                    <input type="file" id="receipt_file_input" accept="image/*,.pdf" @change="handleFileSelect($event)"
+                                           class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+
+                                    <div class="flex flex-col items-center justify-center gap-1.5">
+                                        <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                                            </svg>
+                                        </div>
+                                        <span class="text-xs font-bold text-gray-800 dark:text-gray-200"
+                                              x-text="receiptFileName ? receiptFileName : 'جهت آپلود فیش اینجا کلیک کنید یا فایل را بکشید'"></span>
+                                        <span class="text-[11px] text-gray-400">فرمت‌های مجاز: JPG, PNG, PDF (حداکثر ۱۰ مگابایت)</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 

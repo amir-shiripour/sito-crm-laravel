@@ -17,7 +17,7 @@
         rejectReason: '',
         cancelReason: '',
         paymentMethod: 'bank_transfer',
-        transactionId: '',
+        transactionId: @js(data_get($booking->meta, 'bank_receipt.tracking_code', '')),
         adminNote: ''
     }">
 
@@ -314,6 +314,74 @@
                     @endif
                 </div>
             </div>
+
+            @php
+                $bankReceipt = data_get($booking->meta, 'bank_receipt');
+                $resolvedBankLabel = null;
+                if (!empty($bankReceipt['bank_id'])) {
+                    try {
+                        $rawAccs = \Modules\Settings\Entities\Setting::where('key', 'bank_transfer_accounts')->value('value');
+                        $accs = is_string($rawAccs) ? (json_decode($rawAccs, true) ?: []) : (is_array($rawAccs) ? $rawAccs : []);
+                        foreach ($accs as $idx => $acc) {
+                            $accKey = $acc['id'] ?? ($acc['bank_name'] ?? ('acc_' . $idx));
+                            if ((string) $accKey === (string) $bankReceipt['bank_id']) {
+                                $owner = $acc['owner_name'] ?? ($acc['owner'] ?? '');
+                                $resolvedBankLabel = ($acc['bank_name'] ?? 'بانک') . ($owner ? " ({$owner})" : '');
+                                break;
+                            }
+                        }
+                    } catch (\Throwable $e) {}
+                    $resolvedBankLabel = $resolvedBankLabel ?: $bankReceipt['bank_id'];
+                }
+            @endphp
+            @if(!empty($bankReceipt))
+                <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-amber-200/80 dark:border-amber-800/50 shadow-xs space-y-3">
+                    <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                        <h3 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                            فیش واریزی ثبت‌شده مهمان
+                        </h3>
+                        <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                            کارت‌به‌کارت
+                        </span>
+                    </div>
+                    <div class="space-y-2.5 text-xs font-bold">
+                        @if(!empty($bankReceipt['tracking_code']))
+                            <div class="flex justify-between gap-2">
+                                <span class="text-gray-400">شماره پیگیری:</span>
+                                <span class="font-black text-gray-900 dark:text-white dir-ltr">{{ CalendarUtils::convertNumbers($bankReceipt['tracking_code']) }}</span>
+                            </div>
+                        @endif
+                        @if(!empty($resolvedBankLabel))
+                            <div class="flex justify-between gap-2">
+                                <span class="text-gray-400">حساب مقصد:</span>
+                                <span class="font-black text-indigo-600 dark:text-indigo-400 text-left">{{ $resolvedBankLabel }}</span>
+                            </div>
+                        @endif
+                        @if(!empty($bankReceipt['payer_mobile']))
+                            <div class="flex justify-between gap-2">
+                                <span class="text-gray-400">شماره واریزکننده:</span>
+                                <span class="font-black text-gray-800 dark:text-gray-200 dir-ltr">{{ CalendarUtils::convertNumbers($bankReceipt['payer_mobile']) }}</span>
+                            </div>
+                        @endif
+                        @if(!empty($bankReceipt['payment_date']))
+                            <div class="flex justify-between gap-2">
+                                <span class="text-gray-400">تاریخ واریز:</span>
+                                <span class="font-black text-gray-800 dark:text-gray-200 dir-ltr">{{ CalendarUtils::convertNumbers($bankReceipt['payment_date']) }}</span>
+                            </div>
+                        @endif
+                        @if(!empty($bankReceipt['receipt_path']))
+                            <div class="pt-2">
+                                <a href="{{ asset('storage/' . $bankReceipt['receipt_path']) }}" target="_blank"
+                                   class="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border dark:border-indigo-500/30 text-xs font-bold transition">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-12 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                    <span>مشاهده تصویر / فایل فیش واریزی</span>
+                                </a>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @endif
         </div>
 
     </div>

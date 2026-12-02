@@ -433,6 +433,7 @@ class ClientRentalBookingController extends Controller
         if ($paymentMethod === 'transfer') {
             $request->validate([
                 'tracking_code' => 'required|string|max:100',
+                'payer_mobile'  => 'nullable|string|max:30',
                 'bank_id'       => 'nullable|string|max:100',
                 'payment_date'  => 'nullable|string|max:50',
                 'receipt_file'  => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:10240',
@@ -454,6 +455,7 @@ class ClientRentalBookingController extends Controller
             $meta = $booking->meta ?? [];
             $meta['bank_receipt'] = [
                 'tracking_code' => $request->input('tracking_code'),
+                'payer_mobile'  => $request->input('payer_mobile'),
                 'bank_id'       => $request->input('bank_id'),
                 'payment_date'  => $request->input('payment_date', jdate()->format('Y/m/d')),
                 'receipt_path'  => $receiptPath,
