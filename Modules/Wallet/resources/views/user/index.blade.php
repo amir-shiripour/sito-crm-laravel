@@ -147,19 +147,21 @@
                     </span>
                 </div>
 
-                {{-- Card 4: Total Wallets Counts --}}
+                {{-- Card 4: Platform Wallet Balance --}}
                 <div class="p-5 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200/80 dark:border-gray-700/80 shadow-xs">
                     <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
-                        <span class="text-xs font-bold">تعداد کل کیف پول‌ها</span>
+                        <span class="text-xs font-bold">موجودی کیف پول پلتفرم</span>
                         <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>
                         </span>
                     </div>
                     <div class="mt-3 flex items-baseline gap-1.5">
-                        <span class="text-2xl font-black text-gray-900 dark:text-white tabular-nums">{{ number_format($stats['total_wallets']) }}</span>
-                        <span class="text-xs font-bold text-gray-500 dark:text-gray-400">حساب</span>
+                        <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">{{ number_format($stats['platform_balance'] ?? 0) }}</span>
+                        <span class="text-xs font-bold text-gray-500 dark:text-gray-400">{{ $currencyLabel }}</span>
                     </div>
                     <div class="mt-1.5 flex items-center gap-2 text-[11px]">
+                        <span class="text-gray-500 dark:text-gray-400">{{ number_format($stats['total_wallets']) }} حساب</span>
+                        <span class="text-gray-300 dark:text-gray-600">•</span>
                         <span class="text-emerald-600 dark:text-emerald-400 font-bold">{{ $stats['active_wallets'] }} فعال</span>
                         <span class="text-gray-300 dark:text-gray-600">•</span>
                         <span class="text-rose-600 dark:text-rose-400 font-bold">{{ $stats['inactive_wallets'] }} مسدود</span>
@@ -244,6 +246,13 @@
                    {{ request('holder_type') === 'user' ? 'bg-purple-600 text-white shadow-xs' : 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300 dark:hover:bg-purple-900/50 border border-purple-200/60 dark:border-purple-900/40' }}">
                     <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
                     فقط کاربران سیستم
+                </a>
+
+                <a href="{{ route('user.wallet.index', array_merge(request()->except(['page', 'holder_type']), ['holder_type' => 'platform'])) }}"
+                   class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0
+                   {{ request('holder_type') === 'platform' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50 border border-emerald-200/60 dark:border-emerald-900/40' }}">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    کیف پول پلتفرم
                 </a>
 
                 <a href="{{ route('user.wallet.index', array_merge(request()->except(['page', 'balance_status']), ['balance_status' => 'positive'])) }}"
@@ -511,14 +520,17 @@
                             @foreach($wallets as $wallet)
                                 @php
                                     $holder = $wallet->holder;
-                                    $isUser = $wallet->holder_type === (new \App\Models\User())->getMorphClass() || ($holder instanceof \App\Models\User);
-                                    $holderName = $isUser 
-                                        ? ($holder->name ?? ('کاربر #' . $wallet->holder_id))
-                                        : ($holder->full_name ?? ($holder->username ?? ('کلاینت #' . $wallet->holder_id)));
-                                    $holderPhone = $isUser ? ($holder->mobile ?? '') : ($holder->phone ?? '');
-                                    $holderEmail = $holder->email ?? '';
+                                    $isPlatform = $wallet->isPlatformWallet();
+                                    $isUser = !$isPlatform && ($wallet->holder_type === (new \App\Models\User())->getMorphClass() || ($holder instanceof \App\Models\User));
+                                    $holderName = $isPlatform
+                                        ? ($wallet->name ?: 'کیف پول پلتفرم')
+                                        : ($isUser
+                                            ? ($holder->name ?? ('کاربر #' . $wallet->holder_id))
+                                            : ($holder->full_name ?? ($holder->username ?? ('کلاینت #' . $wallet->holder_id))));
+                                    $holderPhone = $isPlatform ? '' : ($isUser ? ($holder->mobile ?? '') : ($holder->phone ?? ''));
+                                    $holderEmail = $isPlatform ? '' : ($holder->email ?? '');
                                     $walletCurr = ($wallet->currency === 'rial' || $wallet->currency === 'IRR') ? 'ریال' : ($currencyLabel ?? 'تومان');
-                                    $holderTypeParam = $isUser ? 'user' : 'client';
+                                    $holderTypeParam = $isPlatform ? 'platform' : ($isUser ? 'user' : 'client');
                                     $hasBalance = (float)$wallet->balance > 0;
                                 @endphp
                                 <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-700/40 transition-colors group">
@@ -532,12 +544,12 @@
                                     <td class="px-5 py-4 whitespace-nowrap">
                                         <div class="flex items-center gap-3">
                                             <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 shadow-xs
-                                                {{ $isUser ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300' }}">
+                                                {{ $isPlatform ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : ($isUser ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300') }}">
                                                 {{ mb_substr($holderName, 0, 1, 'utf-8') }}
                                             </div>
                                             <div>
                                                 <div class="flex items-center gap-2">
-                                                    @if(!$isUser && $holder && Route::has('user.clients.show'))
+                                                    @if(!$isPlatform && !$isUser && $holder && Route::has('user.clients.show'))
                                                         <a href="{{ route('user.clients.show', $holder->id) }}" class="text-xs sm:text-sm font-bold text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
                                                             {{ $holderName }}
                                                         </a>
@@ -548,8 +560,8 @@
                                                     @endif
 
                                                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border
-                                                        {{ $isUser ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800' }}">
-                                                        {{ $isUser ? 'کاربر سیستم' : 'کلاینت' }}
+                                                        {{ $isPlatform ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' : ($isUser ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800') }}">
+                                                        {{ $isPlatform ? 'پلتفرم' : ($isUser ? 'کاربر سیستم' : 'کلاینت') }}
                                                     </span>
                                                 </div>
 

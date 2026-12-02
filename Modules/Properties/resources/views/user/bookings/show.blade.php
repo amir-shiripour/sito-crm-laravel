@@ -288,6 +288,30 @@
                         <span>مبلغ کل:</span>
                         <span>{{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }} {{ $currencyLabel ?? $booking->currency_label }}</span>
                     </div>
+
+                    @php
+                        $walletSettlement = data_get($booking->meta, 'wallet_settlement');
+                    @endphp
+                    @if($booking->commission_amount > 0 || $booking->host_payout_amount > 0)
+                        <div class="pt-3 border-t border-dashed border-gray-200 dark:border-gray-700/60 space-y-2 text-[11px]">
+                            <div class="flex justify-between text-gray-500 dark:text-gray-400">
+                                <span>کارمزد پلتفرم ({{ CalendarUtils::convertNumbers($booking->commission_percent) }}٪):</span>
+                                <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ CalendarUtils::convertNumbers(number_format($booking->commission_amount)) }} {{ $currencyLabel ?? $booking->currency_label }}</span>
+                            </div>
+                            <div class="flex justify-between text-gray-500 dark:text-gray-400">
+                                <span>سهم میزبان:</span>
+                                <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ CalendarUtils::convertNumbers(number_format($booking->host_payout_amount)) }} {{ $currencyLabel ?? $booking->currency_label }}</span>
+                            </div>
+                            @if(!empty($walletSettlement['settled']))
+                                <div class="mt-2 p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+                                    <span>✓ تسویه خودکار کیف پول انجام شد</span>
+                                    @if(Route::has('user.wallet.transactions.index') && auth()->user()?->can('wallet.transactions.view'))
+                                        <a href="{{ route('user.wallet.transactions.index', ['search' => $booking->booking_code]) }}" class="underline font-black">تراکنش‌ها</a>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>

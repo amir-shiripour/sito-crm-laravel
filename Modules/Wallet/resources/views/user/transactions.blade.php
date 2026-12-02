@@ -341,6 +341,7 @@
                                 <option value="">همه دارندگان</option>
                                 <option value="client" @selected(request('holder_type') === 'client')>کلاینت‌ها (Client)</option>
                                 <option value="user" @selected(request('holder_type') === 'user')>کاربران سیستم (User)</option>
+                                <option value="platform" @selected(request('holder_type') === 'platform')>کیف پول پلتفرم</option>
                             </select>
                         </div>
 
@@ -555,14 +556,18 @@
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-700/60 bg-white dark:bg-gray-800">
                             @foreach($transactions as $tx)
                                 @php
-                                    $isPositive = in_array($tx->type->value, ['deposit', 'refund', 'commission', 'bonus']);
+                                    $isPositive = in_array($tx->type->value, ['deposit', 'commission', 'host_payout', 'bonus'])
+                                        || ($tx->type->value === 'refund' && (float)$tx->balance_after >= (float)$tx->balance_before);
                                     $wallet = $tx->wallet;
                                     $holder = $wallet?->holder;
-                                    $isUser = $wallet && ($wallet->holder_type === (new \App\Models\User())->getMorphClass() || ($holder instanceof \App\Models\User));
-                                    $holderName = $holder 
-                                        ? ($isUser ? ($holder->name ?? ('کاربر #' . $wallet->holder_id)) : ($holder->full_name ?? ($holder->username ?? ('کلاینت #' . $wallet->holder_id))))
-                                        : 'نامشخص';
-                                    $holderPhone = $isUser ? ($holder->mobile ?? '') : ($holder->phone ?? '');
+                                    $isPlatform = $wallet && $wallet->isPlatformWallet();
+                                    $isUser = !$isPlatform && $wallet && ($wallet->holder_type === (new \App\Models\User())->getMorphClass() || ($holder instanceof \App\Models\User));
+                                    $holderName = $isPlatform
+                                        ? ($wallet->name ?: 'کیف پول پلتفرم')
+                                        : ($holder
+                                            ? ($isUser ? ($holder->name ?? ('کاربر #' . $wallet->holder_id)) : ($holder->full_name ?? ($holder->username ?? ('کلاینت #' . $wallet->holder_id))))
+                                            : 'نامشخص');
+                                    $holderPhone = $isPlatform ? '' : ($isUser ? ($holder->mobile ?? '') : ($holder->phone ?? ''));
                                     $txCurr = ($wallet && ($wallet->currency === 'rial' || $wallet->currency === 'IRR')) ? 'ریال' : ($currencyLabel ?? 'تومان');
                                 @endphp
                                 <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-700/40 transition-colors group">
@@ -581,7 +586,7 @@
                                     <td class="px-5 py-4 whitespace-nowrap">
                                         <div class="flex items-center gap-2.5">
                                             <div class="w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0
-                                                {{ $isUser ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300' }}">
+                                                {{ $isPlatform ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : ($isUser ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300') }}">
                                                 {{ mb_substr($holderName, 0, 1, 'utf-8') }}
                                             </div>
                                             <div>
@@ -589,10 +594,10 @@
                                                     <span class="text-xs font-bold text-gray-900 dark:text-white">
                                                         {{ $holderName }}
                                                     </span>
-                                                    @if($holder)
+                                                    @if($isPlatform || $holder)
                                                         <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border
-                                                            {{ $isUser ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800' }}">
-                                                            {{ $isUser ? 'کاربر' : 'کلاینت' }}
+                                                            {{ $isPlatform ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' : ($isUser ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800' : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800') }}">
+                                                            {{ $isPlatform ? 'پلتفرم' : ($isUser ? 'کاربر' : 'کلاینت') }}
                                                         </span>
                                                     @endif
                                                 </div>
@@ -669,7 +674,13 @@
                                         </div>
                                         @if($tx->payable)
                                             <div class="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5 font-bold">
-                                                مرجع: {{ class_basename($tx->payable_type) }} #{{ $tx->payable_id }}
+                                                @if($tx->payable instanceof \Modules\Properties\Entities\PropertyRentalBooking && Route::has('user.properties.bookings.show'))
+                                                    <a href="{{ route('user.properties.bookings.show', $tx->payable_id) }}" class="hover:underline">
+                                                        مرجع: رزرو {{ $tx->payable->booking_code }}
+                                                    </a>
+                                                @else
+                                                    مرجع: {{ class_basename($tx->payable_type) }} #{{ $tx->payable_id }}
+                                                @endif
                                             </div>
                                         @endif
                                     </td>

@@ -10,6 +10,7 @@ use Modules\Wallet\App\Events\WalletBalanceUpdated;
 use Modules\Wallet\App\Events\WalletTransactionCreated;
 use Modules\Wallet\App\Exceptions\InsufficientFundsException;
 use Modules\Wallet\App\Exceptions\WalletLockedException;
+use Modules\Wallet\App\Models\PlatformAccount;
 use Modules\Wallet\App\Models\Wallet;
 use Modules\Wallet\App\Models\WalletTransaction;
 use InvalidArgumentException;
@@ -21,6 +22,13 @@ class WalletService
      */
     public function getSystemCurrency(): string
     {
+        try {
+            if (class_exists(\Modules\Properties\Entities\PropertySetting::class)) {
+                return \Modules\Properties\Entities\PropertySetting::getCurrency() === 'toman' ? 'IRT' : 'IRR';
+            }
+        } catch (\Throwable $e) {
+        }
+
         return 'IRR';
     }
 
@@ -29,7 +37,12 @@ class WalletService
      */
     public function getOrCreateWallet(Model $holder, string $slug = 'default', ?string $currency = null): Wallet
     {
-        $currency = $currency ?: 'IRR';
+        $currency = $currency ?: $this->getSystemCurrency();
+        $defaultName = match ($slug) {
+            Wallet::SLUG_PLATFORM => 'کیف پول پلتفرم',
+            Wallet::SLUG_DEFAULT  => 'کیف پول اصلی',
+            default               => $slug,
+        };
 
         return Wallet::firstOrCreate(
             [
@@ -38,11 +51,67 @@ class WalletService
                 'slug'        => $slug,
             ],
             [
-                'name'        => $slug === 'default' ? 'کیف پول اصلی' : $slug,
+                'name'        => $defaultName,
                 'balance'     => 0,
                 'currency'    => $currency,
                 'is_active'   => true,
             ]
+        );
+    }
+
+    /**
+     * بازیابی یا ایجاد کیف پول مستقل پلتفرم/سامانه
+     */
+    public function getOrCreatePlatformWallet(): Wallet
+    {
+        $platform = PlatformAccount::getSystemAccount();
+
+        return $this->getOrCreateWallet($platform, Wallet::SLUG_PLATFORM);
+    }
+
+    /**
+     * شارژ کیف پول پلتفرم/سامانه
+     */
+    public function depositToPlatform(
+        float $amount,
+        string|TransactionType $type = TransactionType::COMMISSION,
+        ?Model $payable = null,
+        ?string $description = null,
+        ?array $meta = []
+    ): WalletTransaction {
+        $platform = PlatformAccount::getSystemAccount();
+
+        return $this->deposit(
+            holder: $platform,
+            amount: $amount,
+            type: $type,
+            payable: $payable,
+            description: $description ?? 'واریز به کیف پول پلتفرم',
+            meta: $meta,
+            slug: Wallet::SLUG_PLATFORM
+        );
+    }
+
+    /**
+     * برداشت یا برگشت از کیف پول پلتفرم/سامانه
+     */
+    public function withdrawFromPlatform(
+        float $amount,
+        string|TransactionType $type = TransactionType::REFUND,
+        ?Model $payable = null,
+        ?string $description = null,
+        ?array $meta = []
+    ): WalletTransaction {
+        $platform = PlatformAccount::getSystemAccount();
+
+        return $this->withdraw(
+            holder: $platform,
+            amount: $amount,
+            type: $type,
+            payable: $payable,
+            description: $description ?? 'برداشت / استرداد از کیف پول پلتفرم',
+            meta: $meta,
+            slug: Wallet::SLUG_PLATFORM
         );
     }
 

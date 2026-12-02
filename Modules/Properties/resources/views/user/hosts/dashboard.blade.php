@@ -127,6 +127,17 @@
 
             {{-- دکمه‌های عملیاتی سریع --}}
             <div class="flex items-center gap-3 flex-wrap">
+                @if(class_exists(\Modules\Wallet\App\Services\WalletService::class) && \Illuminate\Support\Facades\Schema::hasTable('wallets'))
+                    @php
+                        $hostWalletBalance = auth()->user()?->getBalance() ?? 0;
+                    @endphp
+                    <div class="px-4 py-2 rounded-2xl bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-white text-xs font-bold flex items-center gap-2 font-sans">
+                        <span class="text-emerald-300">موجودی کیف پول:</span>
+                        <span class="font-black text-sm tabular-nums">{{ \Morilog\Jalali\CalendarUtils::convertNumbers(number_format($hostWalletBalance)) }}</span>
+                        <span class="text-[11px] text-emerald-200">{{ $currLabel }}</span>
+                    </div>
+                @endif
+
                 <a href="{{ route('user.properties.hosts.bookings.index') }}"
                    class="px-4 py-2.5 rounded-2xl bg-white/20 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs font-black transition flex items-center gap-2 font-sans shadow-md shadow-black/10">
                     <svg class="w-4 h-4 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>

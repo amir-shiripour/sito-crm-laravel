@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Wallet extends Model
 {
+    public const SLUG_DEFAULT = 'default';
+    public const SLUG_PLATFORM = 'platform_commission';
+
     protected $table = 'wallets';
 
     protected $fillable = [
@@ -35,6 +38,27 @@ class Wallet extends Model
     public function transactions(): HasMany
     {
         return $this->hasMany(WalletTransaction::class, 'wallet_id');
+    }
+
+    public function isPlatformWallet(): bool
+    {
+        return $this->slug === self::SLUG_PLATFORM
+            || $this->holder_type === PlatformAccount::class
+            || $this->holder_type === (new PlatformAccount())->getMorphClass();
+    }
+
+    public function scopePlatform($query)
+    {
+        return $query->where(function ($q) {
+            $q->where('slug', self::SLUG_PLATFORM)
+              ->orWhere('holder_type', (new PlatformAccount())->getMorphClass());
+        });
+    }
+
+    public function scopeNonPlatform($query)
+    {
+        return $query->where('slug', '!=', self::SLUG_PLATFORM)
+            ->where('holder_type', '!=', (new PlatformAccount())->getMorphClass());
     }
 
     /**

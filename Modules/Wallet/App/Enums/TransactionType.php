@@ -9,8 +9,9 @@ enum TransactionType: string
     case PAYMENT = 'payment';       // پرداخت فاکتور / خدمات
     case REFUND = 'refund';         // بازگشت وجه
     case TRANSFER = 'transfer';     // جابجایی بین کیف‌پول‌ها
-    case COMMISSION = 'commission'; // پورسانت سیستمی
-    case BONUS = 'bonus';           // پاداش / هدیه
+    case COMMISSION = 'commission';   // کارمزد / پورسانت سیستمی
+    case HOST_PAYOUT = 'host_payout'; // سهم میزبان از رزرو
+    case BONUS = 'bonus';             // پاداش / هدیه
 
     public function label(): string
     {
@@ -20,7 +21,8 @@ enum TransactionType: string
             self::PAYMENT => 'پرداخت سفارش / خدمات',
             self::REFUND => 'بازگشت وجه',
             self::TRANSFER => 'انتقال موجودی',
-            self::COMMISSION => 'پورسانت',
+            self::COMMISSION => 'کارمزد / پورسانت',
+            self::HOST_PAYOUT => 'سهم میزبان از رزرو',
             self::BONUS => 'پاداش / هدیه اعتباری',
         };
     }
