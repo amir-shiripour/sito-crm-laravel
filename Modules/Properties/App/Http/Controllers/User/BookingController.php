@@ -330,6 +330,53 @@ class BookingController extends Controller
     }
 
     /**
+     * رد فیش واریزی کارت‌به‌کارت و باز کردن امکان ارسال مجدد فیش برای مهمان (میزبان یا مدیر)
+     */
+    public function rejectReceipt(Request $request, PropertyRentalBooking $booking)
+    {
+        [$user, $canManageAll, $host] = $this->getAccessContext();
+
+        if (!$canManageAll && (!$host || $booking->host_id !== $host->id)) {
+            abort(403, 'شما دسترسی لازم برای بررسی فیش این رزرو را ندارید.');
+        }
+
+        if ($booking->status !== PropertyRentalBooking::STATUS_AWAITING_PAYMENT) {
+            return back()->with('error', 'فقط در وضعیت «در انتظار پرداخت» امکان رد فیش واریزی وجود دارد.');
+        }
+
+        $meta = is_array($booking->meta) ? $booking->meta : [];
+        if (empty($meta['bank_receipt'])) {
+            return back()->with('error', 'هیچ فیش واریزی برای این رزرو ثبت نشده است.');
+        }
+
+        $request->validate([
+            'rejection_reason' => 'required|string|max:500',
+        ], [
+            'rejection_reason.required' => 'لطفاً علت رد فیش واریزی را وارد نمایید.',
+        ]);
+
+        $reason = trim((string) $request->input('rejection_reason'));
+        $meta['bank_receipt']['status'] = 'rejected';
+        $meta['bank_receipt']['rejection_reason'] = $reason;
+        $meta['bank_receipt']['reviewed_at'] = now()->toDateTimeString();
+        $meta['bank_receipt']['reviewed_by'] = $user->id;
+
+        $updateData = [
+            'meta'  => $meta,
+            'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'رد فیش واریزی: ' . $reason,
+        ];
+
+        // در صورت نیاز تمدید مهلت پرداخت تا ۲ ساعت آینده جهت ارسال مجدد فیش توسط مهمان
+        if ($booking->payment_deadline_at && $booking->payment_deadline_at->lt(now()->addHours(2))) {
+            $updateData['payment_deadline_at'] = now()->addHours(2);
+        }
+
+        $booking->update($updateData);
+
+        return back()->with('success', "فیش واریزی رزرو {$booking->booking_code} رد شد و امکان ارسال مجدد فیش برای مهمان فعال گردید.");
+    }
+
+    /**
      * لغو رزرو (توسط مدیر یا میزبان)
      */
     public function cancel(Request $request, PropertyRentalBooking $booking)

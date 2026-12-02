@@ -127,6 +127,7 @@ Route::middleware(['web', 'auth'])
                     Route::post('/{booking}/check-in', [\Modules\Properties\App\Http\Controllers\User\BookingController::class, 'checkIn'])->name('check-in');
                     Route::post('/{booking}/complete', [\Modules\Properties\App\Http\Controllers\User\BookingController::class, 'complete'])->name('complete');
                     Route::post('/{booking}/confirm', [\Modules\Properties\App\Http\Controllers\User\BookingController::class, 'confirm'])->name('confirm');
+                    Route::post('/{booking}/reject-receipt', [\Modules\Properties\App\Http\Controllers\User\BookingController::class, 'rejectReceipt'])->name('reject-receipt');
                     Route::post('/{booking}/cancel', [\Modules\Properties\App\Http\Controllers\User\BookingController::class, 'cancel'])->name('cancel');
                 });
 

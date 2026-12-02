@@ -14,8 +14,18 @@
             \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CHECKED_IN,
             \Modules\Properties\Entities\PropertyRentalBooking::STATUS_COMPLETED
         ]);
+    $bankReceipt = data_get($booking->meta, 'bank_receipt');
+    $receiptStatus = !empty($bankReceipt['tracking_code'])
+        ? ($bankReceipt['status'] ?? 'pending_review')
+        : null;
+    $isReceiptPending = ($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT)
+        && ($receiptStatus === 'pending_review');
+    $isReceiptRejected = ($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT)
+        && ($receiptStatus === 'rejected');
+
     $canPay = ($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT)
-        && $booking->payment_status !== 'paid';
+        && $booking->payment_status !== 'paid'
+        && !$isReceiptPending;
     $isPendingHost = ($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_PENDING_HOST);
 
     $canCancel = in_array($booking->status, [
@@ -171,6 +181,13 @@
                 }
 
                 // ارسال فیش واریزی کارت به کارت
+                let fileInput = document.getElementById('receipt_file_input');
+                if (!fileInput || !fileInput.files[0]) {
+                    alert('لطفاً تصویر یا فایل فیش واریزی را بارگذاری نمایید.');
+                    this.payLoading = false;
+                    return;
+                }
+
                 let formData = new FormData();
                 formData.append('_token', '{{ csrf_token() }}');
                 formData.append('payment_method', 'transfer');
@@ -178,10 +195,7 @@
                 formData.append('tracking_code', this.trackingCode);
                 formData.append('payment_date', this.paymentDate);
                 formData.append('bank_id', this.selectedBankId);
-                let fileInput = document.getElementById('receipt_file_input');
-                if (fileInput && fileInput.files[0]) {
-                    formData.append('receipt_file', fileInput.files[0]);
-                }
+                formData.append('receipt_file', fileInput.files[0]);
 
                 fetch('{{ route('client.rental-bookings.pay', $booking->id) }}', {
                     method: 'POST',
@@ -255,12 +269,17 @@
                     </a>
                 @endif
 
-                @if($canPay)
+                @if($isReceiptPending)
+                    <div class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold whitespace-nowrap">
+                        <svg class="w-4 h-4 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>فیش واریزی ثبت شد (در انتظار بررسی)</span>
+                    </div>
+                @elseif($canPay)
                     <button type="button" 
                             @click="showPayModal = true"
                             class="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition text-xs font-black shadow-sm shadow-emerald-600/20 active:scale-95 whitespace-nowrap">
                         <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                        <span>پرداخت صورت‌حساب ({{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }})</span>
+                        <span>{{ $isReceiptRejected ? 'ارسال مجدد فیش / پرداخت آنلاین' : 'پرداخت صورت‌حساب (' . CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) . ' ' . $currencyLabel . ')' }}</span>
                     </button>
                 @elseif($isPendingHost)
                     <div class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold whitespace-nowrap">
@@ -749,12 +768,29 @@
                     </div>
 
                     <div class="pt-2 space-y-2">
-                        @if($canPay)
+                        @if($isReceiptRejected)
+                            <div class="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed space-y-1">
+                                <div class="font-black">فیش واریزی قبلی شما رد شد:</div>
+                                <p class="text-[11px] font-medium">{{ $bankReceipt['rejection_reason'] ?: 'لطفاً فیش صحیح را مجدداً ارسال نمایید.' }}</p>
+                            </div>
+                        @endif
+
+                        @if($isReceiptPending)
+                            <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-bold leading-relaxed space-y-1.5 text-center">
+                                <div class="flex items-center justify-center gap-1.5 text-amber-700 dark:text-amber-300 font-black">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <span>فیش واریزی شما ثبت شد و در انتظار بررسی است</span>
+                                </div>
+                                <p class="text-[11px] opacity-90 font-medium">
+                                    تا زمان بررسی و تعیین تکلیف فیش توسط میزبان یا پشتیبانی، امکان ارسال مجدد فیش وجود ندارد.
+                                </p>
+                            </div>
+                        @elseif($canPay)
                             <button type="button" 
                                     @click="showPayModal = true"
                                     class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-black transition shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 active:scale-95">
                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                                <span>پرداخت آنلاین و تسویه</span>
+                                <span>{{ $isReceiptRejected ? 'ارسال مجدد فیش واریزی / پرداخت آنلاین' : 'پرداخت آنلاین و تسویه' }}</span>
                             </button>
                         @elseif($isPendingHost)
                             <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-bold leading-relaxed space-y-1.5 text-center">
@@ -1034,9 +1070,9 @@
                             </div>
 
                             <div class="sm:col-span-2 pt-1">
-                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">تصویر یا فایل فیش واریزی</label>
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">تصویر یا فایل فیش واریزی <span class="text-rose-500">*</span></label>
                                 <div class="relative border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-indigo-400 rounded-2xl p-4 text-center bg-white dark:bg-gray-800/60 transition-all">
-                                    <input type="file" id="receipt_file_input" accept="image/*,.pdf" @change="handleFileSelect($event)"
+                                    <input type="file" id="receipt_file_input" required accept="image/*,.pdf" @change="handleFileSelect($event)"
                                            class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
 
                                     <div class="flex flex-col items-center justify-center gap-1.5">
@@ -1061,7 +1097,7 @@
                         </button>
                         <button type="button" 
                                 @click="submitPayment()"
-                                :disabled="payLoading || (paymentMethod === 'transfer' && !trackingCode.trim())"
+                                :disabled="payLoading || (paymentMethod === 'transfer' && (!trackingCode.trim() || !receiptFileName))"
                                 class="w-2/3 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 disabled:opacity-50">
                             <span x-show="!payLoading">
                                 <span x-show="paymentMethod === 'online'">هدایت به درگاه پرداخت شاپرک &larr;</span>

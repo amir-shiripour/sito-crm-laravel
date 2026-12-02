@@ -424,6 +424,13 @@ class RentalBookingService
                 $updateData['notes'] = $note;
             }
 
+            $meta = is_array($booking->meta) ? $booking->meta : [];
+            if (!empty($meta['bank_receipt']) && is_array($meta['bank_receipt'])) {
+                $meta['bank_receipt']['status'] = 'approved';
+                $meta['bank_receipt']['reviewed_at'] = now()->toDateTimeString();
+                $updateData['meta'] = $meta;
+            }
+
             $booking->update($updateData);
 
             // مسدودسازی خودکار در جدول تقویم
