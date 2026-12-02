@@ -49,9 +49,15 @@
         ?? ($onlinePaymentInfo['tracking_code'] 
         ?? ($bankReceipt['tracking_code'] ?? null));
 
+    $receiptStatus = !empty($bankReceipt['tracking_code'])
+        ? ($bankReceipt['status'] ?? 'pending_review')
+        : null;
+    $isReceiptPending = $isAwaitingPayment && !$isCancelled && ($receiptStatus === 'pending_review');
+    $isReceiptRejected = $isAwaitingPayment && !$isCancelled && ($receiptStatus === 'rejected');
+
     $displayAmount = (float) $booking->total_price;
     $coverImage = $booking->property?->primary_image_url ?? $booking->property?->primaryImage?->image_url ?? asset('assets/images/placeholder.jpg');
-    $canPay = $isAwaitingPayment && !$isCancelled;
+    $canPay = $isAwaitingPayment && !$isCancelled && !$isReceiptPending;
 @endphp
 
 @section('content')
@@ -84,12 +90,17 @@
                 </a>
             @endif
 
-            @if($canPay)
+            @if($isReceiptPending)
+                <div class="inline-flex items-center gap-2 px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 text-amber-700 dark:text-amber-300 rounded-xl text-xs font-bold">
+                    <svg class="w-4 h-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span>فیش واریزی ثبت شد (در انتظار بررسی)</span>
+                </div>
+            @elseif($canPay)
                 <button type="button" 
                         @click="openModal({{ $booking->id }}, '{{ number_format($displayAmount) }}')"
                         class="inline-flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition text-xs font-black shadow-md shadow-emerald-600/20 active:scale-95">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
-                    <span>تکمیل و تسویه صورت‌حساب</span>
+                    <span>{{ $isReceiptRejected ? 'ارسال مجدد فیش / پرداخت آنلاین' : 'تکمیل و تسویه صورت‌حساب' }}</span>
                 </button>
             @elseif($isPendingHost)
                 <div class="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/40 text-blue-700 dark:text-blue-300 rounded-xl text-xs font-bold">
@@ -111,6 +122,32 @@
         <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-bold flex items-center gap-3">
             <svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             <span>{{ session('error') }}</span>
+        </div>
+    @endif
+
+    @if($isReceiptPending)
+        <div class="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-start gap-3 shadow-xs">
+            <svg class="w-6 h-6 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <div class="space-y-1">
+                <div class="text-sm font-black text-amber-950 dark:text-amber-100">فیش واریزی شما ثبت شده و در انتظار بررسی است</div>
+                <p class="leading-relaxed text-amber-800 dark:text-amber-300">
+                    تا زمان بررسی و تعیین تکلیف فیش توسط میزبان یا پشتیبانی، امکان ارسال مجدد فیش وجود ندارد.
+                </p>
+            </div>
+        </div>
+    @elseif($isReceiptRejected)
+        <div class="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 text-xs font-bold flex items-start gap-3 shadow-xs">
+            <svg class="w-6 h-6 text-rose-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <div class="space-y-1">
+                <div class="text-sm font-black text-rose-950 dark:text-rose-100">فیش واریزی قبلی شما رد شد</div>
+                <p class="leading-relaxed text-rose-800 dark:text-rose-300">
+                    {{ $bankReceipt['rejection_reason'] ?: 'لطفاً فیش صحیح را مجدداً ارسال نمایید یا از طریق درگاه آنلاین پرداخت کنید.' }}
+                </p>
+            </div>
         </div>
     @endif
 
@@ -501,11 +538,15 @@
                                                                 @endif
 
                                                                 @if(!empty($ibanNumber))
+                                                                    @php
+                                                                        $cleanIban = preg_replace('/\s+/', '', $ibanNumber);
+                                                                        $ibanDisplay = str_starts_with(strtoupper($cleanIban), 'IR') ? strtoupper($cleanIban) : 'IR' . $cleanIban;
+                                                                    @endphp
                                                                     <div class="flex items-center justify-between gap-2.5 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/20">
                                                                         <span class="text-[11px] font-bold text-amber-200/90 shrink-0">شماره شبا:</span>
                                                                         <div class="flex items-center gap-2 overflow-hidden">
-                                                                            <span class="text-xs font-bold text-indigo-100 block truncate font-sans" dir="ltr">IR{{ $ibanNumber }}</span>
-                                                                            <button type="button" @click.stop="copyToClipboard('IR{{ $ibanNumber }}', 'iban_{{ $index }}')" class="p-1 rounded-lg bg-white/15 hover:bg-white/30 text-white transition-all shrink-0 active:scale-90" title="کپی شماره شبا">
+                                                                            <span class="text-xs font-bold text-indigo-100 block truncate font-sans" dir="ltr">{{ $ibanDisplay }}</span>
+                                                                            <button type="button" @click.stop="copyToClipboard('{{ $ibanDisplay }}', 'iban_{{ $index }}')" class="p-1 rounded-lg bg-white/15 hover:bg-white/30 text-white transition-all shrink-0 active:scale-90" title="کپی شماره شبا">
                                                                                 <template x-if="copiedKey === 'iban_{{ $index }}'"><svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></template>
                                                                                 <template x-if="copiedKey !== 'iban_{{ $index }}'"><svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 012-2v-8a2 2 0 01-2-2h-8a2 2 0 01-2 2v8a2 2 0 012 2z"/></svg></template>
                                                                             </button>
@@ -553,9 +594,9 @@
                                         </div>
 
                                         <div class="sm:col-span-2 pt-1">
-                                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">تصویر یا فایل فیش رسید</label>
+                                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">تصویر یا فایل فیش رسید <span class="text-red-500">*</span></label>
                                             <div class="relative border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-indigo-400 rounded-2xl p-4 text-center bg-white dark:bg-gray-800 transition-all">
-                                                <input type="file" name="receipt_file" id="receipt_file" accept="image/*,.pdf" @change="handleFileSelect($event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                                                <input type="file" name="receipt_file" id="receipt_file" :required="method === 'transfer'" accept="image/*,.pdf" @change="handleFileSelect($event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
                                                 
                                                 <div class="flex flex-col items-center justify-center gap-1.5">
                                                     <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
@@ -591,7 +632,7 @@
                             </button>
                             
                             <button type="submit" 
-                                    :disabled="!method"
+                                    :disabled="!method || (method === 'transfer' && !receiptFileName)"
                                     class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl border border-transparent bg-indigo-600 text-white text-xs font-black shadow-lg shadow-indigo-600/30 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 order-1 sm:order-2">
                                 <template x-if="method === 'online'">
                                     <span class="flex items-center gap-2">
