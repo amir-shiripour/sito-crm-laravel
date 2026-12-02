@@ -1,7 +1,16 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Workflows\Entities\WorkflowShortLink;
+use Modules\Workflows\Http\Controllers\ShortLinkController;
 use Modules\Workflows\Http\Controllers\User\WorkflowController;
+
+// Public Short Link Redirect (dynamic prefix from Settings, default: /l/{code})
+$shortLinkPrefix = class_exists(WorkflowShortLink::class) ? WorkflowShortLink::getPrefix() : 'l';
+Route::middleware(['web'])
+    ->get('/' . $shortLinkPrefix . '/{code}', [ShortLinkController::class, 'redirect'])
+    ->where('code', '[A-Za-z0-9]{4,16}')
+    ->name('workflows.short-link.redirect');
 
 Route::middleware(['web', 'auth'])
     ->prefix('user/workflows')
