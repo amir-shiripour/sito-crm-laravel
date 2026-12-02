@@ -2,10 +2,12 @@
 
 namespace Modules\Notifications\Http\Controllers\User;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Notifications\Entities\Notification;
+use Spatie\Permission\Models\Role;
 
 class NotificationController extends Controller
 {
@@ -15,14 +17,39 @@ class NotificationController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        
+        $isSuperAdmin = $user && method_exists($user, 'hasRole') && $user->hasRole('super-admin');
+
         $statusFilter   = $request->get('filter', 'all'); // all, unread, read
         $categoryFilter = $request->get('category', 'all');
         $priorityFilter = $request->get('priority', 'all');
         $search         = $request->get('search');
-        
-        $baseQuery = Notification::where('notifiable_type', get_class($user))
-            ->where('notifiable_id', $user->id);
+
+        $scope        = $isSuperAdmin ? $request->get('scope', 'mine') : 'mine'; // mine, all, role, user
+        $roleId       = $isSuperAdmin && $request->filled('role_id') ? (int) $request->get('role_id') : null;
+        $targetUserId = $isSuperAdmin && $request->filled('user_id') ? (int) $request->get('user_id') : null;
+
+        if (!in_array($scope, ['mine', 'all', 'role', 'user'], true)) {
+            $scope = 'mine';
+        }
+
+        $baseQuery = Notification::where('notifiable_type', User::class);
+
+        if (!$isSuperAdmin || $scope === 'mine') {
+            $baseQuery->where('notifiable_id', $user->id);
+        } elseif ($scope === 'role') {
+            if ($roleId) {
+                $roleUserIds = User::whereHas('roles', fn ($q) => $q->where('id', $roleId))->pluck('id');
+                $baseQuery->whereIn('notifiable_id', $roleUserIds);
+            } else {
+                $baseQuery->whereRaw('1 = 0');
+            }
+        } elseif ($scope === 'user') {
+            if ($targetUserId) {
+                $baseQuery->where('notifiable_id', $targetUserId);
+            } else {
+                $baseQuery->whereRaw('1 = 0');
+            }
+        }
 
         // آمار سریع
         $unreadCount = (clone $baseQuery)->unread()->count();
@@ -30,6 +57,9 @@ class NotificationController extends Controller
         $totalCount  = (clone $baseQuery)->count();
 
         $query = clone $baseQuery;
+        if ($isSuperAdmin && $scope !== 'mine') {
+            $query->with('notifiable');
+        }
 
         if ($statusFilter === 'unread') {
             $query->unread();
@@ -54,6 +84,13 @@ class NotificationController extends Controller
         $categories = config('notifications.categories', []);
         $priorities = config('notifications.priorities', []);
 
+        $roles = $isSuperAdmin && class_exists(Role::class)
+            ? Role::query()->select(['id', 'name'])->orderBy('name')->get()
+            : collect();
+        $users = $isSuperAdmin
+            ? User::query()->select(['id', 'name', 'mobile'])->orderBy('name')->get()
+            : collect();
+
         return view('notifications::user.index', compact(
             'notifications',
             'statusFilter',
@@ -64,7 +101,13 @@ class NotificationController extends Controller
             'readCount',
             'totalCount',
             'categories',
-            'priorities'
+            'priorities',
+            'isSuperAdmin',
+            'scope',
+            'roleId',
+            'targetUserId',
+            'roles',
+            'users'
         ));
     }
 
@@ -74,11 +117,11 @@ class NotificationController extends Controller
     public function markAsRead(Request $request, $id)
     {
         $user = Auth::user();
-        
-        $notification = Notification::where('notifiable_type', get_class($user))
-            ->where('notifiable_id', $user->id)
-            ->where('id', $id)
-            ->firstOrFail();
+        $query = Notification::where('notifiable_type', User::class)->where('id', $id);
+        if (!$user->hasRole('super-admin')) {
+            $query->where('notifiable_id', $user->id);
+        }
+        $notification = $query->firstOrFail();
 
         $notification->markAsRead();
 
@@ -125,12 +168,13 @@ class NotificationController extends Controller
         ]);
 
         $user = Auth::user();
-
-        $count = Notification::where('notifiable_type', get_class($user))
-            ->where('notifiable_id', $user->id)
+        $query = Notification::where('notifiable_type', User::class)
             ->whereIn('id', $request->ids)
-            ->unread()
-            ->update(['read_at' => now()]);
+            ->unread();
+        if (!$user->hasRole('super-admin')) {
+            $query->where('notifiable_id', $user->id);
+        }
+        $count = $query->update(['read_at' => now()]);
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -149,11 +193,11 @@ class NotificationController extends Controller
     public function destroy(Request $request, $id)
     {
         $user = Auth::user();
-        
-        $notification = Notification::where('notifiable_type', get_class($user))
-            ->where('notifiable_id', $user->id)
-            ->where('id', $id)
-            ->firstOrFail();
+        $query = Notification::where('notifiable_type', User::class)->where('id', $id);
+        if (!$user->hasRole('super-admin')) {
+            $query->where('notifiable_id', $user->id);
+        }
+        $notification = $query->firstOrFail();
 
         $notification->delete();
 
@@ -178,11 +222,12 @@ class NotificationController extends Controller
         ]);
 
         $user = Auth::user();
-
-        $count = Notification::where('notifiable_type', get_class($user))
-            ->where('notifiable_id', $user->id)
-            ->whereIn('id', $request->ids)
-            ->delete();
+        $query = Notification::where('notifiable_type', User::class)
+            ->whereIn('id', $request->ids);
+        if (!$user->hasRole('super-admin')) {
+            $query->where('notifiable_id', $user->id);
+        }
+        $count = $query->delete();
 
         if ($request->expectsJson()) {
             return response()->json([

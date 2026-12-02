@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Modules\Clients\Entities\Client;
 use Modules\Wallet\App\Enums\TransactionStatus;
 use Modules\Wallet\App\Enums\TransactionType;
+use Modules\Wallet\App\Models\PlatformAccount;
 use Modules\Wallet\App\Models\Wallet;
 use Modules\Wallet\App\Models\WalletTransaction;
 use Modules\Wallet\App\Services\WalletService;
@@ -21,6 +22,9 @@ class WalletController extends Controller
     public function index(Request $request)
     {
         $this->authorizePermission('wallet.view');
+
+        // Ensure the standalone platform wallet exists so admins can always inspect it
+        $this->walletService->getOrCreatePlatformWallet();
 
         $query = Wallet::with('holder');
 
@@ -50,9 +54,11 @@ class WalletController extends Controller
         // 2. Holder Type
         if ($request->filled('holder_type')) {
             if ($request->holder_type === 'user') {
-                $query->where('holder_type', (new User())->getMorphClass());
+                $query->nonPlatform()->where('holder_type', (new User())->getMorphClass());
             } elseif ($request->holder_type === 'client') {
                 $query->where('holder_type', (new Client())->getMorphClass());
+            } elseif ($request->holder_type === 'platform') {
+                $query->platform();
             }
         }
 
@@ -142,8 +148,9 @@ class WalletController extends Controller
             'active_wallets'   => Wallet::where('is_active', true)->count(),
             'inactive_wallets' => Wallet::where('is_active', false)->count(),
             'total_balance'    => (float) Wallet::where('is_active', true)->sum('balance'),
+            'platform_balance' => (float) Wallet::where('is_active', true)->platform()->sum('balance'),
             'clients_balance'  => (float) Wallet::where('is_active', true)->where('holder_type', (new Client())->getMorphClass())->sum('balance'),
-            'users_balance'    => (float) Wallet::where('is_active', true)->where('holder_type', (new User())->getMorphClass())->sum('balance'),
+            'users_balance'    => (float) Wallet::where('is_active', true)->nonPlatform()->where('holder_type', (new User())->getMorphClass())->sum('balance'),
             'positive_count'   => Wallet::where('balance', '>', 0)->count(),
         ];
 
@@ -167,11 +174,15 @@ class WalletController extends Controller
         if ($request->filled('holder_type')) {
             if ($request->holder_type === 'user') {
                 $query->whereHas('wallet', function ($wq) {
-                    $wq->where('holder_type', (new User())->getMorphClass());
+                    $wq->nonPlatform()->where('holder_type', (new User())->getMorphClass());
                 });
             } elseif ($request->holder_type === 'client') {
                 $query->whereHas('wallet', function ($wq) {
                     $wq->where('holder_type', (new Client())->getMorphClass());
+                });
+            } elseif ($request->holder_type === 'platform') {
+                $query->whereHas('wallet', function ($wq) {
+                    $wq->platform();
                 });
             }
         }
@@ -220,6 +231,7 @@ class WalletController extends Controller
                     TransactionType::DEPOSIT->value,
                     TransactionType::REFUND->value,
                     TransactionType::COMMISSION->value,
+                    TransactionType::HOST_PAYOUT->value,
                     TransactionType::BONUS->value,
                 ]);
             } elseif ($request->flow === 'outflow') {

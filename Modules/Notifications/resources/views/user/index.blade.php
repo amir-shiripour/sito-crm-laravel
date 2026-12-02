@@ -55,6 +55,52 @@
 
         {{-- تب‌ها و فیلترهای پیشرفته --}}
         <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700/80 shadow-sm p-4 space-y-4">
+
+            @if($isSuperAdmin ?? false)
+                {{-- نوار فیلتر نظارتی سوپرادمین (اعلان‌های من / همه / نقش / کاربر) --}}
+                <form action="{{ route('user.notifications.index') }}" method="GET"
+                      class="flex flex-wrap items-center gap-3 pb-3 border-b border-gray-100 dark:border-gray-700/60">
+                    <input type="hidden" name="filter" value="{{ $statusFilter }}">
+                    <input type="hidden" name="category" value="{{ $categoryFilter }}">
+                    <input type="hidden" name="priority" value="{{ $priorityFilter }}">
+                    <input type="hidden" name="search" value="{{ $search }}">
+
+                    <span class="text-xs font-bold text-indigo-600 dark:text-indigo-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400"></span>
+                        محدوده نمایش (سوپرادمین):
+                    </span>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <a href="{{ route('user.notifications.index', array_merge(request()->except('page', 'scope', 'role_id', 'user_id'), ['scope' => 'mine'])) }}"
+                           class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all {{ ($scope ?? 'mine') === 'mine' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-gray-50 dark:bg-gray-700/60 text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-gray-700' }}">
+                            اعلان‌های من
+                        </a>
+                        <a href="{{ route('user.notifications.index', array_merge(request()->except('page', 'scope', 'role_id', 'user_id'), ['scope' => 'all'])) }}"
+                           class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all {{ ($scope ?? 'mine') === 'all' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-gray-50 dark:bg-gray-700/60 text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-gray-700' }}">
+                            همه کاربران
+                        </a>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select name="role_id" onchange="if(this.value){ this.form.querySelector('[name=scope]').value='role'; this.form.submit(); }"
+                                class="text-xs rounded-xl border-gray-200 dark:border-gray-700 dark:bg-gray-900 text-gray-700 dark:text-gray-200 py-1.5 px-3 focus:ring-indigo-500 focus:border-indigo-500">
+                            <option value="">فیلتر بر اساس نقش...</option>
+                            @foreach(($roles ?? collect()) as $r)
+                                <option value="{{ $r->id }}" @selected(($scope ?? '') === 'role' && (int)($roleId ?? 0) === (int)$r->id)>نقش: {{ $r->name }}</option>
+                            @endforeach
+                        </select>
+
+                        <select name="user_id" onchange="if(this.value){ this.form.querySelector('[name=scope]').value='user'; this.form.submit(); }"
+                                class="text-xs rounded-xl border-gray-200 dark:border-gray-700 dark:bg-gray-900 text-gray-700 dark:text-gray-200 py-1.5 px-3 focus:ring-indigo-500 focus:border-indigo-500">
+                            <option value="">فیلتر بر اساس کاربر...</option>
+                            @foreach(($users ?? collect()) as $u)
+                                <option value="{{ $u->id }}" @selected(($scope ?? '') === 'user' && (int)($targetUserId ?? 0) === (int)$u->id)>{{ $u->name }}@if($u->mobile) ({{ $u->mobile }})@endif</option>
+                            @endforeach
+                        </select>
+                        <input type="hidden" name="scope" value="{{ $scope ?? 'mine' }}">
+                    </div>
+                </form>
+            @endif
             
             {{-- تب وضعیت‌ها --}}
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 dark:border-gray-700/60 pb-3">
@@ -83,6 +129,11 @@
                     <input type="hidden" name="filter" value="{{ $statusFilter }}">
                     <input type="hidden" name="category" value="{{ $categoryFilter }}">
                     <input type="hidden" name="priority" value="{{ $priorityFilter }}">
+                    @if($isSuperAdmin ?? false)
+                        <input type="hidden" name="scope" value="{{ $scope ?? 'mine' }}">
+                        @if($roleId ?? null)<input type="hidden" name="role_id" value="{{ $roleId }}">@endif
+                        @if($targetUserId ?? null)<input type="hidden" name="user_id" value="{{ $targetUserId }}">@endif
+                    @endif
                     
                     <div class="relative">
                         <input type="text" name="search" value="{{ $search }}" placeholder="جستجو در اعلان‌ها..."
@@ -250,6 +301,12 @@
                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-gray-100 text-gray-600 dark:bg-gray-700/80 dark:text-gray-300">
                                     {{ $n->category_label }}
                                 </span>
+
+                                @if(($isSuperAdmin ?? false) && ($scope ?? 'mine') !== 'mine' && $n->notifiable)
+                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30">
+                                        گیرنده: {{ $n->notifiable->name ?? ('کاربر #' . $n->notifiable_id) }}
+                                    </span>
+                                @endif
 
                                 {{-- برچسب اولویت --}}
                                 @if($priority === 'urgent')

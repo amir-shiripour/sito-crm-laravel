@@ -435,6 +435,12 @@ class RentalBookingService
                 'reason'      => 'رزرو قطعی: ' . $booking->booking_code,
             ]);
 
+            // تسویه خودکار سهم پلتفرم و سهم میزبان در ماژول کیف پول
+            app(RentalWalletSettlementService::class)->settleBookingPayment($booking, $paid, [
+                'payment_method' => $paymentMethod,
+                'transaction_id' => $transactionId,
+            ]);
+
             $this->dispatchWorkflow('rental_booking_confirmed', $booking);
 
             return $booking;
@@ -474,6 +480,9 @@ class RentalBookingService
 
             // آزادسازی خودکار بلاک‌های تقویم مرتبط با این رزرو
             PropertyRentalBlock::where('booking_id', $booking->id)->delete();
+
+            // هماهنگی و تسویه/برگشت مبالغ کیف پول بر اساس قوانین لغو
+            app(RentalWalletSettlementService::class)->settleBookingCancellation($booking, $cancelledBy);
 
             $this->dispatchWorkflow('rental_booking_cancelled', $booking, [
                 'cancelled_by' => $cancelledBy,
