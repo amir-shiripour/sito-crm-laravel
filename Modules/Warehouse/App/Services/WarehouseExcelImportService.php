@@ -158,10 +158,7 @@ class WarehouseExcelImportService
                 $brand = $parsedBrand['name'];
                 $brandCode = $this->normalizeExplicitCode($getVal('brand_code')) ?? $parsedBrand['code'];
 
-                $specNormalized = $this->codeService->normalizePersianText($rawSpec);
-                $spec = ($specNormalized === '' || in_array($specNormalized, ['-', '--', '---', 'ندارد'], true))
-                    ? null
-                    : $specNormalized;
+                $spec = $this->codeService->normalizeSpec($rawSpec);
 
                 $unitNormalized = $this->codeService->normalizePersianText($getVal('unit'));
                 $unit = ($unitNormalized !== '' && $unitNormalized !== '-') ? $unitNormalized : 'عدد';
@@ -1311,7 +1308,7 @@ class WarehouseExcelImportService
             (string)($subcategoryId ?? 0),
             $this->codeService->normalizePersianText($type),
             $this->codeService->normalizePersianText($brand),
-            $this->codeService->normalizePersianText($spec),
+            $this->codeService->normalizeSpec($spec) ?? '',
             $this->codeService->normalizePersianText($unit ?: 'عدد'),
         ]));
     }

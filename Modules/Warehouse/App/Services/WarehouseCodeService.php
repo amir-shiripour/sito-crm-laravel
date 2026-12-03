@@ -195,6 +195,23 @@ class WarehouseCodeService
     }
 
     /**
+     * Normalize dimension/size/color spec:
+     * - Trims & normalizes Persian/Arabic characters
+     * - Treats '-', '--', '---', 'ندارد' as null
+     * - Collapses spaces around 'x' / '×' between numbers: "4.1 x 11.5" -> "4.1x11.5"
+     */
+    public function normalizeSpec(?string $spec): ?string
+    {
+        $clean = $this->normalizePersianText($spec);
+        if ($clean === '' || in_array($clean, ['-', '--', '---', 'ندارد', 'خالی'], true)) {
+            return null;
+        }
+
+        $clean = (string)preg_replace('/(?<=\d)\s*[xX×]\s*(?=\d)/u', 'x', $clean);
+        return trim($clean);
+    }
+
+    /**
      * Compose suggested SKU/commercial code based on formula:
      * شناسه اختصاری دسته + "-" + "شناسه اختصاری زیردسته" + "-" + "شناسه اختصاری جنس" + "-" + "شناسه اختصاری برند" + "-" + سایز
      */
@@ -214,10 +231,9 @@ class WarehouseCodeService
             }
         }
 
-        $specClean = $this->normalizePersianText($spec);
-        if ($specClean !== '' && $specClean !== '-') {
-            $cleanSpec = trim((string)preg_replace('/\s*x\s*/i', 'x', $specClean));
-            $cleanSpec = trim((string)preg_replace('/\s+/', '-', $cleanSpec));
+        $specClean = $this->normalizeSpec($spec);
+        if ($specClean !== null) {
+            $cleanSpec = trim((string)preg_replace('/\s+/', '-', $specClean));
             $parts[] = $cleanSpec;
         }
 
@@ -243,8 +259,8 @@ class WarehouseCodeService
             }
         }
 
-        $specClean = $this->normalizePersianText($spec);
-        if ($specClean !== '' && $specClean !== '-') {
+        $specClean = $this->normalizeSpec($spec);
+        if ($specClean !== null) {
             $parts[] = $specClean;
         }
 
