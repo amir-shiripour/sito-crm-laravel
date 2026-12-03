@@ -156,16 +156,14 @@ class PropertyController extends Controller
                       ->orWhere('agent_id', $user->id);
                 });
             }
-        } else {
-            // Guest user or restricted user
+        } elseif (!$isLafoorTheme) {
+            // Guest user or restricted user (CRM mode only; storefront shows all publishedAndApproved)
             if ($user) {
                 // User CANNOT see all (e.g. Agent). Always restrict.
                 $query->where(function ($q) use ($user) {
                     $q->where('created_by', $user->id)
                       ->orWhere('agent_id', $user->id);
                 });
-            } else {
-                // Guest user: Show all
             }
         }
 
@@ -227,7 +225,49 @@ class PropertyController extends Controller
             'convertible_with' => json_decode(PropertySetting::get('visibility_convertible_with', '[]'), true),
         ];
 
-        return view('properties::map', compact('properties', 'filterableAttributes', 'features', 'officeLocation', 'visibilitySettings'));
+        $categories = PropertyCategory::all();
+
+        $destQuery = $isLafoorTheme
+            ? Property::publishedAndApproved()
+            : Property::visibleToUser()->where('publication_status', 'published');
+
+        $availableDestinations = $destQuery
+            ->whereNotNull('province')
+            ->select('province', 'city')
+            ->distinct()
+            ->get()
+            ->groupBy('province')
+            ->map(function ($items, $province) {
+                return [
+                    'province' => $province,
+                    'cities' => $items->pluck('city')->filter()->unique()->values()->all()
+                ];
+            })
+            ->values()
+            ->all();
+
+        $currency = PropertySetting::getCurrency();
+        $currencyLabel = PropertySetting::getCurrencyLabel();
+        $rentalModeEnabled = (bool) PropertySetting::get('rental_mode_enabled', 1);
+        $multiHostEnabled = (bool) PropertySetting::get('rental_multi_host_enabled', 0);
+        $rentalPropertyTypes = Property::getRentalPropertyTypes(true);
+        $activeHosts = $multiHostEnabled ? \Modules\Properties\Entities\PropertyHost::where('status', 'active')->get() : collect();
+
+        return view('properties::map', compact(
+            'properties',
+            'filterableAttributes',
+            'features',
+            'officeLocation',
+            'visibilitySettings',
+            'categories',
+            'availableDestinations',
+            'currency',
+            'currencyLabel',
+            'rentalModeEnabled',
+            'multiHostEnabled',
+            'rentalPropertyTypes',
+            'activeHosts'
+        ));
     }
 
     private function applyFilters($query, Request $request)
@@ -443,6 +483,44 @@ class PropertyController extends Controller
                        ->where('end_date', '>=', $tomorrowStr);
                 });
             });
+        }
+
+        // 14.1 Check-in / Check-out Availability Filter
+        if ($request->filled('check_in')) {
+            try {
+                $parseFilterDate = function ($rawDate) {
+                    $persian = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                    $arabic  = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+                    $english = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+                    $clean = str_replace($persian, $english, trim((string) $rawDate));
+                    $clean = str_replace($arabic, $english, $clean);
+                    $clean = str_replace('-', '/', $clean);
+                    $parts = explode('/', $clean);
+                    if (count($parts) === 3 && (int) $parts[0] < 1900) {
+                        return \Morilog\Jalali\Jalalian::fromFormat('Y/m/d', sprintf('%04d/%02d/%02d', (int) $parts[0], (int) $parts[1], (int) $parts[2]))->toCarbon()->startOfDay();
+                    }
+                    return \Carbon\Carbon::parse(str_replace('/', '-', $clean))->startOfDay();
+                };
+
+                $checkInCarbon = $parseFilterDate($request->check_in);
+                $checkOutCarbon = $request->filled('check_out')
+                    ? $parseFilterDate($request->check_out)
+                    : $checkInCarbon->copy()->addDay();
+
+                if ($checkOutCarbon->lte($checkInCarbon)) {
+                    $checkOutCarbon = $checkInCarbon->copy()->addDay();
+                }
+
+                $checkInStr = $checkInCarbon->format('Y-m-d');
+                $checkOutStr = $checkOutCarbon->format('Y-m-d');
+
+                $query->whereDoesntHave('rentalBlocks', function ($bq) use ($checkInStr, $checkOutStr) {
+                    $bq->where('start_date', '<', $checkOutStr)
+                       ->where('end_date', '>', $checkInStr);
+                });
+            } catch (\Throwable $e) {
+                // Ignore invalid date filter format gracefully
+            }
         }
 
         // 15. Sorting

@@ -709,24 +709,23 @@
 
                     <!-- Quick Zone & Instant Filter Pills (Desktop Only) -->
                     <div class="hidden md:flex items-center justify-center flex-wrap gap-2 mt-5 sm:mt-6">
-                        <button type="button" 
-                                id="instant-pill-btn"
-                                onclick="toggleInstantFilter(event)"
-                                class="px-4 py-2 rounded-full text-xs font-bold transition-all {{ $rentalHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300' }} hover-border-theme-primary hover-text-theme-primary shadow-xs flex items-center gap-1.5 active:scale-95">
+                        <a href="{{ route('properties.index', ['instant_booking' => 1]) }}"
+                           id="instant-pill-btn"
+                           class="px-4 py-2 rounded-full text-xs font-bold transition-all {{ $rentalHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300' }} hover-border-theme-primary hover-text-theme-primary shadow-xs flex items-center gap-1.5 active:scale-95">
                             <span class="text-amber-500 text-xs">⚡</span>
                             <span>رزرو آنی</span>
-                        </button>
+                        </a>
 
-                        <button type="button" onclick="applyQuickZoneFilter('all', 'همه مقاصد', event)" data-zone-pill="all" class="zone-quick-pill btn-theme-primary px-4 py-2 rounded-full text-xs font-bold text-white border shadow-sm transition-all active:scale-95">
+                        <a href="{{ route('properties.index') }}" data-zone-pill="all" class="zone-quick-pill btn-theme-primary px-4 py-2 rounded-full text-xs font-bold text-white border shadow-sm transition-all active:scale-95">
                             همه مقاصد
-                        </button>
+                        </a>
                         @php
                             $quickCities = collect($availableDests)->flatMap(function($g) { return $g['cities']; })->unique()->take(6);
                         @endphp
                         @foreach($quickCities as $quickCity)
-                            <button type="button" onclick="applyQuickZoneFilter('{{ $quickCity }}', '{{ $quickCity }}', event)" data-zone-pill="{{ $quickCity }}" class="zone-quick-pill px-4 py-2 rounded-full text-xs font-bold {{ $hasDesktopHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800' }} hover-border-theme-primary hover-text-theme-primary shadow-xs transition-all active:scale-95">
+                            <a href="{{ route('properties.index', ['city' => $quickCity]) }}" data-zone-pill="{{ $quickCity }}" class="zone-quick-pill px-4 py-2 rounded-full text-xs font-bold {{ $hasDesktopHeroBg ? 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md text-zinc-800 dark:text-zinc-100 border border-white/30 shadow-md' : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800' }} hover-border-theme-primary hover-text-theme-primary shadow-xs transition-all active:scale-95">
                                 {{ $quickCity }}
-                            </button>
+                            </a>
                         @endforeach
                     </div>
                     </div>
@@ -1275,7 +1274,7 @@
     <!-- ===================================================================== -->
     <!-- MOBILE FULLSCREEN SEARCH MODAL (Airbnb-Style Minimal Progressive Disclosure) -->
     <!-- ===================================================================== -->
-    <div id="mobile-search-sheet" class="hidden fixed inset-0 z-50 bg-[#F8F9FA] dark:bg-zinc-950 flex flex-col h-full w-full overflow-hidden font-sans">
+    <div id="mobile-search-sheet" class="hidden fixed inset-0 z-[10000] bg-[#F8F9FA] dark:bg-zinc-950 flex flex-col h-full w-full overflow-hidden font-sans">
         
         <!-- Top App Bar -->
         <div class="flex items-center justify-between px-4 py-3 bg-white dark:bg-zinc-900 border-b border-[#ECECEE] dark:border-zinc-800 shrink-0 font-sans">
@@ -3216,7 +3215,7 @@
             }
         });
 
-        simulateWireLoading(() => renderListings());
+        triggerLivewireSearch();
     }
 
     function handleSearchInputKey(event, context) {
@@ -3252,7 +3251,6 @@
             state.instantOnly = !state.instantOnly;
         }
         syncInstantUI();
-        simulateWireLoading(() => renderListings());
     }
 
     function syncInstantUI() {
@@ -3624,6 +3622,12 @@
         showToast('تمامی فیلترها پاکسازی شدند');
     }
 
+    function formatJalaliDateParam(monthIdx, day) {
+        const m = CALENDAR_MONTHS[monthIdx];
+        if (!m || !day) return null;
+        return `${m.year}/${String(m.month).padStart(2, '0')}/${String(day).padStart(2, '0')}`;
+    }
+
     function triggerLivewireSearch() {
         closeAllPopups();
         closeMobileSheets();
@@ -3643,16 +3647,36 @@
             state.keyword = keywordVal;
             state.city = 'all';
             state.province = 'all';
-            const dLabel = document.getElementById('desktop-dest-label');
-            const mPill = document.getElementById('mobile-pill-dest');
-            const hPill = document.getElementById('hero-mobile-pill-dest');
-            const kwSearchText = `جستجو: ${toPersianNum(state.keyword)}`;
-            if (dLabel) dLabel.textContent = kwSearchText;
-            if (mPill) mPill.textContent = kwSearchText;
-            if (hPill) hPill.textContent = kwSearchText;
         }
 
-        simulateWireLoading(() => renderListings());
+        const targetUrl = new URL(@json(route('properties.index')), window.location.origin);
+
+        if (state.keyword) {
+            targetUrl.searchParams.set('search', state.keyword);
+        }
+        if (state.province && state.province !== 'all') {
+            targetUrl.searchParams.set('province', state.province);
+        }
+        if (state.city && state.city !== 'all') {
+            targetUrl.searchParams.set('city', state.city);
+        }
+
+        const checkInStr = formatJalaliDateParam(state.startMonthIndex, state.startDay);
+        const checkOutStr = formatJalaliDateParam(state.endMonthIndex, state.endDay);
+        if (checkInStr) {
+            targetUrl.searchParams.set('check_in', checkInStr);
+        }
+        if (checkOutStr) {
+            targetUrl.searchParams.set('check_out', checkOutStr);
+        }
+        if (state.guests && state.guests > 0) {
+            targetUrl.searchParams.set('guests', String(state.guests));
+        }
+        if (state.instantOnly) {
+            targetUrl.searchParams.set('instant_booking', '1');
+        }
+
+        window.location.href = targetUrl.toString();
     }
 
     function switchMobileTab(tabName) {
