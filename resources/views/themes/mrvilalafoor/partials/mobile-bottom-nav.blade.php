@@ -45,7 +45,7 @@
     </a>
 
     {{-- 3. میزبان شوید --}}
-    <a href="{{ url('/register') }}" id="mob-nav-host" class="flex flex-col items-center justify-center gap-1 py-1 text-zinc-400 dark:text-zinc-500 hover-text-theme-primary no-underline">
+    <a href="{{ url('/login') }}" id="mob-nav-host" class="flex flex-col items-center justify-center gap-1 py-1 text-zinc-400 dark:text-zinc-500 hover-text-theme-primary no-underline">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v6m3-3H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         <span class="text-[10px] font-medium whitespace-nowrap">میزبان شوید</span>
     </a>
