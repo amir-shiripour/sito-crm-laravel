@@ -97,6 +97,7 @@ class RentalCalendarController extends Controller
                     'holiday_title' => $officialHolidayMap[$dateStr] ?? null,
                     'is_holiday_or_peak' => false,
                     'is_eve_of_holiday' => false,
+                    'is_official_holiday' => isset($officialHolidayMap[$dateStr]),
                     'is_weekend' => ($jDate->getDayOfWeek() == 4 || $jDate->getDayOfWeek() == 5),
                     'day_of_week' => $jDate->getDayOfWeek(),
                 ];
@@ -137,6 +138,8 @@ class RentalCalendarController extends Controller
                 'is_weekend' => $rateInfo['is_weekend'],
                 'is_holiday' => $rateInfo['is_holiday_or_peak'],
                 'is_eve_of_holiday' => $rateInfo['is_eve_of_holiday'],
+                'is_official_holiday' => !empty($rateInfo['is_official_holiday']),
+                'day_of_week' => $rateInfo['day_of_week'],
                 'holiday_title' => $rateInfo['holiday_title'],
                 'is_blocked' => $isBlocked,
                 'price' => $effectivePrice,

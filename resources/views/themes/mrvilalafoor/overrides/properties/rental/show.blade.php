@@ -839,9 +839,9 @@
                                                 $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                 $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
                                                 $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
-                                                $isHoliday = !empty($day['is_holiday']);
+                                                $isOfficialHoliday = !empty($day['is_official_holiday']);
                                                 $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                $isHolidayOrFriday = $isHoliday || $isFriday;
+                                                $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
                                                 $isWeekend = !empty($day['is_weekend']);
                                                 $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
                                             @endphp
@@ -922,9 +922,9 @@
                                                             $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                             $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
                                                             $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
-                                                            $isHoliday = !empty($day['is_holiday']);
+                                                            $isOfficialHoliday = !empty($day['is_official_holiday']);
                                                             $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                            $isHolidayOrFriday = $isHoliday || $isFriday;
+                                                            $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
                                                             $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
                                                         @endphp
 
@@ -1002,9 +1002,9 @@
                                                             $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                             $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
                                                             $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
-                                                            $isHoliday = !empty($day['is_holiday']);
+                                                            $isOfficialHoliday = !empty($day['is_official_holiday']);
                                                             $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                            $isHolidayOrFriday = $isHoliday || $isFriday;
+                                                            $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
                                                             $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
                                                         @endphp
 
@@ -1268,9 +1268,6 @@
                                         </span>
                                         <span class="text-xs font-bold text-gray-400 mr-1 font-sans">{{ $currencyLabel }} / هر شب</span>
                                     </div>
-                                    <p class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium font-sans mt-1">
-                                        ⚡ تخفیف لحظه آخری ویژه تاریخ‌های خالی ۴۸ ساعت آینده
-                                    </p>
                                 @else
                                     <span class="text-2xl font-black text-gray-900 dark:text-white font-sans">
                                         {{ number_format($displayBaseNightPrice) }}

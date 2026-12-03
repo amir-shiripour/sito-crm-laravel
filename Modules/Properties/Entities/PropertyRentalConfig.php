@@ -209,6 +209,7 @@ class PropertyRentalConfig extends Model
             'holiday_title' => $holidayTitle,
             'is_holiday_or_peak' => $isHolidayOrPeak,
             'is_eve_of_holiday' => $isEveOfHoliday,
+            'is_official_holiday' => $isTodayOfficialHoliday,
             'is_weekend' => $isWeekend,
             'day_of_week' => $dayOfWeek,
         ];

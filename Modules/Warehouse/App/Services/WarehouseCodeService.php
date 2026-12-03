@@ -118,6 +118,83 @@ class WarehouseCodeService
     }
 
     /**
+     * Normalize Persian/Arabic characters, zero-width spaces, and trim.
+     */
+    public function normalizePersianText(?string $text): string
+    {
+        if ($text === null) {
+            return '';
+        }
+
+        $normalized = str_replace(
+            ['ي', 'ك', "\u{200C}", "\u{00A0}", '‌'],
+            ['ی', 'ک', ' ', ' ', ' '],
+            $text
+        );
+
+        return trim((string)preg_replace('/\s+/u', ' ', $normalized));
+    }
+
+    /**
+     * Extract clean display label and short ASCII code from values like:
+     * - "جراحی فک و صورت(IMP)" -> ['name' => 'جراحی فک و صورت', 'code' => 'IMP']
+     * - "(R152)15-2%"           -> ['name' => '15-2%', 'code' => 'R152']
+     * - "واش افزایشی مدیوم(رگولار)بادی(WM)" -> ['name' => 'واش افزایشی مدیوم(رگولار)بادی', 'code' => 'WM']
+     * - "RS PRO" / "SIC"        -> ['name' => 'RS PRO', 'code' => 'RSPRO']
+     * - "کاور یونیت"            -> ['name' => 'کاور یونیت', 'code' => null]
+     * - "-"                     -> ['name' => null, 'code' => null]
+     *
+     * @return array{name: ?string, code: ?string}
+     */
+    public function extractLabelAndCode(?string $raw): array
+    {
+        $clean = $this->normalizePersianText($raw);
+
+        if ($clean === '' || in_array($clean, ['-', '--', '---', 'ندارد', 'خالی'], true)) {
+            return ['name' => null, 'code' => null];
+        }
+
+        $name = $clean;
+        $code = null;
+
+        // 1. Trailing ASCII code in parentheses: e.g. "جراحی فک و صورت(IMP)" or "روکش موقت(T M)"
+        if (preg_match('/^(.*?)\(([^()]+)\)\s*$/u', $clean, $m)) {
+            $candidatePrefix = trim($m[1]);
+            $candidateCode = trim($m[2]);
+            if ($candidatePrefix !== '' && preg_match('/^[A-Za-z0-9_\-\s\.\/]+$/', $candidateCode)) {
+                $name = $candidatePrefix;
+                $code = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $candidateCode));
+            }
+        }
+        // 2. Leading ASCII code in parentheses: e.g. "(R152)15-2%"
+        elseif (preg_match('/^\(([^()]+)\)\s*(.+)$/u', $clean, $m)) {
+            $candidateCode = trim($m[1]);
+            $candidateSuffix = trim($m[2]);
+            if ($candidateSuffix !== '' && preg_match('/^[A-Za-z0-9_\-\s\.\/]+$/', $candidateCode)) {
+                $name = $candidateSuffix;
+                $code = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $candidateCode));
+            }
+        }
+
+        // 3. Fallback for pure ASCII labels without parentheses (e.g. "RS PRO", "SIC", "BWELL")
+        if ($code === null && preg_match('/^[A-Za-z0-9_\-\s\.\/]+$/', $name)) {
+            $asciiCode = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $name));
+            if ($asciiCode !== '' && strlen($asciiCode) <= 20) {
+                $code = $asciiCode;
+            }
+        }
+
+        if ($code === '') {
+            $code = null;
+        }
+
+        return [
+            'name' => $name !== '' ? $name : null,
+            'code' => $code,
+        ];
+    }
+
+    /**
      * Compose suggested SKU/commercial code based on formula:
      * شناسه اختصاری دسته + "-" + "شناسه اختصاری زیردسته" + "-" + "شناسه اختصاری جنس" + "-" + "شناسه اختصاری برند" + "-" + سایز
      */
@@ -130,24 +207,17 @@ class WarehouseCodeService
     ): string {
         $parts = [];
 
-        if (!empty($categoryCode)) {
-            $parts[] = trim($categoryCode);
+        foreach ([$categoryCode, $subcategoryCode, $itemTypeCode, $brandCode] as $segment) {
+            $seg = trim((string)$segment);
+            if ($seg !== '' && $seg !== '-') {
+                $parts[] = strtoupper((string)preg_replace('/\s+/', '', $seg));
+            }
         }
 
-        if (!empty($subcategoryCode)) {
-            $parts[] = trim($subcategoryCode);
-        }
-
-        if (!empty($itemTypeCode)) {
-            $parts[] = trim($itemTypeCode);
-        }
-
-        if (!empty($brandCode)) {
-            $parts[] = trim($brandCode);
-        }
-
-        if (!empty($spec)) {
-            $cleanSpec = trim(preg_replace('/\s*x\s*/i', 'x', $spec));
+        $specClean = $this->normalizePersianText($spec);
+        if ($specClean !== '' && $specClean !== '-') {
+            $cleanSpec = trim((string)preg_replace('/\s*x\s*/i', 'x', $specClean));
+            $cleanSpec = trim((string)preg_replace('/\s+/', '-', $cleanSpec));
             $parts[] = $cleanSpec;
         }
 
@@ -166,20 +236,16 @@ class WarehouseCodeService
     ): string {
         $parts = [];
 
-        if (!empty($subcategory)) {
-            $parts[] = trim($subcategory);
+        foreach ([$subcategory, $itemType, $brand] as $rawPart) {
+            $parsed = $this->extractLabelAndCode($rawPart);
+            if (!empty($parsed['name'])) {
+                $parts[] = $parsed['name'];
+            }
         }
 
-        if (!empty($itemType)) {
-            $parts[] = trim($itemType);
-        }
-
-        if (!empty($brand)) {
-            $parts[] = trim($brand);
-        }
-
-        if (!empty($spec)) {
-            $parts[] = trim($spec);
+        $specClean = $this->normalizePersianText($spec);
+        if ($specClean !== '' && $specClean !== '-') {
+            $parts[] = $specClean;
         }
 
         return implode(' ', array_filter($parts));

@@ -1274,7 +1274,7 @@
     <!-- ===================================================================== -->
     <!-- MOBILE FULLSCREEN SEARCH MODAL (Airbnb-Style Minimal Progressive Disclosure) -->
     <!-- ===================================================================== -->
-    <div id="mobile-search-sheet" class="hidden fixed inset-0 z-[10000] bg-[#F8F9FA] dark:bg-zinc-950 flex flex-col h-full w-full overflow-hidden font-sans">
+    <div id="mobile-search-sheet" style="z-index: 10050;" class="hidden fixed inset-0 bg-[#F8F9FA] dark:bg-zinc-950 flex flex-col h-full w-full overflow-hidden font-sans">
         
         <!-- Top App Bar -->
         <div class="flex items-center justify-between px-4 py-3 bg-white dark:bg-zinc-900 border-b border-[#ECECEE] dark:border-zinc-800 shrink-0 font-sans">
@@ -3881,12 +3881,26 @@
     }
 
     function openMobileSearchSheet() {
+        const sheet = document.getElementById('mobile-search-sheet');
+        if (!sheet) return;
+        if (sheet.parentElement !== document.body) {
+            document.body.appendChild(sheet);
+        }
         setMobileSearchSection('dest');
-        document.getElementById('mobile-search-sheet').classList.remove('hidden');
+        sheet.classList.remove('hidden');
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+        const bottomNav = document.getElementById('mobile-bottom-nav');
+        if (bottomNav) bottomNav.style.display = 'none';
     }
 
     function closeMobileSheets() {
-        document.getElementById('mobile-search-sheet').classList.add('hidden');
+        const sheet = document.getElementById('mobile-search-sheet');
+        if (sheet) sheet.classList.add('hidden');
+        document.documentElement.style.overflow = '';
+        document.body.style.overflow = '';
+        const bottomNav = document.getElementById('mobile-bottom-nav');
+        if (bottomNav) bottomNav.style.display = '';
     }
 
     function openAuthModal() {
