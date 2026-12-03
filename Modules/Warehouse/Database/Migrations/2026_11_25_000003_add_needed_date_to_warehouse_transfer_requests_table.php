@@ -11,9 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('warehouse_transfer_requests', function (Blueprint $table) {
-            $table->date('needed_date')->nullable()->after('request_date')->index();
-        });
+        if (!Schema::hasColumn('warehouse_transfer_requests', 'needed_date')) {
+            Schema::table('warehouse_transfer_requests', function (Blueprint $table) {
+                $table->date('needed_date')->nullable()->after('request_date')->index();
+            });
+        }
     }
 
     /**
@@ -21,9 +23,11 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('warehouse_transfer_requests', function (Blueprint $table) {
-            $table->dropIndex(['needed_date']);
-            $table->dropColumn('needed_date');
-        });
+        if (Schema::hasColumn('warehouse_transfer_requests', 'needed_date')) {
+            Schema::table('warehouse_transfer_requests', function (Blueprint $table) {
+                $table->dropIndex(['needed_date']);
+                $table->dropColumn('needed_date');
+            });
+        }
     }
 };
