@@ -154,6 +154,7 @@
                             $isBlocked = $d['is_blocked'];
                             $isPast = $d['is_past'];
                             $priceType = $d['price_type'] ?? 'normal';
+                            $isOfficialHolidayOrFriday = !empty($d['is_official_holiday']) || (($d['day_of_week'] ?? 0) == 6);
                             $cleanHoliday = !empty($d['holiday_title']) ? trim(preg_replace('/\[.*?\]/', '', $d['holiday_title'])) : '';
                         @endphp
                         <div @click="toggleDay('{{ $d['carbon_date'] }}')"
@@ -172,7 +173,7 @@
 
                             {{-- بالای سلول: شماره روز و وضعیت --}}
                             <div class="flex items-center justify-between">
-                                <span class="text-xs sm:text-sm font-black {{ $isBlocked ? 'text-red-700 dark:text-red-400' : 'text-gray-900 dark:text-white' }} font-sans">
+                                <span class="text-xs sm:text-sm font-black {{ $isBlocked ? 'text-red-700 dark:text-red-400' : ($isOfficialHolidayOrFriday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-white') }} font-sans">
                                     {{ $d['day'] }}
                                 </span>
 

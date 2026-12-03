@@ -836,9 +836,9 @@
                                                 $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                 $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
                                                 $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
-                                                $isHoliday = !empty($day['is_holiday']);
+                                                $isOfficialHoliday = !empty($day['is_official_holiday']);
                                                 $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                $isHolidayOrFriday = $isHoliday || $isFriday;
+                                                $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
                                                 $isWeekend = !empty($day['is_weekend']);
                                                 $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
                                             @endphp
@@ -919,9 +919,9 @@
                                                             $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                             $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
                                                             $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
-                                                            $isHoliday = !empty($day['is_holiday']);
+                                                            $isOfficialHoliday = !empty($day['is_official_holiday']);
                                                             $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                            $isHolidayOrFriday = $isHoliday || $isFriday;
+                                                            $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
                                                             $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
                                                         @endphp
 
@@ -999,9 +999,9 @@
                                                             $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
                                                             $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
                                                             $priceThousands = $priceVal > 0 ? number_format(round($priceVal / 1000)) : '';
-                                                            $isHoliday = !empty($day['is_holiday']);
+                                                            $isOfficialHoliday = !empty($day['is_official_holiday']);
                                                             $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                            $isHolidayOrFriday = $isHoliday || $isFriday;
+                                                            $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
                                                             $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
                                                         @endphp
 

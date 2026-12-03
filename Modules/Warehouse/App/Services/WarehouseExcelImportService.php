@@ -30,7 +30,7 @@ class WarehouseExcelImportService
     /**
      * Import items from an Excel (.xlsx) file.
      */
-    public function import(string $filePath): array
+    public function import(string $filePath, bool $dryRun = false): array
     {
         if (!file_exists($filePath)) {
             throw new \Exception("فایل اکسل در مسیر مورد نظر یافت نشد.");
@@ -38,22 +38,24 @@ class WarehouseExcelImportService
 
         $sheetsData = $this->parseXlsxFile($filePath);
         $result = [
+            'dry_run' => $dryRun,
             'total_rows' => 0,
             'imported_items' => 0,
             'updated_items' => 0,
             'skipped_items' => 0,
+            'duplicate_rows_skipped' => 0,
+            'sku_collisions_resolved' => 0,
             'categories_created' => 0,
+            'categories_updated' => 0,
+            'subcategories_created' => 0,
+            'subcategories_updated' => 0,
             'opening_batches_created' => 0,
+            'preview_rows' => [],
+            'warnings' => [],
             'errors' => [],
         ];
 
-        // 1. Process "تنظیمات" (Settings) sheet if present to populate categories/subcategories
-        $settingsRows = $sheetsData['تنظیمات'] ?? [];
-        if (!empty($settingsRows)) {
-            $result['categories_created'] += $this->importCategoriesFromSettings($settingsRows);
-        }
-
-        // 2. Identify the items sheet (prefer "تعریف کالا", otherwise first sheet with data)
+        // 1. Identify the items sheet (prefer "تعریف کالا", otherwise first sheet with data)
         $itemsRows = $sheetsData['تعریف کالا'] ?? [];
         if (empty($itemsRows)) {
             foreach ($sheetsData as $sName => $sRows) {
@@ -82,113 +84,182 @@ class WarehouseExcelImportService
         $headerRow = $itemsRows[$headerIndex] ?? [];
         $headerMap = $this->mapHeaders($headerRow);
 
-        $mainWarehouse = Warehouse::inventory()->main()->first();
-        if (!$mainWarehouse) {
-            $mainWarehouse = Warehouse::create([
-                'name' => 'انبار مرکزی موجودی',
-                'type' => 'inventory',
-                'is_main' => true,
-                'is_active' => true,
-                'color' => '#4f46e5',
-            ]);
-        }
+        /** @var WarehousePurchaseService $purchaseService */
+        $purchaseService = app(WarehousePurchaseService::class);
 
         $categoryCache = [];
-
-        // Loop over data rows
+        $seenSignatures = [];
         $dataRows = array_slice($itemsRows, $headerIndex + 1);
         $result['total_rows'] = count($dataRows);
 
         DB::beginTransaction();
         try {
+            $mainWarehouse = Warehouse::inventory()->main()->first();
+            if (!$mainWarehouse) {
+                $mainWarehouse = Warehouse::create([
+                    'name' => 'انبار مرکزی موجودی',
+                    'type' => 'inventory',
+                    'is_main' => true,
+                    'is_active' => true,
+                    'color' => '#4f46e5',
+                ]);
+            }
+
+            // 2. Process "تنظیمات" (Settings) sheet if present to populate root categories cleanly
+            $settingsRows = $sheetsData['تنظیمات'] ?? [];
+            if (!empty($settingsRows)) {
+                $settingsStats = $this->importCategoriesFromSettings($settingsRows, $categoryCache);
+                $result['categories_created'] += $settingsStats['created'];
+                $result['categories_updated'] += $settingsStats['updated'];
+            }
+
             foreach ($dataRows as $rowIdx => $row) {
-                // Skip completely empty rows
-                if (!array_filter($row, fn($c) => $c !== '' && $c !== null)) {
+                // Skip completely empty rows (ignore row index column alone)
+                $hasMeaningfulCell = false;
+                foreach ($row as $cIdx => $cVal) {
+                    if ($cIdx === ($headerMap['row_num'] ?? -1)) {
+                        continue;
+                    }
+                    if (trim((string)$cVal) !== '') {
+                        $hasMeaningfulCell = true;
+                        break;
+                    }
+                }
+                if (!$hasMeaningfulCell) {
                     continue;
                 }
 
+                $excelRowNumber = $headerIndex + 2 + $rowIdx;
                 $getVal = function ($key) use ($row, $headerMap) {
                     $col = $headerMap[$key] ?? null;
                     return ($col !== null && isset($row[$col])) ? trim((string)$row[$col]) : null;
                 };
 
-                $catName = $getVal('category');
-                $subcatName = $getVal('subcategory');
-                $brand = $getVal('brand');
-                $type = $getVal('type');
-                $spec = $getVal('spec');
-                $unit = $getVal('unit') ?: 'عدد';
-                $code = $getVal('code');
-                $name = $getVal('name');
-                $reorderPoint = (float)($getVal('reorder_point') ?: 0);
-                $minStock = (float)($getVal('min_stock') ?: 0);
-                $openingStock = (float)($getVal('opening_stock') ?: 0);
-                $price = (float)($getVal('price') ?: 0);
-                $location = $getVal('location');
-                $description = $getVal('description');
+                $rawCat = $getVal('category');
+                $rawSubcat = $getVal('subcategory');
+                $rawType = $getVal('type');
+                $rawBrand = $getVal('brand');
+                $rawSpec = $getVal('spec');
 
-                // Extract brand code and type code
-                $brandCode = null;
-                if (!empty($brand) && preg_match('/\((.*?)\)/', $brand, $mb)) {
-                    $brandCode = trim($mb[1]);
-                }
-                $typeCode = !empty($type) ? trim(preg_replace('/[^a-zA-Z0-9]/', '', $type)) : null;
+                $parsedCat = $this->codeService->extractLabelAndCode($rawCat);
+                $parsedSubcat = $this->codeService->extractLabelAndCode($rawSubcat);
+                $parsedType = $this->codeService->extractLabelAndCode($rawType);
+                $parsedBrand = $this->codeService->extractLabelAndCode($rawBrand);
 
-                $catCode = null;
-                if (!empty($catName) && preg_match('/\((.*?)\)/', $catName, $mc)) {
-                    $catCode = trim($mc[1]);
-                }
-                $subcatCode = null;
-                if (!empty($subcatName) && preg_match('/\((.*?)\)/', $subcatName, $ms)) {
-                    $subcatCode = trim($ms[1]);
+                $catName = $parsedCat['name'];
+                $catCode = $this->normalizeExplicitCode($getVal('category_code')) ?? $parsedCat['code'];
+
+                $subcatName = $parsedSubcat['name'];
+                $subcatCode = $this->normalizeExplicitCode($getVal('subcategory_code')) ?? $parsedSubcat['code'];
+
+                $type = $parsedType['name'];
+                $typeCode = $this->normalizeExplicitCode($getVal('type_code')) ?? $parsedType['code'];
+
+                $brand = $parsedBrand['name'];
+                $brandCode = $this->normalizeExplicitCode($getVal('brand_code')) ?? $parsedBrand['code'];
+
+                $specNormalized = $this->codeService->normalizePersianText($rawSpec);
+                $spec = ($specNormalized === '' || in_array($specNormalized, ['-', '--', '---', 'ندارد'], true))
+                    ? null
+                    : $specNormalized;
+
+                $unitNormalized = $this->codeService->normalizePersianText($getVal('unit'));
+                $unit = ($unitNormalized !== '' && $unitNormalized !== '-') ? $unitNormalized : 'عدد';
+
+                $explicitCode = $this->codeService->normalizePersianText($getVal('code'));
+                $explicitName = $this->codeService->normalizePersianText($getVal('name'));
+
+                $minStock = $this->parseNumericCell($getVal('min_stock'), $purchaseService);
+                $reorderPoint = $this->parseNumericCell($getVal('reorder_point'), $purchaseService);
+                $openingStock = $this->parseNumericCell($getVal('opening_stock'), $purchaseService);
+                $price = $this->parseNumericCell($getVal('price'), $purchaseService);
+                $location = $this->codeService->normalizePersianText($getVal('location')) ?: null;
+                $description = $this->codeService->normalizePersianText($getVal('description')) ?: null;
+
+                $rawExpiry = trim((string)($getVal('expiry_date') ?? ''));
+                $expiryDate = null;
+                if ($rawExpiry !== '' && $rawExpiry !== '-') {
+                    try {
+                        $expiryDate = $purchaseService->parseDate($rawExpiry);
+                    } catch (\Throwable $e) {
+                        $result['warnings'][] = "ردیف {$excelRowNumber}: تاریخ انقضا «{$rawExpiry}» نامعتبر بود و نادیده گرفته شد.";
+                    }
                 }
 
-                // If code or name is missing, generate them automatically!
-                if (empty($code)) {
-                    $code = $this->codeService->generateSuggestedSku($catCode, $subcatCode, $typeCode, $brandCode, $spec);
+                if (empty($catName) && empty($subcatName) && empty($type) && empty($brand) && empty($explicitName) && empty($explicitCode)) {
+                    $result['skipped_items']++;
+                    continue;
                 }
-                if (empty($name)) {
-                    $name = $this->codeService->generateSuggestedName($subcatName ?: $catName, $type, $brand, $spec);
+
+                // Resolve Category and Subcategory cleanly (with parent-scoped matching)
+                $categoryId = null;
+                $subcategoryId = null;
+
+                if (!empty($catName)) {
+                    $catRes = $this->resolveOrCreateCategory($catName, $catCode, $rawCat, null, $categoryCache);
+                    $categoryId = $catRes['id'];
+                    if ($catRes['created']) {
+                        $result['categories_created']++;
+                    } elseif ($catRes['updated']) {
+                        $result['categories_updated']++;
+                    }
+                    if (empty($catCode) && !empty($catRes['code'])) {
+                        $catCode = $catRes['code'];
+                    }
+
+                    if (!empty($subcatName)) {
+                        $subRes = $this->resolveOrCreateCategory($subcatName, $subcatCode, $rawSubcat, $categoryId, $categoryCache);
+                        $subcategoryId = $subRes['id'];
+                        if ($subRes['created']) {
+                            $result['subcategories_created']++;
+                        } elseif ($subRes['updated']) {
+                            $result['subcategories_updated']++;
+                        }
+                        if (empty($subcatCode) && !empty($subRes['code'])) {
+                            $subcatCode = $subRes['code'];
+                        }
+                    }
                 }
+
+                $signature = $this->buildItemSignature($categoryId, $subcategoryId, $type, $brand, $spec, $unit);
+
+                // Skip exact duplicate rows inside the same Excel file (unless explicit distinct code given)
+                if ($explicitCode === '' && isset($seenSignatures[$signature])) {
+                    $result['duplicate_rows_skipped']++;
+                    $result['warnings'][] = "ردیف {$excelRowNumber}: تکراری دقیق با ردیف {$seenSignatures[$signature]} بود و برای جلوگیری از تکرار رد شد.";
+                    continue;
+                }
+                if ($explicitCode === '') {
+                    $seenSignatures[$signature] = $excelRowNumber;
+                }
+
+                $code = $explicitCode !== ''
+                    ? strtoupper($explicitCode)
+                    : $this->codeService->generateSuggestedSku($catCode, $subcatCode, $typeCode, $brandCode, $spec);
+
+                $name = $explicitName !== ''
+                    ? $explicitName
+                    : $this->codeService->generateSuggestedName($subcatName ?: $catName, $type, $brand, $spec);
 
                 if (empty($name) && empty($code)) {
                     $result['skipped_items']++;
                     continue;
                 }
 
-                // Resolve Category and Subcategory
-                $categoryId = null;
-                $subcategoryId = null;
-
-                if (!empty($catName)) {
-                    if (!isset($categoryCache['cat:' . $catName])) {
-                        $cat = WarehouseCategory::firstOrCreate(
-                            ['name' => $catName, 'parent_id' => null],
-                            ['is_active' => true]
-                        );
-                        $categoryCache['cat:' . $catName] = $cat->id;
-                    }
-                    $categoryId = $categoryCache['cat:' . $catName];
-
-                    if (!empty($subcatName)) {
-                        $subKey = 'sub:' . $categoryId . ':' . $subcatName;
-                        if (!isset($categoryCache[$subKey])) {
-                            $subcat = WarehouseCategory::firstOrCreate(
-                                ['name' => $subcatName, 'parent_id' => $categoryId],
-                                ['is_active' => true]
-                            );
-                            $categoryCache[$subKey] = $subcat->id;
-                        }
-                        $subcategoryId = $categoryCache[$subKey];
-                    }
-                }
-
-                // Check if item already exists by code
+                // Resolve existing item or disambiguate colliding auto-generated SKUs
                 $item = null;
-                if (!empty($code)) {
+                if ($explicitCode !== '') {
                     $item = WarehouseItem::where('code', $code)->first();
+                } else {
+                    $resolution = $this->resolveItemOrUniqueCode($code, $signature, $type);
+                    $item = $resolution['item'];
+                    $code = $resolution['code'];
+                    if ($resolution['collision_resolved']) {
+                        $result['sku_collisions_resolved']++;
+                    }
                 }
 
+                $actionLabel = 'new';
                 if (!$item) {
                     $systemCode = $this->codeService->generateSystemCode();
                     if (empty($code)) {
@@ -212,12 +283,14 @@ class WarehouseExcelImportService
                         'current_price' => $price > 0 ? $price : null,
                         'last_purchase_price' => $price > 0 ? $price : null,
                         'default_location' => $location,
+                        'has_expiry' => $expiryDate !== null,
                         'description' => $description,
                         'is_active' => true,
                     ]);
 
                     $result['imported_items']++;
                 } else {
+                    $actionLabel = 'updated';
                     $item->update([
                         'name' => $name ?: $item->name,
                         'category_id' => $categoryId ?: $item->category_id,
@@ -232,13 +305,28 @@ class WarehouseExcelImportService
                         'reorder_point' => $reorderPoint > 0 ? $reorderPoint : $item->reorder_point,
                         'current_price' => $price > 0 ? $price : $item->current_price,
                         'default_location' => $location ?: $item->default_location,
+                        'has_expiry' => $item->has_expiry || ($expiryDate !== null),
                         'description' => $description ?: $item->description,
                     ]);
 
                     $result['updated_items']++;
                 }
 
-                // If opening stock > 0, register opening batch if no active batches exist yet
+                if (count($result['preview_rows']) < 15) {
+                    $result['preview_rows'][] = [
+                        'row' => $excelRowNumber,
+                        'code' => $item->code,
+                        'name' => $item->name,
+                        'category' => $catName . ($catCode ? " ({$catCode})" : ''),
+                        'subcategory' => $subcatName . ($subcatCode ? " ({$subcatCode})" : ''),
+                        'type' => $type ?: '-',
+                        'brand' => $brand ?: '-',
+                        'spec' => $spec ?: '-',
+                        'action' => $actionLabel,
+                    ];
+                }
+
+                // If opening stock > 0, register opening batch if no batches exist yet
                 if ($openingStock > 0 && $item->batches()->count() === 0) {
                     $this->valuationService->addBatch(
                         $item,
@@ -247,7 +335,7 @@ class WarehouseExcelImportService
                         $price,
                         'OPENING-' . $item->system_code,
                         now()->toDateString(),
-                        null,
+                        $expiryDate,
                         'موجودی اول دوره',
                         'ثبت خودکار از فایل اکسل'
                     );
@@ -255,10 +343,16 @@ class WarehouseExcelImportService
                 }
             }
 
+            if ($dryRun) {
+                DB::rollBack();
+                return $result;
+            }
+
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
             $result['errors'][] = 'خطا در حین ورود اطلاعات: ' . $e->getMessage();
+            return $result;
         }
 
         // 3. Also process "ورودی خرید" sheet if it has populated rows
@@ -996,12 +1090,25 @@ class WarehouseExcelImportService
     {
         $map = [];
         foreach ($headerRow as $colIdx => $text) {
-            $t = trim(mb_strtolower((string)$text));
+            $t = $this->codeService->normalizePersianText(mb_strtolower((string)$text));
+            if ($t === '') {
+                continue;
+            }
 
-            if (mb_strpos($t, 'کد کالا') !== false || $t === 'sku' || $t === 'code') {
+            if ($t === 'ردیف' || $t === 'row') {
+                $map['row_num'] = $colIdx;
+            } elseif (mb_strpos($t, 'کد کالا') !== false || $t === 'sku' || $t === 'code') {
                 $map['code'] = $colIdx;
             } elseif (mb_strpos($t, 'نام کالا') !== false || $t === 'title' || $t === 'name') {
                 $map['name'] = $colIdx;
+            } elseif (mb_strpos($t, 'کد زیردسته') !== false || mb_strpos($t, 'کد زیر دسته') !== false) {
+                $map['subcategory_code'] = $colIdx;
+            } elseif (mb_strpos($t, 'کد دسته') !== false) {
+                $map['category_code'] = $colIdx;
+            } elseif (mb_strpos($t, 'کد جنس') !== false || mb_strpos($t, 'کد نوع') !== false || mb_strpos($t, 'کد تیپ') !== false || mb_strpos($t, 'کد تایپ') !== false) {
+                $map['type_code'] = $colIdx;
+            } elseif (mb_strpos($t, 'کد برند') !== false) {
+                $map['brand_code'] = $colIdx;
             } elseif (mb_strpos($t, 'زیردسته') !== false || mb_strpos($t, 'زیر دسته') !== false) {
                 $map['subcategory'] = $colIdx;
             } elseif (mb_strpos($t, 'دسته') !== false) {
@@ -1014,6 +1121,8 @@ class WarehouseExcelImportService
                 $map['spec'] = $colIdx;
             } elseif (mb_strpos($t, 'واحد') !== false) {
                 $map['unit'] = $colIdx;
+            } elseif (mb_strpos($t, 'انقضا') !== false || mb_strpos($t, 'expiry') !== false) {
+                $map['expiry_date'] = $colIdx;
             } elseif (mb_strpos($t, 'حداقل موجودی') !== false || mb_strpos($t, 'موجودی ایمنی') !== false) {
                 $map['min_stock'] = $colIdx;
             } elseif (mb_strpos($t, 'نقطه سفارش') !== false) {
@@ -1032,40 +1141,255 @@ class WarehouseExcelImportService
     }
 
     /**
-     * Import Categories & Subcategories from "تنظیمات" sheet
+     * Import root categories cleanly from "تنظیمات" sheet (extracting (*) short codes).
+     *
+     * @return array{created: int, updated: int}
      */
-    protected function importCategoriesFromSettings(array $settingsRows): int
+    protected function importCategoriesFromSettings(array $settingsRows, array &$categoryCache): array
     {
-        $created = 0;
-        if (count($settingsRows) < 2) return 0;
+        $stats = ['created' => 0, 'updated' => 0];
+        if (count($settingsRows) < 2) {
+            return $stats;
+        }
 
-        $headers = $settingsRows[1] ?? [];
-        $catCol = array_search('دسته', $headers);
-        $subcatCol = array_search('زیردسته', $headers);
-
-        $catList = [];
-        $subcatList = [];
-
-        foreach (array_slice($settingsRows, 2) as $row) {
-            if ($catCol !== false && !empty($row[$catCol])) {
-                $catList[] = trim($row[$catCol]);
-            }
-            if ($subcatCol !== false && !empty($row[$subcatCol])) {
-                $subcatList[] = trim($row[$subcatCol]);
+        $headerIndex = 0;
+        foreach ($settingsRows as $idx => $row) {
+            $joined = implode(' ', array_map('strval', $row));
+            if (mb_strpos($joined, 'دسته') !== false) {
+                $headerIndex = $idx;
+                break;
             }
         }
 
-        foreach (array_unique($catList) as $catName) {
-            $cat = WarehouseCategory::firstOrCreate(
-                ['name' => $catName, 'parent_id' => null],
-                ['is_active' => true]
+        $headers = $settingsRows[$headerIndex] ?? [];
+        $catCol = null;
+        $catCodeCol = null;
+        foreach ($headers as $cIdx => $hText) {
+            $ht = $this->codeService->normalizePersianText((string)$hText);
+            if ($ht === 'کد دسته') {
+                $catCodeCol = $cIdx;
+            } elseif ($ht === 'دسته' || mb_strpos($ht, 'دسته اصلی') !== false) {
+                $catCol = $cIdx;
+            }
+        }
+
+        if ($catCol === null) {
+            return $stats;
+        }
+
+        foreach (array_slice($settingsRows, $headerIndex + 1) as $row) {
+            $rawCat = isset($row[$catCol]) ? trim((string)$row[$catCol]) : '';
+            if ($rawCat === '') {
+                continue;
+            }
+
+            $parsed = $this->codeService->extractLabelAndCode($rawCat);
+            if (empty($parsed['name'])) {
+                continue;
+            }
+
+            $explicitCode = ($catCodeCol !== null && isset($row[$catCodeCol]))
+                ? $this->normalizeExplicitCode($row[$catCodeCol])
+                : null;
+            $catCode = $explicitCode ?? $parsed['code'];
+
+            $res = $this->resolveOrCreateCategory($parsed['name'], $catCode, $rawCat, null, $categoryCache);
+            if ($res['created']) {
+                $stats['created']++;
+            } elseif ($res['updated']) {
+                $stats['updated']++;
+            }
+        }
+
+        return $stats;
+    }
+
+    /**
+     * Resolve or create a category/subcategory without duplicating existing records,
+     * cleaning legacy "(CODE)" suffixes from names and populating `code`.
+     *
+     * @return array{id: int, code: ?string, created: bool, updated: bool}
+     */
+    protected function resolveOrCreateCategory(
+        string $cleanName,
+        ?string $code,
+        ?string $rawName,
+        ?int $parentId,
+        array &$categoryCache
+    ): array {
+        $cacheKey = ($parentId ? "sub:{$parentId}:" : 'cat:') . $cleanName . '|' . ($code ?? '');
+        if (isset($categoryCache[$cacheKey])) {
+            return [
+                'id' => $categoryCache[$cacheKey]['id'],
+                'code' => $categoryCache[$cacheKey]['code'],
+                'created' => false,
+                'updated' => false,
+            ];
+        }
+
+        $query = WarehouseCategory::where('parent_id', $parentId);
+        $existing = (clone $query)->where('name', $cleanName)->first();
+
+        if (!$existing && !empty($rawName) && $rawName !== $cleanName) {
+            $existing = (clone $query)->where('name', trim($rawName))->first();
+        }
+
+        if (!$existing && !empty($code)) {
+            $existing = (clone $query)->where('code', $code)->first();
+        }
+
+        $created = false;
+        $updated = false;
+
+        if (!$existing) {
+            $existing = WarehouseCategory::create([
+                'name' => $cleanName,
+                'code' => $code,
+                'parent_id' => $parentId,
+                'is_active' => true,
+            ]);
+            $created = true;
+        } else {
+            $dirty = [];
+            if ($existing->name !== $cleanName && !empty($rawName) && $existing->name === trim($rawName)) {
+                $dirty['name'] = $cleanName;
+            }
+            if (empty($existing->code) && !empty($code)) {
+                $dirty['code'] = $code;
+            }
+            if (!empty($dirty)) {
+                $existing->update($dirty);
+                $updated = true;
+            }
+        }
+
+        $categoryCache[$cacheKey] = [
+            'id' => $existing->id,
+            'code' => $existing->code,
+        ];
+
+        return [
+            'id' => $existing->id,
+            'code' => $existing->code,
+            'created' => $created,
+            'updated' => $updated,
+        ];
+    }
+
+    protected function normalizeExplicitCode(?string $raw): ?string
+    {
+        $clean = $this->codeService->normalizePersianText($raw);
+        if ($clean === '' || $clean === '-') {
+            return null;
+        }
+        $ascii = strtoupper((string)preg_replace('/[^A-Za-z0-9_\-]/', '', $clean));
+        return $ascii !== '' ? $ascii : null;
+    }
+
+    protected function parseNumericCell(?string $raw, WarehousePurchaseService $purchaseService): float
+    {
+        if ($raw === null) {
+            return 0.0;
+        }
+        $clean = $purchaseService->normalizeDigits(str_replace([',', '،', ' '], '', trim($raw)));
+        if ($clean === '' || $clean === '-') {
+            return 0.0;
+        }
+        return is_numeric($clean) ? (float)$clean : 0.0;
+    }
+
+    protected function buildItemSignature(
+        ?int $categoryId,
+        ?int $subcategoryId,
+        ?string $type,
+        ?string $brand,
+        ?string $spec,
+        string $unit
+    ): string {
+        return mb_strtolower(implode('|', [
+            (string)($categoryId ?? 0),
+            (string)($subcategoryId ?? 0),
+            $this->codeService->normalizePersianText($type),
+            $this->codeService->normalizePersianText($brand),
+            $this->codeService->normalizePersianText($spec),
+            $this->codeService->normalizePersianText($unit ?: 'عدد'),
+        ]));
+    }
+
+    /**
+     * Match an existing item only if its attribute signature matches,
+     * otherwise disambiguate the auto-generated SKU so nothing is overwritten.
+     *
+     * @return array{item: ?WarehouseItem, code: string, collision_resolved: bool}
+     */
+    protected function resolveItemOrUniqueCode(string $baseCode, string $targetSignature, ?string $typeName = null): array
+    {
+        if ($baseCode === '') {
+            return ['item' => null, 'code' => '', 'collision_resolved' => false];
+        }
+
+        $candidate = $baseCode;
+        $existing = WarehouseItem::where('code', $candidate)->first();
+
+        if (!$existing) {
+            return ['item' => null, 'code' => $candidate, 'collision_resolved' => false];
+        }
+
+        $existingSig = $this->buildItemSignature(
+            $existing->category_id,
+            $existing->subcategory_id,
+            $existing->item_type,
+            $existing->brand,
+            $existing->model_spec,
+            $existing->unit ?: 'عدد'
+        );
+
+        if ($existingSig === $targetSignature) {
+            return ['item' => $existing, 'code' => $candidate, 'collision_resolved' => false];
+        }
+
+        // Collision with a DIFFERENT item! Try adding ASCII token from typeName if helpful (e.g., 15-2% -> 152)
+        $typeToken = $typeName ? strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $typeName)) : '';
+        if ($typeToken !== '' && strpos($baseCode, $typeToken) === false) {
+            $withToken = substr($baseCode . '-' . $typeToken, 0, 95);
+            $checkToken = WarehouseItem::where('code', $withToken)->first();
+            if (!$checkToken) {
+                return ['item' => null, 'code' => $withToken, 'collision_resolved' => true];
+            }
+            $checkSig = $this->buildItemSignature(
+                $checkToken->category_id,
+                $checkToken->subcategory_id,
+                $checkToken->item_type,
+                $checkToken->brand,
+                $checkToken->model_spec,
+                $checkToken->unit ?: 'عدد'
             );
-            if ($cat->wasRecentlyCreated) {
-                $created++;
+            if ($checkSig === $targetSignature) {
+                return ['item' => $checkToken, 'code' => $withToken, 'collision_resolved' => false];
             }
         }
 
-        return $created;
+        // Deterministic numeric suffix (-2, -3, ...)
+        $suffix = 2;
+        while (true) {
+            $tryCode = substr($baseCode, 0, 90) . '-' . $suffix;
+            $check = WarehouseItem::where('code', $tryCode)->first();
+            if (!$check) {
+                return ['item' => null, 'code' => $tryCode, 'collision_resolved' => true];
+            }
+            $checkSig = $this->buildItemSignature(
+                $check->category_id,
+                $check->subcategory_id,
+                $check->item_type,
+                $check->brand,
+                $check->model_spec,
+                $check->unit ?: 'عدد'
+            );
+            if ($checkSig === $targetSignature) {
+                return ['item' => $check, 'code' => $tryCode, 'collision_resolved' => false];
+            }
+            $suffix++;
+        }
     }
 
     /**

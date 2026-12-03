@@ -111,11 +111,11 @@ class ItemController extends Controller
         $warehouses = Warehouse::inventory()->active()->orderBy('is_main', 'desc')->orderBy('name')->get();
         $mainWarehouse = Warehouse::inventory()->main()->first();
 
-        // Sample suggestions for comboboxes
+        // Sample suggestions for comboboxes (merged with DB values)
         $suggestedBrands = $this->getPresetBrands();
         $suggestedTypes = $this->getPresetTypes();
         $suggestedSpecs = $this->getPresetSpecs();
-        $suggestedUnits = ['عدد', 'بسته', 'جعبه', 'ست', 'ویال', 'سرنگ', 'تیوب', 'کیلوگرم', 'لیتر', 'متر'];
+        $suggestedUnits = $this->getPresetUnits();
 
         return view('warehouse::items.create', compact(
             'item',
@@ -392,7 +392,7 @@ class ItemController extends Controller
         $suggestedBrands = $this->getPresetBrands();
         $suggestedTypes = $this->getPresetTypes();
         $suggestedSpecs = $this->getPresetSpecs();
-        $suggestedUnits = ['عدد', 'بسته', 'جعبه', 'ست', 'ویال', 'سرنگ', 'تیوب', 'کیلوگرم', 'لیتر', 'متر'];
+        $suggestedUnits = $this->getPresetUnits();
 
         return view('warehouse::items.edit', compact(
             'item',
@@ -475,10 +475,13 @@ class ItemController extends Controller
     {
         $catId = $request->input('category_id');
         $subcatId = $request->input('subcategory_id');
-        $itemType = $request->input('item_type');
-        $itemTypeCode = $request->input('item_type_code');
-        $brand = $request->input('brand');
-        $brandCode = $request->input('brand_code');
+        $parsedType = $this->codeService->extractLabelAndCode($request->input('item_type'));
+        $parsedBrand = $this->codeService->extractLabelAndCode($request->input('brand'));
+
+        $itemType = $parsedType['name'];
+        $itemTypeCode = trim((string)$request->input('item_type_code')) ?: $parsedType['code'];
+        $brand = $parsedBrand['name'];
+        $brandCode = trim((string)$request->input('brand_code')) ?: $parsedBrand['code'];
         $spec = $request->input('spec');
 
         $catCode = $catId ? WarehouseCategory::where('id', $catId)->value('code') : null;
@@ -496,26 +499,47 @@ class ItemController extends Controller
     }
 
     /**
+     * Resolve default clinic preset Excel file path if available.
+     */
+    protected function resolvePresetExcelPath(): ?string
+    {
+        $candidates = [
+            base_path('tests/anbar-1.xlsx'),
+            base_path('tests/سیستم_انبار_کلینیک_دکتر_ذبیحی_اصلی_1.xlsx'),
+        ];
+
+        foreach ($candidates as $path) {
+            if (file_exists($path)) {
+                return $path;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Display import view.
      */
     public function importForm()
     {
-        $presetPath = base_path('tests/سیستم_انبار_کلینیک_دکتر_ذبیحی_اصلی_1.xlsx');
-        $presetExists = file_exists($presetPath);
+        $presetPath = $this->resolvePresetExcelPath();
+        $presetExists = $presetPath !== null;
+        $presetFilename = $presetPath ? basename($presetPath) : null;
 
-        return view('warehouse::items.import', compact('presetPath', 'presetExists'));
+        return view('warehouse::items.import', compact('presetPath', 'presetExists', 'presetFilename'));
     }
 
     /**
-     * Process Excel import submission.
+     * Process Excel import submission (supports dry-run preview and real import).
      */
     public function importSubmit(Request $request)
     {
         $usePreset = $request->boolean('use_preset');
-        $presetPath = base_path('tests/سیستم_انبار_کلینیک_دکتر_ذبیحی_اصلی_1.xlsx');
+        $dryRun = $request->boolean('dry_run');
 
         if ($usePreset) {
-            if (!file_exists($presetPath)) {
+            $presetPath = $this->resolvePresetExcelPath();
+            if (!$presetPath) {
                 return back()->with('error', 'فایل پیش‌فرض کلینیک یافت نشد.');
             }
             $targetPath = $presetPath;
@@ -532,13 +556,24 @@ class ItemController extends Controller
         }
 
         try {
-            $result = $this->importService->import($targetPath);
+            $result = $this->importService->import($targetPath, $dryRun);
 
             if (!empty($result['errors'])) {
-                return back()->with('error', implode(' | ', $result['errors']));
+                return back()->with('error', implode(' | ', $result['errors']))->with('import_result', $result);
             }
 
-            $msg = "درون‌ریزی با موفقیت انجام شد: {$result['imported_items']} کالای جدید ثبت شد، {$result['updated_items']} کالا به‌روزرسانی شد و {$result['opening_batches_created']} سند افتتاحیه صادر گردید.";
+            if ($dryRun) {
+                return back()->with('import_result', $result);
+            }
+
+            $msg = "درون‌ریزی با موفقیت انجام شد: {$result['categories_created']} دسته، {$result['subcategories_created']} زیردسته، {$result['imported_items']} کالای جدید ثبت شد، {$result['updated_items']} کالا به‌روزرسانی شد";
+            if ($result['opening_batches_created'] > 0) {
+                $msg .= " و {$result['opening_batches_created']} سند افتتاحیه صادر گردید";
+            }
+            if ($result['duplicate_rows_skipped'] > 0) {
+                $msg .= " ({$result['duplicate_rows_skipped']} ردیف تکراری رد شد)";
+            }
+            $msg .= '.';
 
             return redirect()->route('admin.warehouse.items.index')->with('success', $msg);
         } catch (\Throwable $e) {
@@ -548,7 +583,17 @@ class ItemController extends Controller
 
     protected function getPresetBrands(): array
     {
-        return [
+        $dbBrands = WarehouseItem::whereNotNull('brand')
+            ->where('brand', '!=', '')
+            ->where('brand', '!=', '-')
+            ->select('brand', 'brand_code')
+            ->distinct()
+            ->orderBy('brand')
+            ->get()
+            ->map(fn($row) => $row->brand_code ? "{$row->brand}({$row->brand_code})" : $row->brand)
+            ->all();
+
+        $defaults = [
             'بگو(BEGO)',
             'بردنت(BREDENT)',
             'بایوتم(BIOTEM)',
@@ -566,11 +611,23 @@ class ItemController extends Controller
             'استرا(ASTRA)',
             'زیمر(ZIMMER)',
         ];
+
+        return array_values(array_unique(array_merge($dbBrands, $defaults)));
     }
 
     protected function getPresetTypes(): array
     {
-        return [
+        $dbTypes = WarehouseItem::whereNotNull('item_type')
+            ->where('item_type', '!=', '')
+            ->where('item_type', '!=', '-')
+            ->select('item_type', 'item_type_code')
+            ->distinct()
+            ->orderBy('item_type')
+            ->get()
+            ->map(fn($row) => $row->item_type_code ? "{$row->item_type}({$row->item_type_code})" : $row->item_type)
+            ->all();
+
+        $defaults = [
             'RS PRO',
             'SKY',
             'COPA',
@@ -586,11 +643,21 @@ class ItemController extends Controller
             'Conical',
             'Submerged',
         ];
+
+        return array_values(array_unique(array_merge($dbTypes, $defaults)));
     }
 
     protected function getPresetSpecs(): array
     {
-        return [
+        $dbSpecs = WarehouseItem::whereNotNull('model_spec')
+            ->where('model_spec', '!=', '')
+            ->where('model_spec', '!=', '-')
+            ->distinct()
+            ->orderBy('model_spec')
+            ->pluck('model_spec')
+            ->all();
+
+        $defaults = [
             '3.75 x 8.5',
             '3.75 x 10',
             '3.75 x 11.5',
@@ -605,5 +672,20 @@ class ItemController extends Controller
             '5.0 x 8.5',
             '5.0 x 10',
         ];
+
+        return array_values(array_unique(array_merge($dbSpecs, $defaults)));
+    }
+
+    protected function getPresetUnits(): array
+    {
+        $dbUnits = WarehouseItem::whereNotNull('unit')
+            ->where('unit', '!=', '')
+            ->distinct()
+            ->pluck('unit')
+            ->all();
+
+        $defaults = ['عدد', 'بسته', 'جعبه', 'ست', 'ویال', 'سرنگ', 'تیوب', 'کیلوگرم', 'لیتر', 'متر'];
+
+        return array_values(array_unique(array_merge($defaults, $dbUnits)));
     }
 }
