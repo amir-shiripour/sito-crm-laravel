@@ -52,6 +52,7 @@ class ServiceOrderStatusChanged implements ShouldBroadcastNow
                 'full_name'     => $tech->full_name,
                 'mobile'        => $tech->mobile,
                 'avatar'        => $tech->avatar,
+                'avatar_url'    => $tech->resolveAvatarUrl(),
                 'rating'        => (float) ($tech->rating ?? 5.0),
                 'reviews_count' => (int) ($tech->reviews_count ?? 12),
                 'vehicle_type'  => $tech->vehicle_type ?? 'موتورسیکلت تجهیزشده',

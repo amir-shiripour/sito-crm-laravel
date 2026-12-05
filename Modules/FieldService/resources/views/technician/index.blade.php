@@ -241,7 +241,7 @@
         });
 
         // Core Technician App Controller (Defined globally so Alpine evaluates it immediately in <head>)
-        window.technicianAppHandler = function(config, technician, activeMission, availableMissions, todayStats, activeCategories, techSkills) {
+        window.technicianAppHandler = function(config, technician, activeMission, availableMissions, todayStats, activeCategories, techSkills, displayAvatarUrl = null, hasOwnAvatar = false) {
             return {
                 config: config || {},
                 technician: technician || null,
@@ -250,6 +250,8 @@
                 todayStats: todayStats || {},
                 activeCategories: activeCategories || [],
                 techSkills: techSkills || [],
+                displayAvatarUrl: displayAvatarUrl || null,
+                hasOwnAvatar: !!hasOwnAvatar,
                 sheetExpanded: (!(!technician || !technician.is_online)),
                 sheetHeight: 56,
                 statsModalOpen: false,
@@ -814,16 +816,20 @@
                         return;
                     }
 
+                    const avatarHtml = (this.technician && this.displayAvatarUrl)
+                        ? `<img src="${this.displayAvatarUrl}" alt="" style="width: 100%; height: 100%; object-fit: ${this.hasOwnAvatar ? 'cover' : 'contain'}; ${this.hasOwnAvatar ? '' : 'padding: 2px; background: white;'}" />`
+                        : `<svg style="width: 16px; height: 16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                                        <circle cx="12" cy="7" r="4"></circle>
+                                    </svg>`;
+
                     const techIcon = L.divIcon({
                         className: 'technician-radar-pin',
                         html: `
                             <div style="position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;">
                                 ${isOnline ? '<div class="tech-radar-ring" style="width: 44px; height: 44px;"></div>' : ''}
-                                <div style="background: ${isOnline ? '#4f46e5' : '#475569'}; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 4px 14px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; position: relative; z-index: 2;">
-                                    <svg style="width: 16px; height: 16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
-                                        <circle cx="12" cy="7" r="4"></circle>
-                                    </svg>
+                                <div style="background: ${isOnline ? '#4f46e5' : '#475569'}; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 4px 14px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; position: relative; z-index: 2; overflow: hidden;">
+                                    ${avatarHtml}
                                 </div>
                             </div>
                         `,
@@ -1417,7 +1423,7 @@
     </script>
 </head>
 <body class="h-dvh w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans selection:bg-indigo-600 selection:text-white select-none relative"
-      x-data="technicianAppHandler(@js($mapConfig), @js($technician), @js($activeMission), @js($availableMissions), @js($todayStats), @js($activeCategories ?? []), @js($techSkills ?? []))"
+      x-data="technicianAppHandler(@js($mapConfig), @js($technician), @js($activeMission), @js($availableMissions), @js($todayStats), @js($activeCategories ?? []), @js($techSkills ?? []), @js($technicianDisplayAvatarUrl ?? null), @js(!empty($technicianAvatarUrl)))"
       x-init="initMap()">
 
     {{-- ========================================================================= --}}
@@ -1436,11 +1442,15 @@
                 @if($technician)
                 <button type="button" @click="statsModalOpen = true"
                         class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm dark:shadow-xl border border-slate-200/90 dark:border-slate-800 flex items-center gap-2 text-right transition-all active:scale-95 hover:border-slate-300 dark:hover:border-slate-700">
-                    <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="12" cy="7" r="4"></circle>
-                        </svg>
+                    <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 overflow-hidden">
+                        @if(!empty($technicianDisplayAvatarUrl))
+                            <img src="{{ $technicianDisplayAvatarUrl }}" alt="{{ $technician->full_name }}" class="w-full h-full {{ !empty($technicianAvatarUrl) ? 'object-cover' : 'object-contain p-0.5 bg-white dark:bg-slate-800' }}">
+                        @else
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="12" cy="7" r="4"></circle>
+                            </svg>
+                        @endif
                     </div>
                     <div class="min-w-0">
                         <div class="text-xs font-bold text-slate-800 dark:text-white truncate flex items-center gap-1.5">

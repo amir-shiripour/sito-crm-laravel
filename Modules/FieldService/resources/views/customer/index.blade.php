@@ -85,7 +85,7 @@
     </style>
 </head>
 <body class="h-dvh w-screen overflow-hidden bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-sans selection:bg-indigo-600 selection:text-white select-none relative"
-      x-data="customerAppHandler(@js($mapConfig), @js($onlineTechnicians), @js($mazandaranCities), @js(Auth::guard('client')->user() ? Auth::guard('client')->user()->addresses()->latest()->take(6)->get() : []), @js($activeOrder))"
+      x-data="customerAppHandler(@js($mapConfig), @js($onlineTechnicians), @js($mazandaranCities), @js(Auth::guard('client')->user() ? Auth::guard('client')->user()->addresses()->latest()->take(6)->get() : []), @js($activeOrder), @js($appLogoUrl ?? null), @js($activeTechAvatarUrl ?? null))"
       x-init="initMap()">
 
     {{-- ========================================================================= --}}
@@ -355,18 +355,6 @@
                      :class="sheetExpanded ? 'overflow-y-auto' : (currentStep >= 2 ? 'overflow-hidden' : 'overflow-visible')">
                     @livewire('fieldservice::order-wizard')
                 </div>
-
-                {{-- Trust Footnote --}}
-                <div class="px-5 py-2.5 bg-slate-50/80 dark:bg-slate-900/80 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 shrink-0"
-                     :class="!sheetExpanded ? 'hidden lg:flex' : 'flex'">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <span class="font-bold text-slate-700 dark:text-slate-300">گارانتی رسمی خدمات {{ $platformName ?? '' }}</span>
-                    </div>
-                    <div class="font-medium">
-                        اعزام تکنسین احراز هویت شده
-                    </div>
-                </div>
             </div>
 
         </div>
@@ -604,7 +592,7 @@
         let rawRoutePolyline = null;
 
         document.addEventListener('alpine:init', () => {
-            Alpine.data('customerAppHandler', (config, technicians, cities, savedAddresses, activeOrder = null) => ({
+            Alpine.data('customerAppHandler', (config, technicians, cities, savedAddresses, activeOrder = null, appLogoUrl = null, activeTechAvatarUrl = null) => ({
                 get map() { return rawMap; },
                 set map(val) { rawMap = val; },
                 get techMarkersLayer() { return rawTechMarkersLayer; },
@@ -618,10 +606,13 @@
                 cities: cities || {},
                 savedAddresses: savedAddresses || [],
                 activeOrder: activeOrder,
+                appLogoUrl: appLogoUrl || null,
+                activeTechAvatarUrl: activeTechAvatarUrl || null,
                 currentCity: 'بابل',
                 isMoving: false,
                 isLocating: false,
                 isGeocoding: false,
+                userMovedMap: false,
                 isTrackingActive: !!activeOrder,
                 selectedLocationLabel: activeOrder?.address || 'مازندران، بابل',
                 isDark: document.documentElement.classList.contains('dark'),
@@ -754,6 +745,11 @@
 
                     this.renderNearbyTechnicians();
 
+                    // Track explicit user map drag so background GPS doesn't override manual selection
+                    rawMap.on('dragstart', () => {
+                        this.userMovedMap = true;
+                    });
+
                     // Map Move Events for Snapp-like center pin
                     rawMap.on('movestart', () => {
                         // Immediately abort pending geocoding requests to completely free up CPU & network
@@ -794,7 +790,7 @@
                             const tLat = parseFloat(this.activeOrder.technician.lat);
                             const tLng = parseFloat(this.activeOrder.technician.lng);
                             const tName = `${this.activeOrder.technician.first_name || ''} ${this.activeOrder.technician.last_name || ''}`.trim() || 'تکنسین';
-                            this.renderAssignedTechnician(tLat, tLng, tName, this.activeOrder.technician.mobile || '', this.activeOrder.technician.rating_avg || '۴.۹۵');
+                            this.renderAssignedTechnician(tLat, tLng, tName, this.activeOrder.technician.mobile || '', this.activeOrder.technician.rating_avg || '۴.۹۵', this.activeTechAvatarUrl);
                         } else {
                             this.drawRadarRipple(oLat, oLng, this.activeOrder.search_radius_km || 3);
                         }
@@ -830,6 +826,7 @@
                         this.isOriginConfirmed = false;
                         this.isTrackingActive = false;
                         this.confirmedOrigin = null;
+                        this.userMovedMap = false;
                         this.clearRoute();
                         if (this.radarCircleLayer) {
                             this.radarCircleLayer.clearLayers();
@@ -838,6 +835,7 @@
                             this.map.removeLayer(this.originMarker);
                             this.originMarker = null;
                         }
+                        this.locateMe(true);
                     };
 
                     window.addEventListener('origin-confirmed', handleLocationConfirmed);
@@ -874,7 +872,7 @@
 
                     window.addEventListener('technician-assigned', (e) => {
                         if (e.detail?.lat && e.detail?.lng) {
-                            this.renderAssignedTechnician(e.detail.lat, e.detail.lng, e.detail.name, e.detail.mobile, e.detail.rating);
+                            this.renderAssignedTechnician(e.detail.lat, e.detail.lng, e.detail.name, e.detail.mobile, e.detail.rating, e.detail.avatarUrl || null);
                         }
                     });
 
@@ -890,7 +888,7 @@
                                     this.renderRouteToDestination(tLat, tLng, destLat, destLng);
                                 }
                             } else {
-                                this.renderAssignedTechnician(tLat, tLng, this.assignedTech?.name || 'تکنسین', this.assignedTech?.mobile || '');
+                                this.renderAssignedTechnician(tLat, tLng, this.assignedTech?.name || 'تکنسین', this.assignedTech?.mobile || '', this.assignedTech?.rating || null, this.assignedTech?.avatarUrl || null);
                             }
                         }
                     });
@@ -903,7 +901,7 @@
                         if (data.lat && data.lng) {
                             this.renderConfirmedOrigin(data.lat, data.lng, 'محل اعزام تکنسین');
                             if (data.technician && data.technician.lat && data.technician.lng) {
-                                this.renderAssignedTechnician(data.technician.lat, data.technician.lng, data.technician.name || 'تکنسین', data.technician.mobile || '', data.technician.rating);
+                                this.renderAssignedTechnician(data.technician.lat, data.technician.lng, data.technician.name || 'تکنسین', data.technician.mobile || '', data.technician.rating, data.technician.avatar_url || null);
                             } else {
                                 this.drawRadarRipple(data.lat, data.lng, 3);
                             }
@@ -1027,30 +1025,55 @@
                     }, 250);
                 },
 
-                locateMe(silent = false) {
+                locateMe(silent = false, allowLowAccuracyFallback = true) {
                     if (!navigator.geolocation) {
                         if (!silent) alert('مرورگر شما از قابلیت مکان‌یابی پشتیبانی نمی‌کند.');
                         return;
                     }
 
+                    if (window.isSecureContext === false) {
+                        if (!silent) alert('مرورگر برای دسترسی به موقعیت مکانی نیازمند اتصال امن (HTTPS) یا localhost است.');
+                        return;
+                    }
+
+                    if (!silent) {
+                        this.userMovedMap = false;
+                    }
+
                     this.isLocating = true;
+                    const options = allowLowAccuracyFallback
+                        ? { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+                        : { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 };
+
                     navigator.geolocation.getCurrentPosition(
                         (pos) => {
                             this.isLocating = false;
-                            const lat = pos.coords.latitude;
-                            const lng = pos.coords.longitude;
-                            if (this.map) {
-                                this.map.setView([lat, lng], 16, { animate: true });
+                            if (silent && (this.userMovedMap || this.isOriginConfirmed || this.currentStep > 1)) {
+                                return;
+                            }
+                            const lat = Number(pos.coords.latitude.toFixed(6));
+                            const lng = Number(pos.coords.longitude.toFixed(6));
+                            if (rawMap) {
+                                rawMap.setView([lat, lng], Math.max(rawMap.getZoom(), 16), { animate: true });
                             }
                             this.onLocationChanged(lat, lng);
                         },
                         (err) => {
+                            if (allowLowAccuracyFallback && (err.code === 2 || err.code === 3)) {
+                                this.locateMe(silent, false);
+                                return;
+                            }
+
                             this.isLocating = false;
                             if (!silent) {
-                                alert('دسترسی به موقعیت مکانی داده نشد یا GPS خاموش است.');
+                                if (err.code === 1) {
+                                    alert('دسترسی به موقعیت مکانی در مرورگر مسدود است. لطفاً مجوز Location را تایید کنید.');
+                                } else {
+                                    alert('دسترسی به موقعیت مکانی داده نشد یا GPS خاموش است.');
+                                }
                             }
                         },
-                        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+                        options
                     );
                 },
 
@@ -1082,25 +1105,25 @@
                         }
 
                         const isBusy = !!tech.is_busy;
-                        const pinBg = isBusy ? '#475569' : '#4f46e5';
+                        const pinBg = this.appLogoUrl ? '#ffffff' : (isBusy ? '#475569' : '#4f46e5');
+                        const innerPinHtml = this.appLogoUrl
+                            ? `<img src="${this.appLogoUrl}" alt="" style="width: 100%; height: 100%; object-fit: contain; padding: 3px;" />`
+                            : `<svg style="width: 15px; height: 15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                                        </svg>`;
 
                         const techIcon = L.divIcon({
                             className: 'custom-nearby-tech',
                             html: `
                                 <div style="position: relative; display: flex; align-items: center; justify-content: center;">
-                                    <div style="background-color: ${pinBg}; width: 30px; height: 30px; border-radius: 50%; border: 2px solid white; box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white;">
-                                        <svg style="width: 15px; height: 15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path>
-                                            <circle cx="7" cy="17" r="2"></circle>
-                                            <path d="M9 17h6"></path>
-                                            <circle cx="17" cy="17" r="2"></circle>
-                                        </svg>
+                                    <div style="background-color: ${pinBg}; width: 32px; height: 32px; border-radius: 50%; border: 2px solid white; box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; overflow: hidden;">
+                                        ${innerPinHtml}
                                     </div>
                                     <div style="position: absolute; bottom: -3px; width: 6px; height: 6px; background: ${isBusy ? '#94a3b8' : '#10b981'}; border-radius: 50%; border: 1.5px solid white;"></div>
                                 </div>
                             `,
-                            iconSize: [30, 30],
-                            iconAnchor: [15, 15],
+                            iconSize: [32, 32],
+                            iconAnchor: [16, 16],
                         });
 
                         const marker = L.marker([lat, lng], { icon: techIcon }).addTo(this.techMarkersLayer);
@@ -1262,13 +1285,18 @@
                     L.marker([lat, lng], { icon: clientIcon }).addTo(this.radarCircleLayer);
                 },
 
-                renderAssignedTechnician(lat, lng, name, mobile, rating = null) {
+                renderAssignedTechnician(lat, lng, name, mobile, rating = null, avatarUrl = null) {
                     if (!rawMap) return;
+
+                    const resolvedAvatar = avatarUrl || this.assignedTech?.avatarUrl || null;
+                    const displayUrl = resolvedAvatar || this.appLogoUrl || null;
+                    const hasPersonalAvatar = !!resolvedAvatar;
 
                     this.assignedTech = {
                         name: name || 'تکنسین',
                         mobile: mobile || '',
                         rating: rating || this.assignedTech?.rating || '۴.۹۵',
+                        avatarUrl: resolvedAvatar,
                         lat: lat,
                         lng: lng,
                     };
@@ -1284,17 +1312,19 @@
                         try { this.radarCircleLayer.clearLayers(); } catch (e) {}
                     }
 
+                    const assignedPinBg = displayUrl ? '#ffffff' : '#4f46e5';
+                    const assignedInnerHtml = displayUrl
+                        ? `<img src="${displayUrl}" alt="" style="width: 100%; height: 100%; object-fit: ${hasPersonalAvatar ? 'cover' : 'contain'}; ${hasPersonalAvatar ? '' : 'padding: 4px;'}" />`
+                        : `<svg style="width: 20px; height: 20px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                                    </svg>`;
+
                     const techCarIcon = L.divIcon({
                         className: 'assigned-tech-moving',
                         html: `
                             <div style="position: relative; display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0 6px 16px rgba(79,70,229,0.45));">
-                                <div style="background-color: #4f46e5; width: 40px; height: 40px; border-radius: 50%; border: 2.5px solid white; display: flex; align-items: center; justify-content: center; color: white; box-shadow: 0 0 14px rgba(79,70,229,0.5);">
-                                    <svg style="width: 20px; height: 20px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path>
-                                        <circle cx="7" cy="17" r="2"></circle>
-                                        <path d="M9 17h6"></path>
-                                        <circle cx="17" cy="17" r="2"></circle>
-                                    </svg>
+                                <div style="background-color: ${assignedPinBg}; width: 40px; height: 40px; border-radius: 50%; border: 2.5px solid white; display: flex; align-items: center; justify-content: center; color: white; box-shadow: 0 0 14px rgba(79,70,229,0.5); overflow: hidden;">
+                                    ${assignedInnerHtml}
                                 </div>
                                 <div style="background: rgba(15,23,42,0.92); backdrop-filter: blur(6px); color: white; padding: 2.5px 8px; border-radius: 9999px; font-size: 10px; font-weight: 800; font-family: IRANYekanX, sans-serif; margin-top: 4px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.18);">
                                     ${name} • در مسیر

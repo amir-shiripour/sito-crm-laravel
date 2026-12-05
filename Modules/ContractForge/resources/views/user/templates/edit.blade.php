@@ -9,12 +9,19 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 @if(!empty($fieldServiceActive))
-                    <button type="button" onclick="applyTechnicianPreset()"
+                    <button type="button" onclick="applyTechnicianPreset('contract')"
                             class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                         <span>الگوی آماده قرارداد تکنسین</span>
+                    </button>
+                    <button type="button" onclick="applyTechnicianPreset('terms')"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-sm font-bold shadow-sm transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                        </svg>
+                        <span>الگوی آماده قوانین و مقررات</span>
                     </button>
                 @endif
                 <a href="{{ route('user.contracts.templates.index') }}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
@@ -125,19 +132,31 @@
 
     <script>
         const tokensByEntityType = @json($tokensByEntityType ?? []);
-        const technicianPresetBlocks = @json($technicianPresetBlocks ?? []);
+        const technicianPresets = {
+            contract: {
+                blocks: @json($technicianPresetBlocks ?? []),
+                defaultName: 'قرارداد همکاری و عضویت تکنسین',
+                confirmText: 'بلوک‌های فعلی با الگوی آماده قرارداد تکنسین جایگزین شوند؟',
+            },
+            terms: {
+                blocks: @json($technicianTermsPresetBlocks ?? []),
+                defaultName: 'قوانین و مقررات و سلب مسئولیت',
+                confirmText: 'بلوک‌های فعلی با الگوی آماده قوانین و مقررات جایگزین شوند؟',
+            },
+        };
 
-        function applyTechnicianPreset() {
+        function applyTechnicianPreset(presetKey = 'contract') {
+            const preset = technicianPresets[presetKey];
             const container = document.getElementById('blocksContainer');
-            if (!container || !technicianPresetBlocks.length) return;
+            if (!container || !preset || !preset.blocks.length) return;
 
-            if (container.children.length > 0 && !confirm('بلوک‌های فعلی با الگوی آماده قرارداد تکنسین جایگزین شوند؟')) {
+            if (container.children.length > 0 && !confirm(preset.confirmText)) {
                 return;
             }
 
             const nameInput = document.querySelector('input[name="name"]');
             if (nameInput && !nameInput.value.trim()) {
-                nameInput.value = 'قرارداد همکاری و عضویت تکنسین';
+                nameInput.value = preset.defaultName;
             }
 
             const entitySelect = document.querySelector('select[name="entity_type"]');
@@ -148,7 +167,7 @@
 
             container.innerHTML = '';
             blockCounter = 0;
-            technicianPresetBlocks.forEach(block => addBlock(block.type, block));
+            preset.blocks.forEach(block => addBlock(block.type, block));
         }
         document.addEventListener('DOMContentLoaded', () => {
             const entitySelect = document.querySelector('select[name="entity_type"]');

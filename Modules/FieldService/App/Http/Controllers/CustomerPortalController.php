@@ -39,6 +39,9 @@ class CustomerPortalController extends Controller
             }
         }
 
+        $appLogoUrl = FieldServiceSetting::getAppLogoUrl();
+        $activeTechAvatarUrl = $activeOrder?->technician?->resolveAvatarUrl();
+
         // Dynamically fetch active covered cities with coordinates from FieldServiceSettings
         $coveredCities = FieldServiceSetting::getCoveredCitiesWithCoords();
         $mazandaranCities = $coveredCities;
@@ -49,6 +52,8 @@ class CustomerPortalController extends Controller
             'onlineTechnicians',
             'activeTechniciansCount',
             'activeOrder',
+            'appLogoUrl',
+            'activeTechAvatarUrl',
             'coveredCities',
             'mazandaranCities'
         ));
