@@ -195,6 +195,7 @@
     </style>
 
     {{-- Leaflet Global Map Variables & Unproxied Instances --}}
+    @include('fieldservice::partials.leaflet-tile-helper')
     <script>
         let rawTechMap = null;
         let rawTechMarker = null;
@@ -361,9 +362,9 @@
                         inertiaMaxSpeed: 2000,
                     });
 
-                    // Add OpenStreetMap tiles (Nationwide without bounds restriction)
+                    // Add map tile layer (Nationwide without bounds restriction)
                     const subdomains = this.config.subdomains || ['a', 'b', 'c'];
-                    L.tileLayer(this.config.tile_url, {
+                    window.createFieldServiceTileLayer(this.config, {
                         maxZoom: this.config.max_zoom || 19,
                         minZoom: this.config.min_zoom || 6,
                         subdomains: subdomains,
@@ -655,22 +656,40 @@
                     );
                 },
 
-                // Acquire Real GPS Location of Technician (with desktop low-accuracy fallback)
+                async fallbackIpGps(silent = false, reasonText = null) {
+                    try {
+                        const res = await fetch('{{ route('fieldservice.api.ip_location') }}');
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data && data.lat && data.lng) {
+                                const lat = Number(Number(data.lat).toFixed(6));
+                                const lng = Number(Number(data.lng).toFixed(6));
+                                await this.applyGpsCoordinates(lat, lng, 1500, null, null, true);
+                            }
+                        }
+                    } catch (e) {}
+
+                    if (!silent && reasonText) {
+                        this.showToast('warning', reasonText);
+                    }
+                },
+
+                // Acquire Real GPS Location of Technician (with desktop low-accuracy + IP fallback)
                 acquireGpsLocation(silent = false, allowLowAccuracyFallback = true) {
                     if (!navigator.geolocation) {
-                        if (!silent) alert('مرورگر شما از قابلیت موقعیت‌یابی GPS پشتیبانی نمی‌کند.');
+                        this.fallbackIpGps(silent, 'مرورگر فاقد GPS است؛ موقعیت تقریبی از شبکه دریافت شد.');
                         return;
                     }
 
                     if (window.isSecureContext === false) {
-                        if (!silent) alert('مرورگر برای دسترسی به موقعیت مکانی نیازمند اتصال امن (HTTPS) یا localhost است.');
+                        this.fallbackIpGps(silent, 'برای GPS دقیق اتصال امن (HTTPS) لازم است؛ موقعیت تقریبی نمایش داده شد.');
                         return;
                     }
 
                     this.isLocating = true;
                     const options = allowLowAccuracyFallback
-                        ? { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
-                        : { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 };
+                        ? { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
+                        : { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 };
 
                     navigator.geolocation.getCurrentPosition(
                         async (pos) => {
@@ -693,9 +712,9 @@
                             console.warn('GPS location error:', err.code, err.message);
                             if (!silent) {
                                 if (err.code === 1) {
-                                    alert('دسترسی موقعیت مکانی در مرورگر مسدود است. از نوار آدرس مرورگر مجوز Location را تایید کنید و سرویس Location سیستم‌عامل را روشن نمایید.');
+                                    this.fallbackIpGps(false, 'مجوز Location در مرورگر مسدود است؛ لطفاً از نوار آدرس دسترسی را تأیید کنید.');
                                 } else {
-                                    alert('موقعیت مکانی از مرورگر دریافت نشد. در کامپیوتر، فعال بودن Location Services در تنظیمات سیستم‌عامل (و اتصال به شبکه) لازم است.');
+                                    this.fallbackIpGps(false, 'GPS دقیق دریافت نشد (تنظیمات Location سیستم‌عامل را بررسی کنید)؛ موقعیت تقریبی نمایش داده شد.');
                                 }
                             }
                         },
@@ -738,11 +757,12 @@
                         this.lastSyncedLng = lng;
 
                         try {
-                            const revRes = await fetch(`/api/fieldservice/customer/reverse-geocode?lat=${lat}&lng=${lng}`);
+                            const revRes = await fetch(`/api/fieldservice/reverse-geocode?lat=${lat}&lng=${lng}`);
                             if (revRes.ok) {
                                 const revData = await revRes.json();
-                                if (revData && revData.display_name) {
-                                    this.currentAreaName = revData.display_name;
+                                const areaLabel = revData?.short_address || revData?.formatted_address;
+                                if (areaLabel) {
+                                    this.currentAreaName = areaLabel;
                                 }
                                 if (revData && revData.city) {
                                     this.currentCityName = revData.city;

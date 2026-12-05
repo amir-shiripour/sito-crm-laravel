@@ -24,7 +24,10 @@ class MapProviderService
         $providerData = $providers[$providerKey] ?? $providers['osm'];
 
         $tileUrl = FieldServiceSetting::get("map_{$providerKey}_tile_url", $providerData['tile_url'] ?? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png');
-        $apiKey  = FieldServiceSetting::get("map_{$providerKey}_api_key", $providerData['api_key'] ?? '');
+        if (empty($tileUrl)) {
+            $tileUrl = $providerData['tile_url'] ?? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+        }
+        $apiKey  = trim((string) FieldServiceSetting::get("map_{$providerKey}_api_key", $providerData['api_key'] ?? ''));
 
         // Inject api_key into tile URL if needed (e.g. for Map.ir or Neshan if parameterized)
         if (!empty($apiKey) && str_contains($tileUrl, '{api_key}')) {

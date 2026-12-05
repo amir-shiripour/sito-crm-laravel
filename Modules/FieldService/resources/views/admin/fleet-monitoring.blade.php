@@ -53,6 +53,7 @@
 @push('scripts')
     {{-- Leaflet JS (Local Core Asset) --}}
     <script src="{{ asset('vendor/leaflet/leaflet.js') }}"></script>
+    @include('fieldservice::partials.leaflet-tile-helper')
 
     {{-- Map Handler for Livewire & Alpine --}}
     <script>
@@ -90,7 +91,7 @@
 
                     // Add tile layer
                     const subdomains = this.config.subdomains || ['a', 'b', 'c'];
-                    L.tileLayer(this.config.tile_url, {
+                    window.createFieldServiceTileLayer(this.config, {
                         maxZoom: this.config.max_zoom || 19,
                         subdomains: subdomains,
                         attribution: '&copy; ' + @json($platformName ?? 'Fleet GIS') + ' | ' + (this.config.name || 'GIS'),
