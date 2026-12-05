@@ -71,6 +71,38 @@ class FieldServiceSetting extends Model
     }
 
     /**
+     * Get application logo URL dynamically from general settings (/settings#general > app_logo).
+     */
+    public static function getAppLogoUrl(): ?string
+    {
+        $val = null;
+        if (function_exists('get_setting')) {
+            $val = get_setting('app_logo');
+        }
+
+        if (empty($val)) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+                    $val = \Modules\Settings\Entities\Setting::where('key', 'app_logo')->value('value');
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        if (empty($val)) {
+            return null;
+        }
+
+        $val = (string) $val;
+        if (str_starts_with($val, 'http')) {
+            return $val;
+        }
+
+        return (str_starts_with($val, 'storage/') || str_starts_with($val, 'uploads/'))
+            ? asset($val)
+            : asset('storage/' . ltrim($val, '/'));
+    }
+
+    /**
      * Get covered provinces (defaults to Mazandaran).
      */
     public static function getCoveredProvinces(): array

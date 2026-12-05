@@ -10,6 +10,7 @@ use Modules\Clients\Entities\ClientAddress;
 use Modules\FieldService\App\Enums\OrderStatus;
 use Modules\FieldService\App\Models\Category;
 use Modules\FieldService\App\Models\FieldServiceSetting;
+use Modules\FieldService\App\Models\Section;
 use Modules\FieldService\App\Models\ServiceOrder;
 use Modules\FieldService\App\Models\VendorPartner;
 use Modules\FieldService\App\Services\DispatchRadarService;
@@ -28,7 +29,9 @@ class OrderWizard extends Component
     public int $step = 1;
 
     // Form inputs
+    public ?int $selectedSectionId = null;
     public ?int $selectedCategoryId = null;
+    public string $serviceStage = 'section'; // 'section' | 'category' | 'details'
     public string $appliance_brand_model = '';
     public string $problem_description = '';
     public string $priority = 'normal';
@@ -106,11 +109,7 @@ class OrderWizard extends Component
     {
         $this->syncAuthUser();
 
-        $defaultCat = Category::where('is_active', true)->orderBy('sort_order')->first();
-        if ($defaultCat) {
-            $this->selectedCategoryId = $defaultCat->id;
-        }
-
+        $this->serviceStage = Section::where('is_active', true)->exists() ? 'section' : 'category';
         $this->calculatePricing();
 
         if (empty($this->address)) {
@@ -239,6 +238,13 @@ class OrderWizard extends Component
 
         $this->step = 2;
         $this->activeSubTab = 'main';
+        if ($this->selectedCategoryId) {
+            $this->serviceStage = 'details';
+        } elseif ($this->selectedSectionId !== null) {
+            $this->serviceStage = 'category';
+        } else {
+            $this->serviceStage = Section::where('is_active', true)->exists() ? 'section' : 'category';
+        }
         $this->calculatePricing();
         $this->dispatch('location-confirmed', lat: $this->lat, lng: $this->lng, locationText: $this->location_name);
         $this->dispatch('origin-confirmed', lat: $this->lat, lng: $this->lng, locationText: $this->location_name);
@@ -286,6 +292,7 @@ class OrderWizard extends Component
                         'lng' => (float) $activeOrder->technician->lng,
                         'name' => $activeOrder->technician->full_name,
                         'mobile' => $activeOrder->technician->mobile,
+                        'avatar_url' => $activeOrder->technician->resolveAvatarUrl(),
                     ] : null,
                 ]);
             }
@@ -391,6 +398,32 @@ class OrderWizard extends Component
         $this->lookupError = '';
     }
 
+    public function selectSection(int $sectionId): void
+    {
+        if (!$this->isAuthenticated) {
+            $this->dispatch('open-customer-auth');
+            return;
+        }
+
+        if ($this->selectedSectionId !== $sectionId) {
+            $this->selectedSectionId = $sectionId;
+            $this->selectedCategoryId = null;
+            $this->calculatePricing();
+        }
+
+        $this->serviceStage = 'category';
+    }
+
+    public function backToSections(): void
+    {
+        $this->serviceStage = 'section';
+    }
+
+    public function backToCategories(): void
+    {
+        $this->serviceStage = 'category';
+    }
+
     public function selectCategory(int $catId)
     {
         if (!$this->isAuthenticated) {
@@ -398,10 +431,17 @@ class OrderWizard extends Component
             return;
         }
 
-        $cat = Category::find($catId);
+        $cat = Category::with(['section', 'group'])->find($catId);
         if ($cat) {
             $this->selectedCategoryId = $cat->id;
+            $effectiveSectionId = $cat->section_id ?: $cat->group?->section_id;
+            if ($effectiveSectionId !== null) {
+                $this->selectedSectionId = (int) $effectiveSectionId;
+            } elseif ($this->selectedSectionId === null) {
+                $this->selectedSectionId = 0;
+            }
             $this->calculatePricing();
+            $this->serviceStage = 'details';
         }
     }
 
@@ -471,6 +511,17 @@ class OrderWizard extends Component
             return;
         }
 
+        if (!$this->selectedCategoryId) {
+            $this->serviceStage = Section::where('is_active', true)->exists() && $this->selectedSectionId === null
+                ? 'section'
+                : 'category';
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'text' => 'لطفاً ابتدا بخش و نوع خدمت مورد نظر خود را انتخاب کنید.',
+            ]);
+            return;
+        }
+
         // Validate recipient if order is for other
         if ($this->order_for === 'other') {
             if (empty($this->recipient_phone) || empty($this->recipient_name)) {
@@ -535,6 +586,7 @@ class OrderWizard extends Component
                         'lng'    => (float) $existingActive->technician->lng,
                         'name'   => $existingActive->technician->full_name,
                         'mobile' => $existingActive->technician->mobile,
+                        'avatar_url' => $existingActive->technician->resolveAvatarUrl(),
                     ] : null,
                 ]);
                 return;
@@ -655,6 +707,7 @@ class OrderWizard extends Component
                     'lng'    => (float) $order->technician->lng,
                     'name'   => $order->technician->full_name,
                     'mobile' => $order->technician->mobile,
+                    'avatar_url' => $order->technician->resolveAvatarUrl(),
                 ] : null,
             ]);
         } else {
@@ -679,6 +732,8 @@ class OrderWizard extends Component
         $this->reset([
             'step',
             'createdOrderId',
+            'selectedSectionId',
+            'selectedCategoryId',
             'appliance_brand_model',
             'problem_description',
             'district',
@@ -687,6 +742,7 @@ class OrderWizard extends Component
             'referralStatusMessage',
             'activeSubTab',
         ]);
+        $this->serviceStage = Section::where('is_active', true)->exists() ? 'section' : 'category';
         $this->priority = 'normal';
         $this->calculatePricing();
         $this->mode = 'create';
@@ -699,41 +755,73 @@ class OrderWizard extends Component
 
     public function render()
     {
-        $allCategories = Category::where('is_active', true)->orderBy('sort_order')->get();
-        
-        // Auto-select first category if none selected
-        if (!$this->selectedCategoryId && $allCategories->isNotEmpty()) {
-            $this->selectedCategoryId = $allCategories->first()->id;
-            $this->calculatePricing();
-        }
+        $sections = Section::where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
 
-        // Determine categories for the 2-column main view:
-        // Show up to 3 top categories; if the user's selected category is beyond top 3, show it in the 3rd slot!
-        $mainCategories = collect();
-        if ($allCategories->count() <= 4) {
-            $mainCategories = $allCategories;
-        } else {
-            $top3 = $allCategories->take(3);
-            $isSelectedInTop3 = $top3->contains('id', $this->selectedCategoryId);
+        $allCategories = Category::where('is_active', true)
+            ->with(['section', 'group'])
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
 
-            if (!$isSelectedInTop3 && $this->selectedCategoryId) {
-                $selectedCat = $allCategories->firstWhere('id', $this->selectedCategoryId);
-                if ($selectedCat) {
-                    $mainCategories = $allCategories->take(2)->push($selectedCat);
-                } else {
-                    $mainCategories = $top3;
-                }
+        $resolveSectionId = static function (Category $cat): ?int {
+            $sid = $cat->section_id ?: $cat->group?->section_id;
+            return $sid ? (int) $sid : null;
+        };
+
+        // Count active services per section
+        $sectionCounts = [];
+        $unsectionedCategories = collect();
+        foreach ($allCategories as $cat) {
+            $sid = $resolveSectionId($cat);
+            if ($sid !== null) {
+                $sectionCounts[$sid] = ($sectionCounts[$sid] ?? 0) + 1;
             } else {
-                $mainCategories = $top3;
+                $unsectionedCategories->push($cat);
             }
         }
+
+        // Only show sections that have at least one active service (or all if none have services yet)
+        $activeSections = $sections->filter(fn ($sec) => ($sectionCounts[$sec->id] ?? 0) > 0)->values();
+        if ($activeSections->isEmpty()) {
+            $activeSections = $sections;
+        }
+
+        if ($activeSections->isEmpty() && $this->serviceStage === 'section') {
+            $this->serviceStage = 'category';
+        }
+
+        // Categories for the currently selected section
+        if ($activeSections->isEmpty()) {
+            $sectionCategories = $allCategories;
+        } elseif ($this->selectedSectionId === 0) {
+            $sectionCategories = $unsectionedCategories;
+        } elseif ($this->selectedSectionId !== null) {
+            $sectionCategories = $allCategories->filter(
+                fn ($cat) => $resolveSectionId($cat) === $this->selectedSectionId
+            )->values();
+        } else {
+            $sectionCategories = collect();
+        }
+
+        $selectedSection = ($this->selectedSectionId && $this->selectedSectionId > 0)
+            ? $sections->firstWhere('id', $this->selectedSectionId)
+            : null;
+        $selectedCategory = $this->selectedCategoryId
+            ? $allCategories->firstWhere('id', $this->selectedCategoryId)
+            : null;
 
         // Filtered categories for the "all_services" full catalog sub-tab
         $filteredCategories = $allCategories;
         $search = trim($this->categorySearch);
         if (!empty($search)) {
             $filteredCategories = $allCategories->filter(function ($c) use ($search) {
-                return str_contains($c->name, $search) || str_contains($c->description ?? '', $search);
+                $secName = $c->section?->name ?? $c->group?->section?->name ?? '';
+                return str_contains($c->name, $search)
+                    || str_contains($c->description ?? '', $search)
+                    || str_contains($secName, $search);
             });
         }
 
@@ -746,11 +834,17 @@ class OrderWizard extends Component
         $cities = !empty($intersectCities) ? $intersectCities : $provinceCities;
 
         return view('fieldservice::livewire.customer.order-wizard', [
-            'categories'         => $allCategories,
-            'mainCategories'     => $mainCategories,
-            'filteredCategories' => $filteredCategories,
-            'provinces'          => $provinces,
-            'cities'             => $cities,
+            'sections'              => $activeSections,
+            'sectionCounts'         => $sectionCounts,
+            'hasUnsectioned'        => $unsectionedCategories->isNotEmpty(),
+            'unsectionedCount'      => $unsectionedCategories->count(),
+            'sectionCategories'     => $sectionCategories,
+            'selectedSection'       => $selectedSection,
+            'selectedCategory'      => $selectedCategory,
+            'categories'            => $allCategories,
+            'filteredCategories'    => $filteredCategories,
+            'provinces'             => $provinces,
+            'cities'                => $cities,
         ]);
     }
 }

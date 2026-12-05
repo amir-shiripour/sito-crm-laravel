@@ -8,7 +8,8 @@
             lng: {{ $order->technician->lng }},
             name: '{{ addslashes($order->technician->full_name) }}',
             mobile: '{{ $order->technician->mobile }}',
-            rating: '{{ $order->technician->rating_avg ?: "5.0" }}'
+            rating: '{{ $order->technician->rating_avg ?: "5.0" }}',
+            avatarUrl: @js($order->technician->resolveAvatarUrl())
         });
         @endif
 
@@ -23,7 +24,8 @@
                             lng: e.technician.lng,
                             name: e.technician.full_name,
                             mobile: e.technician.mobile,
-                            rating: e.technician.rating_avg || '5.0'
+                            rating: e.technician.rating_avg || '5.0',
+                            avatarUrl: e.technician.avatar_url || null
                         });
                     }
                 })
@@ -153,14 +155,21 @@
 
         {{-- Assigned Technician Spotlight Card --}}
         @if($order->technician)
+        @php
+            $assignedTechAvatar = $order->technician->resolveAvatarUrl();
+            $assignedDisplayAvatar = $assignedTechAvatar ?: \Modules\FieldService\App\Models\FieldServiceSetting::getAppLogoUrl();
+        @endphp
         <div class="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/60 flex flex-col gap-3.5 shadow-sm">
             <div class="flex flex-col gap-3">
                 <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-500/30 flex items-center justify-center font-bold text-2xl shrink-0 shadow-xs">
-                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="12" cy="7" r="4"></circle>
-                        </svg>
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-500/30 flex items-center justify-center font-bold text-2xl shrink-0 overflow-hidden">
+                        @if($assignedDisplayAvatar)
+                            <img src="{{ $assignedDisplayAvatar }}" alt="{{ $order->technician->full_name }}" class="w-full h-full {{ $assignedTechAvatar ? 'object-cover' : 'object-contain p-1 bg-white dark:bg-slate-800' }}">
+                        @else
+                            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                            </svg>
+                        @endif
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="font-black text-slate-900 dark:text-white text-sm truncate">{{ $order->technician->full_name }}</div>

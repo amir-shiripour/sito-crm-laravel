@@ -102,7 +102,7 @@
             <div class="pt-1">
                 <button type="button"
                         @click="$wire.confirmLocationWithAddress(map ? map.getCenter().lat : {{ $lat }}, map ? map.getCenter().lng : {{ $lng }}, selectedLocationLabel, currentCity)"
-                        class="w-full py-3.5 sm:py-4 bg-[#00a651] hover:bg-[#009247] active:scale-[0.98] text-white font-black text-sm sm:text-base rounded-2xl shadow-xl shadow-emerald-600/25 transition-all flex items-center justify-center gap-2">
+                        class="w-full py-3.5 sm:py-4 bg-[#00a651] hover:bg-[#009247] active:scale-[0.98] text-white font-black text-sm sm:text-base rounded-2xl transition-all flex items-center justify-center gap-2">
                     <span>تأیید محل اعزام</span>
                     <span>←</span>
                 </button>
@@ -119,184 +119,299 @@
             </div>
 
             {{-- ============================================================= --}}
-            {{-- SUB-TAB 1: MAIN SERVICE SELECTION & INSTANT BOOKING           --}}
+            {{-- SUB-TAB 1: 3-STAGE SERVICE SELECTION & INSTANT BOOKING        --}}
             {{-- ============================================================= --}}
             @if($activeSubTab === 'main')
             <div class="space-y-3">
-                {{-- Category Grid: 2 columns matching CRM UI and user specification --}}
-                <div>
-                    <div class="text-[11px] font-black text-slate-500 dark:text-slate-400 mb-1.5 px-0.5 flex items-center justify-between">
-                        <span>انتخاب نوع خدمت و دستگاه:</span>
-                        @if($categories->count() > 3)
-                        <button type="button" wire:click="setSubTab('all_services')"
-                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-[11px] text-indigo-600 dark:text-indigo-300 font-bold transition active:scale-95 border border-indigo-200/50 dark:border-indigo-500/30 shadow-xs">
-                            <span>خدمات بیشتر ({{ $categories->count() }})</span>
-                            <span class="text-[10px]">←</span>
+                {{-- 3-Step Mini Progress Indicator --}}
+                @php
+                    $stageIndex = match ($serviceStage) {
+                        'section'  => 1,
+                        'category' => 2,
+                        default    => 3,
+                    };
+                @endphp
+                <div class="flex items-center justify-between gap-1.5 px-1 pb-1 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        @if($sections->isNotEmpty())
+                        <button type="button" wire:click="backToSections"
+                                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg transition {{ $stageIndex === 1 ? 'bg-indigo-600 text-white' : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25' }}">
+                            <span>۱. بخش</span>
+                        </button>
+                        <span class="text-slate-300 dark:text-slate-600">←</span>
+                        @endif
+                        <button type="button" @if($selectedSectionId !== null || $sections->isEmpty()) wire:click="backToCategories" @endif
+                                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg transition {{ $stageIndex === 2 ? 'bg-indigo-600 text-white' : ($stageIndex > 2 ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-default') }}">
+                            <span>{{ $sections->isNotEmpty() ? '۲. دسته / خدمت' : '۱. دسته / خدمت' }}</span>
+                        </button>
+                        <span class="text-slate-300 dark:text-slate-600">←</span>
+                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg transition {{ $stageIndex === 3 ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500' }}">
+                            <span>{{ $sections->isNotEmpty() ? '۳. شرح مشکل و اعزام' : '۲. شرح مشکل و اعزام' }}</span>
+                        </span>
+                    </div>
+                </div>
+
+                {{-- ========================================================= --}}
+                {{-- STAGE 1: SELECT SECTION (انتخاب بخش)                      --}}
+                {{-- ========================================================= --}}
+                @if($serviceStage === 'section')
+                <div class="grid grid-cols-2 gap-2 sm:gap-2.5 max-h-64 overflow-y-auto custom-scrollbar p-0.5">
+                        @foreach($sections as $sec)
+                        <button type="button" wire:click="selectSection({{ $sec->id }})"
+                                class="p-2.5 sm:p-3 rounded-2xl flex items-center gap-2.5 text-right transition-all cursor-pointer relative group {{ $selectedSectionId === $sec->id ? 'bg-indigo-50/90 dark:bg-indigo-500/20 border-2 border-indigo-600 dark:border-indigo-500 shadow-sm shadow-indigo-600/10' : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/60' }}">
+                            <div class="w-10 h-10 rounded-xl {{ $selectedSectionId === $sec->id ? 'bg-indigo-100 dark:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200' : 'bg-white dark:bg-slate-700/80 shadow-xs' }} flex items-center justify-center text-xl shrink-0">
+                                {{ $sec->icon ?: '🛠️' }}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs sm:text-[13px] font-black text-slate-800 dark:text-slate-100 truncate">
+                                    {{ $sec->name }}
+                                </div>
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400 font-bold truncate mt-0.5 font-sans">
+                                    {{ number_format($sectionCounts[$sec->id] ?? 0) }} خدمت فعال
+                                </div>
+                            </div>
+                            <span class="text-xs text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 shrink-0 transition-transform group-hover:-translate-x-0.5">←</span>
+                        </button>
+                        @endforeach
+
+                        @if(!empty($hasUnsectioned))
+                        <button type="button" wire:click="selectSection(0)"
+                                class="p-2.5 sm:p-3 rounded-2xl flex items-center gap-2.5 text-right transition-all cursor-pointer relative group {{ $selectedSectionId === 0 ? 'bg-indigo-50/90 dark:bg-indigo-500/20 border-2 border-indigo-600 dark:border-indigo-500 shadow-sm shadow-indigo-600/10' : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/60' }}">
+                            <div class="w-10 h-10 rounded-xl bg-white dark:bg-slate-700/80 shadow-xs flex items-center justify-center text-xl shrink-0">
+                                ⊞
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs sm:text-[13px] font-black text-slate-800 dark:text-slate-100 truncate">
+                                    سایر خدمات
+                                </div>
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400 font-bold truncate mt-0.5 font-sans">
+                                    {{ number_format($unsectionedCount ?? 0) }} خدمت فعال
+                                </div>
+                            </div>
+                            <span class="text-xs text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 shrink-0">←</span>
+                        </button>
+                        @endif
+                </div>
+                @endif
+
+                {{-- ========================================================= --}}
+                {{-- STAGE 2: SELECT CATEGORY IN SECTION (انتخاب دسته / خدمت)  --}}
+                {{-- ========================================================= --}}
+                @if($serviceStage === 'category')
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 px-0.5">
+                        <div class="text-[11px] font-black text-slate-600 dark:text-slate-300 truncate">
+                            @if($selectedSection)
+                                <span>دسته‌های موجود در بخش «{{ $selectedSection->name }}»:</span>
+                            @elseif($selectedSectionId === 0)
+                                <span>سایر خدمات موجود:</span>
+                            @else
+                                <span>انتخاب نوع خدمت و دستگاه:</span>
+                            @endif
+                        </div>
+                        @if($sections->isNotEmpty())
+                        <button type="button" wire:click="backToSections"
+                                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] text-slate-700 dark:text-slate-200 font-bold transition active:scale-95">
+                            <span>→</span>
+                            <span>تغییر بخش</span>
                         </button>
                         @endif
                     </div>
 
-                    <div class="grid grid-cols-2 gap-2 sm:gap-2.5">
-                        @foreach($mainCategories as $cat)
+                    <div class="grid grid-cols-2 gap-2 sm:gap-2.5 max-h-64 overflow-y-auto custom-scrollbar p-0.5">
+                        @forelse($sectionCategories as $cat)
+                        @php
+                            $catBaseToman = $cat->base_labor_fee ? round($cat->base_labor_fee / 10) : 350000;
+                        @endphp
                         <button type="button" wire:click="selectCategory({{ $cat->id }})"
-                                class="p-2.5 sm:p-3 rounded-2xl flex items-center gap-2.5 text-right transition-all cursor-pointer relative {{ $selectedCategoryId === $cat->id ? 'bg-indigo-50/90 dark:bg-indigo-500/20 border-2 border-indigo-600 dark:border-indigo-500 shadow-sm shadow-indigo-600/10' : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-750 border border-slate-200/70 dark:border-slate-700/60' }}">
-                            
-                            {{-- Icon in soft rounded badge --}}
+                                class="p-2.5 sm:p-3 rounded-2xl flex items-center gap-2.5 text-right transition-all cursor-pointer relative {{ $selectedCategoryId === $cat->id ? 'bg-indigo-50/90 dark:bg-indigo-500/20 border-2 border-indigo-600 dark:border-indigo-500 shadow-sm shadow-indigo-600/10' : 'bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/60' }}">
                             <div class="w-10 h-10 rounded-xl {{ $selectedCategoryId === $cat->id ? 'bg-indigo-100 dark:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200' : 'bg-white dark:bg-slate-700/80 shadow-xs' }} flex items-center justify-center text-xl shrink-0">
                                 {{ $cat->icon ?: '🛠️' }}
                             </div>
-
-                            {{-- Title and Subtitle --}}
                             <div class="min-w-0 flex-1">
                                 <div class="text-xs sm:text-[13px] font-black text-slate-800 dark:text-slate-100 truncate">
                                     {{ $cat->name }}
                                 </div>
-                                <div class="text-[10px] text-slate-400 dark:text-slate-500 font-bold truncate mt-0.5 font-sans">
-                                    {{ $cat->base_fee ? number_format($cat->base_fee) . ' ت' : 'شروع از ۳۵۰،۰۰۰ ت' }}
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400 font-bold truncate mt-0.5 font-sans">
+                                    {{ number_format($catBaseToman) }} ت
                                 </div>
                             </div>
-
-                            {{-- Active selection indicator --}}
                             @if($selectedCategoryId === $cat->id)
                             <span class="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400 shrink-0"></span>
                             @endif
                         </button>
-                        @endforeach
+                        @empty
+                        <div class="col-span-full py-6 text-center space-y-2">
+                            <div class="text-xs font-bold text-slate-500 dark:text-slate-400">
+                                در این بخش هنوز خدمتی تعریف نشده است.
+                            </div>
+                            @if($sections->isNotEmpty())
+                            <button type="button" wire:click="backToSections"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+                                بازگشت به انتخاب بخش
+                            </button>
+                            @endif
+                        </div>
+                        @endforelse
+                    </div>
+                </div>
+                @endif
 
-                        {{-- 4th slot: "خدمات کامل" button if there are more categories --}}
-                        @if($categories->count() > 3)
-                        <button type="button" wire:click="setSubTab('all_services')"
-                                class="p-2.5 sm:p-3 rounded-2xl flex items-center justify-between text-right transition-all cursor-pointer bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-750 border border-dashed border-indigo-300 dark:border-indigo-600/70 group">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-lg shrink-0 font-black group-hover:scale-105 transition-transform">
-                                    ⊞
+                {{-- ========================================================= --}}
+                {{-- STAGE 3: PROBLEM DESCRIPTION & DISPATCH (شرح مشکل و اعزام) --}}
+                {{-- ========================================================= --}}
+                @if($serviceStage === 'details')
+                <div class="space-y-2.5">
+                    {{-- Selected Section & Category Summary Bar --}}
+                    @if($selectedCategory)
+                    <div class="p-2.5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-500/15 border border-indigo-200/80 dark:border-indigo-500/30 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <div class="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 flex items-center justify-center text-base shrink-0 shadow-xs">
+                                {{ $selectedCategory->icon ?: '🛠️' }}
+                            </div>
+                            <div class="min-w-0">
+                                @if($selectedSection)
+                                <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 truncate">
+                                    {{ $selectedSection->name }}
                                 </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="text-xs sm:text-[13px] font-black text-indigo-600 dark:text-indigo-400 truncate flex items-center gap-1">
-                                        <span>خدمات کامل</span>
-                                        <span class="text-xs">←</span>
-                                    </div>
-                                    <div class="text-[10px] text-slate-400 dark:text-slate-500 font-bold truncate mt-0.5">
-                                        سایر دستگاه‌ها ({{ $categories->count() }})
-                                    </div>
+                                @endif
+                                <div class="text-xs font-black text-slate-900 dark:text-white truncate">
+                                    {{ $selectedCategory->name }}
                                 </div>
                             </div>
+                        </div>
+                        <button type="button" wire:click="backToCategories"
+                                class="shrink-0 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-bold transition active:scale-95">
+                            تغییر خدمت
                         </button>
-                        @endif
                     </div>
-                </div>
+                    @endif
 
-                {{-- Two Snapp-Style Service Rows (Normal vs Emergency) --}}
-                <div class="space-y-1.5 pt-0.5">
-                    {{-- Row 1: اعزام عادی --}}
-                    <div wire:click="setPriority('normal')"
-                         class="w-full p-3 rounded-2xl flex items-center justify-between cursor-pointer transition-all duration-150 {{ $priority === 'normal' ? 'bg-[#f0fdf4] dark:bg-emerald-950/25 border border-emerald-500/30 shadow-xs' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 border border-transparent' }}">
-                        
-                        {{-- Right in RTL: Icon + Title + Subtitle --}}
-                        <div class="flex items-center gap-3">
-                            <div class="w-11 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-xs">
-                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path>
-                                    <circle cx="7" cy="17" r="2"></circle>
-                                    <path d="M9 17h6"></path>
-                                    <circle cx="17" cy="17" r="2"></circle>
-                                </svg>
-                            </div>
-                            <div>
-                                <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                                    <span>{{ $platformName ?? 'اعزام عادی' }}</span>
-                                    @if($priority === 'normal')
-                                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                    @endif
-                                </div>
-                                <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">
-                                    به‌صرفه (نوبت استاندارد)
-                                </div>
+                    {{-- Problem Description & Brand/Model directly in Stage 3 --}}
+                    <div class="space-y-2">
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-700 dark:text-slate-200 mb-1">شرح مشکل یا درخواست شما</label>
+                            <textarea wire:model="problem_description" rows="2" placeholder="مشکل دستگاه را بنویسید یا از گزینه‌های آماده زیر انتخاب کنید..."
+                                      class="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-sans"></textarea>
+
+                            <div class="flex flex-wrap gap-1.5 mt-1.5">
+                                @foreach(['روشن نشدن', 'افت فشار', 'آبریزش', 'سردی آب', 'صدای پمپ', 'ارور برد', 'سرویس دوره‌ای'] as $symptom)
+                                <button type="button" wire:click="addProblemTag('{{ $symptom }}')"
+                                        class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-600 dark:bg-slate-800 dark:hover:bg-indigo-900/40 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 transition active:scale-95 font-sans">
+                                    + {{ $symptom }}
+                                </button>
+                                @endforeach
                             </div>
                         </div>
 
-                        {{-- Left in RTL: Price --}}
-                        <div class="text-left shrink-0">
-                            <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white font-sans">
-                                {{ number_format($baseFee) }} <span class="text-[10px] font-bold text-slate-500">تومان</span>
-                            </div>
+                        <div>
+                            <input type="text" wire:model="appliance_brand_model" placeholder="برند و مدل دستگاه (اختیاری - مثال: پکیج بوتان / اسپلیت ال‌جی)"
+                                   class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-sans">
                         </div>
                     </div>
 
-                    {{-- Row 2: اعزام فوری پلاس --}}
-                    <div wire:click="setPriority('emergency')"
-                         class="w-full p-3 rounded-2xl flex items-center justify-between cursor-pointer transition-all duration-150 {{ $priority === 'emergency' ? 'bg-[#f0fdf4] dark:bg-emerald-950/25 border border-emerald-500/30 shadow-xs' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 border border-transparent' }}">
-                        
-                        {{-- Right in RTL: Icon + Title + Subtitle --}}
-                        <div class="flex items-center gap-3">
-                            <div class="w-11 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-700/40 flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                                ⚡
-                            </div>
-                            <div>
-                                <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                                    <span>{{ ($platformName ?? '') . ' پلاس' }}</span>
-                                    @if($priority === 'emergency')
-                                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                    @endif
+                    {{-- Two Snapp-Style Service Rows (Normal vs Emergency) --}}
+                    <div class="space-y-1.5 pt-0.5">
+                        {{-- Row 1: اعزام عادی --}}
+                        <div wire:click="setPriority('normal')"
+                             class="w-full p-2.5 rounded-2xl flex items-center justify-between cursor-pointer transition-all duration-150 {{ $priority === 'normal' ? 'bg-[#f0fdf4] dark:bg-emerald-950/25 border border-emerald-500/30 shadow-xs' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 border border-transparent' }}">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-10 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-xs">
+                                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"></path>
+                                        <circle cx="7" cy="17" r="2"></circle>
+                                        <path d="M9 17h6"></path>
+                                        <circle cx="17" cy="17" r="2"></circle>
+                                    </svg>
                                 </div>
-                                <div class="text-[10px] sm:text-[11px] text-amber-600 dark:text-amber-400 font-bold mt-0.5">
-                                    ویژه (رسیدن زیر ۳۰ دقیقه)
+                                <div>
+                                    <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                                        <span>{{ $platformName ?? 'اعزام عادی' }}</span>
+                                        @if($priority === 'normal')
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                        @endif
+                                    </div>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">
+                                        به‌صرفه (نوبت استاندارد)
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-left shrink-0">
+                                <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white font-sans">
+                                    {{ number_format($baseFee) }} <span class="text-[10px] font-bold text-slate-500">تومان</span>
                                 </div>
                             </div>
                         </div>
 
-                        {{-- Left in RTL: Price --}}
-                        <div class="text-left shrink-0">
-                            <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white font-sans">
-                                {{ number_format($baseFee + 100000) }} <span class="text-[10px] font-bold text-slate-500">تومان</span>
+                        {{-- Row 2: اعزام فوری پلاس --}}
+                        <div wire:click="setPriority('emergency')"
+                             class="w-full p-2.5 rounded-2xl flex items-center justify-between cursor-pointer transition-all duration-150 {{ $priority === 'emergency' ? 'bg-[#f0fdf4] dark:bg-emerald-950/25 border border-emerald-500/30 shadow-xs' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 border border-transparent' }}">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-10 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-700/40 flex items-center justify-center text-xl shrink-0 shadow-xs">
+                                    ⚡
+                                </div>
+                                <div>
+                                    <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                                        <span>{{ ($platformName ?? '') . ' پلاس' }}</span>
+                                        @if($priority === 'emergency')
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                        @endif
+                                    </div>
+                                    <div class="text-[10px] text-amber-600 dark:text-amber-400 font-bold mt-0.5">
+                                        ویژه (رسیدن زیر ۳۰ دقیقه)
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-left shrink-0">
+                                <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white font-sans">
+                                    {{ number_format($baseFee + 100000) }} <span class="text-[10px] font-bold text-slate-500">تومان</span>
+                                </div>
                             </div>
                         </div>
                     </div>
+
+                    {{-- Divider --}}
+                    <div class="border-t border-slate-100 dark:border-slate-800"></div>
+
+                    {{-- Options & Promo Code Row --}}
+                    <div class="flex items-center justify-around py-0.5">
+                        <button type="button" wire:click="setSubTab('options')"
+                                class="flex-1 flex items-center justify-center gap-2 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                            <svg class="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="3" y1="12" x2="21" y2="12"></line>
+                                <line x1="3" y1="6" x2="21" y2="6"></line>
+                                <line x1="3" y1="18" x2="21" y2="18"></line>
+                            </svg>
+                            <span>جزئیات محل</span>
+                            @if(!empty($building_details))
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            @endif
+                        </button>
+
+                        <div class="w-px h-5 bg-slate-200 dark:bg-slate-700"></div>
+
+                        <button type="button" wire:click="setSubTab('discount')"
+                                class="flex-1 flex items-center justify-center gap-2 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                            <svg class="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                                <line x1="7" y1="7" x2="7.01" y2="7"></line>
+                            </svg>
+                            <span>کد تخفیف</span>
+                            @if(!empty($referral_code))
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            @endif
+                        </button>
+                    </div>
+
+                    {{-- Full-Width Primary Green Button --}}
+                    <div class="pt-0.5">
+                        <button type="button" wire:click="submitOrder"
+                                class="w-full py-3.5 sm:py-4 bg-[#00a651] hover:bg-[#009247] active:scale-[0.99] text-white font-black text-sm sm:text-base rounded-2xl transition-all flex items-center justify-center">
+                            <span>درخواست اعزام تکنسین ({{ $platformName ?? '' }})</span>
+                        </button>
+                    </div>
                 </div>
-
-                {{-- Divider --}}
-                <div class="border-t border-slate-100 dark:border-slate-800"></div>
-
-                {{-- Options & Promo Code Row (Exact Snapp Toolbar) --}}
-                <div class="flex items-center justify-around py-0.5">
-                    {{-- Right in RTL: گزینه‌های سفر / خدمت --}}
-                    <button type="button" wire:click="setSubTab('options')"
-                            class="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition">
-                        <svg class="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="3" y1="12" x2="21" y2="12"></line>
-                            <line x1="3" y1="6" x2="21" y2="6"></line>
-                            <line x1="3" y1="18" x2="21" y2="18"></line>
-                        </svg>
-                        <span>گزینه‌های خدمت</span>
-                        @if(!empty($building_details) || !empty($appliance_brand_model) || (!empty($problem_description) && $problem_description !== 'درخواست بررسی و کارشناسی فنی در محل'))
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        @endif
-                    </button>
-
-                    {{-- Vertical separator --}}
-                    <div class="w-px h-5 bg-slate-200 dark:bg-slate-700"></div>
-
-                    {{-- Left in RTL: کد تخفیف --}}
-                    <button type="button" wire:click="setSubTab('discount')"
-                            class="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition">
-                        <svg class="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
-                            <line x1="7" y1="7" x2="7.01" y2="7"></line>
-                        </svg>
-                        <span>کد تخفیف</span>
-                        @if(!empty($referral_code))
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        @endif
-                    </button>
-                </div>
-
-                {{-- Full-Width Primary Green Button --}}
-                <div class="pt-0.5">
-                    <button type="button" wire:click="submitOrder"
-                            class="w-full py-3.5 sm:py-4 bg-[#00a651] hover:bg-[#009247] active:scale-[0.99] text-white font-black text-sm sm:text-base rounded-2xl shadow-xl shadow-emerald-600/25 transition-all flex items-center justify-center">
-                        <span>درخواست اعزام تکنسین ({{ $platformName ?? '' }})</span>
-                    </button>
-                </div>
+                @endif
             </div>
             @endif
 
@@ -469,12 +584,16 @@
                             <div class="w-10 h-10 rounded-xl {{ $selectedCategoryId === $cat->id ? 'bg-indigo-100 dark:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200' : 'bg-white dark:bg-slate-700/80 shadow-xs' }} flex items-center justify-center text-xl shrink-0">
                                 {{ $cat->icon ?: '🛠️' }}
                             </div>
+                            @php
+                                $catSecName = $cat->section?->name ?? $cat->group?->section?->name;
+                                $catBaseToman = $cat->base_labor_fee ? round($cat->base_labor_fee / 10) : 350000;
+                            @endphp
                             <div class="min-w-0 flex-1">
                                 <div class="text-xs sm:text-[13px] font-black text-slate-800 dark:text-slate-100 truncate">
                                     {{ $cat->name }}
                                 </div>
                                 <div class="text-[10px] text-slate-400 dark:text-slate-500 font-bold truncate mt-0.5 font-sans">
-                                    {{ $cat->description ?: ($cat->base_fee ? 'شروع از ' . number_format($cat->base_fee) . ' ت' : 'اعزام فوری و استاندارد') }}
+                                    {{ $catSecName ? ($catSecName . ' • ') : '' }}{{ number_format($catBaseToman) }} ت
                                 </div>
                             </div>
                         </div>

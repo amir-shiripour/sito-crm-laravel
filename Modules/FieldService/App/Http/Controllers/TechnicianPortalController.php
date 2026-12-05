@@ -146,6 +146,34 @@ class TechnicianPortalController extends Controller
         $hasPendingContract = $technician && $technician->hasPendingContract();
         $verificationSubmitted = $technician && !empty($technician->meta['verification_submitted']);
 
+        $technicianAvatarUrl = null;
+        if ($technician) {
+            $techUser = $user ?: $technician->user;
+            if (!empty($techUser?->profile_photo_path)) {
+                $technicianAvatarUrl = $techUser->profile_photo_url;
+            } elseif (!empty($technician->avatar)) {
+                $technicianAvatarUrl = str_starts_with($technician->avatar, 'http')
+                    ? $technician->avatar
+                    : (str_starts_with($technician->avatar, 'storage/') || str_starts_with($technician->avatar, 'uploads/')
+                        ? asset($technician->avatar)
+                        : asset('storage/' . ltrim($technician->avatar, '/')));
+            }
+        }
+
+        $appLogoUrl = null;
+        if (class_exists(\Modules\Settings\Entities\Setting::class)) {
+            $appLogoVal = \Modules\Settings\Entities\Setting::where('key', 'app_logo')->value('value');
+            if (!empty($appLogoVal)) {
+                $appLogoUrl = str_starts_with($appLogoVal, 'http')
+                    ? $appLogoVal
+                    : (str_starts_with($appLogoVal, 'storage/') || str_starts_with($appLogoVal, 'uploads/')
+                        ? asset($appLogoVal)
+                        : asset('storage/' . ltrim($appLogoVal, '/')));
+            }
+        }
+
+        $technicianDisplayAvatarUrl = $technicianAvatarUrl ?: $appLogoUrl;
+
         return view('fieldservice::technician.index', compact(
             'mapConfig',
             'technician',
@@ -156,7 +184,9 @@ class TechnicianPortalController extends Controller
             'techSkills',
             'isPendingApproval',
             'hasPendingContract',
-            'verificationSubmitted'
+            'verificationSubmitted',
+            'technicianAvatarUrl',
+            'technicianDisplayAvatarUrl'
         ));
     }
 

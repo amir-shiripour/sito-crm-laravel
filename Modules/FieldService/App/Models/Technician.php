@@ -67,6 +67,29 @@ class Technician extends Model
         return trim("{$this->first_name} {$this->last_name}");
     }
 
+    /**
+     * Resolve the technician's own profile photo URL (user profile photo or technician avatar).
+     */
+    public function resolveAvatarUrl(): ?string
+    {
+        if (!empty($this->user?->profile_photo_path)) {
+            return $this->user->profile_photo_url;
+        }
+
+        if (!empty($this->avatar)) {
+            $val = (string) $this->avatar;
+            if (str_starts_with($val, 'http')) {
+                return $val;
+            }
+
+            return (str_starts_with($val, 'storage/') || str_starts_with($val, 'uploads/'))
+                ? asset($val)
+                : asset('storage/' . ltrim($val, '/'));
+        }
+
+        return null;
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
