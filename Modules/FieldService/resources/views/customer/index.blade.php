@@ -101,12 +101,12 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 scale-100"
          x-transition:leave-end="opacity-0 scale-95">
-        <div class="center-pin-wrapper relative flex flex-col items-center select-none -translate-y-4 pointer-events-none">
+        <div class="center-pin-wrapper relative flex flex-col items-center select-none -translate-y-4 pointer-events-none px-4 max-w-full">
             {{-- Floating status address pill above pin --}}
             <div :class="isMoving ? 'opacity-0 -translate-y-2 scale-95' : 'opacity-100 translate-y-0 scale-100'"
-                 class="transition-transform transition-opacity duration-150 ease-out mb-2 px-3.5 py-1.5 rounded-full bg-slate-900 dark:bg-slate-850 text-white text-[11px] font-bold shadow-lg border border-slate-700/80 flex items-center gap-2 whitespace-nowrap">
-                <span class="w-2 h-2 rounded-full" :class="isGeocoding ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'"></span>
-                <span x-text="selectedLocationLabel || 'محل اعزام تکنسین (نقشه را تنظیم کنید)'"></span>
+                 class="transition-transform transition-opacity duration-150 ease-out mb-2 px-3.5 py-1.5 rounded-2xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-lg border border-slate-700/80 flex items-center gap-2 max-w-[calc(100vw-2rem)] sm:max-w-md">
+                <span class="w-2 h-2 rounded-full shrink-0" :class="isGeocoding ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'"></span>
+                <span class="line-clamp-2 text-center leading-relaxed break-words" x-text="selectedLocationLabel || 'محل اعزام تکنسین (نقشه را تنظیم کنید)'"></span>
             </div>
             
             {{-- Snapp Blue Concentric Target Dot with Animated Wave --}}
