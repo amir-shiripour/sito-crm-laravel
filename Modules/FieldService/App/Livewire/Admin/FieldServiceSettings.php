@@ -35,6 +35,7 @@ class FieldServiceSettings extends Component
     public string $landing_announcement_text = 'پوشش سراسری اعزام تکنسین در کلیه شهرستان‌های مازندران';
     public string $landing_support_phone = '۰۱۱-۳۲۲۲۴۴۵۵';
     public bool $landing_show_tech_count = true;
+    public bool $allow_order_for_other = false;
 
     public function mount()
     {
@@ -56,6 +57,7 @@ class FieldServiceSettings extends Component
         $this->landing_announcement_text  = FieldServiceSetting::get('landing_announcement_text', 'پوشش سراسری اعزام تکنسین در کلیه شهرستان‌های مازندران');
         $this->landing_support_phone      = FieldServiceSetting::get('landing_support_phone', '۰۱۱-۳۲۲۲۴۴۵۵');
         $this->landing_show_tech_count    = (bool) FieldServiceSetting::get('landing_show_tech_count', true);
+        $this->allow_order_for_other      = (bool) FieldServiceSetting::get('allow_order_for_other', false);
 
         // Coverage initialization
         $this->covered_provinces = FieldServiceSetting::getCoveredProvinces();
@@ -141,6 +143,7 @@ class FieldServiceSettings extends Component
         FieldServiceSetting::set('landing_announcement_text', $this->landing_announcement_text, 'frontend');
         FieldServiceSetting::set('landing_support_phone', $this->landing_support_phone, 'frontend');
         FieldServiceSetting::set('landing_show_tech_count', $this->landing_show_tech_count, 'frontend');
+        FieldServiceSetting::set('allow_order_for_other', $this->allow_order_for_other, 'frontend');
 
         $this->dispatch('notify', [
             'type' => 'success',

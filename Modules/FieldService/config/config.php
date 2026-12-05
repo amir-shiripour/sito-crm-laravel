@@ -55,7 +55,7 @@ return [
             ],
             'map_ir' => [
                 'name'      => 'مپ (Map.ir)',
-                'tile_url'  => 'https://map.ir/shiveh/xyz/1.0.0/clark@2x/{z}/{x}/{y}.png',
+                'tile_url'  => 'https://map.ir/shiveh',
                 'api_key'   => env('MAP_IR_API_KEY', ''),
                 'max_zoom'  => 19,
             ],

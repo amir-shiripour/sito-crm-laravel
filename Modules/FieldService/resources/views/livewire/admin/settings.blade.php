@@ -265,6 +265,14 @@
                         <span class="mr-3 text-xs font-bold text-gray-700 dark:text-gray-300 font-sans">نمایش زنده تعداد تکنسین‌های آنلاین در رادار لندینگ</span>
                     </label>
                 </div>
+
+                <div class="sm:col-span-2 flex items-center gap-3 pt-2">
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" wire:model="allow_order_for_other" class="sr-only peer">
+                        <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+                        <span class="mr-3 text-xs font-bold text-gray-700 dark:text-gray-300 font-sans">فعال‌سازی امکان ثبت درخواست «برای دیگری» در پنل مشتری</span>
+                    </label>
+                </div>
             </div>
         </div>
 

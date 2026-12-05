@@ -165,6 +165,7 @@
             </button>
 
             {{-- Element 2 (Center): Segmented Capsule (Step 1-3) OR Live Tracking ETA Capsule (Step 4) --}}
+            @if(!empty($allowOrderForOther))
             <template x-if="currentStep < 4">
                 <div class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl rounded-full p-1 border border-slate-200/80 dark:border-slate-800 flex items-center font-sans shrink-0">
                     <button type="button" @click="orderFor = 'other'; $dispatch('set-order-for', 'other')"
@@ -179,6 +180,7 @@
                     </button>
                 </div>
             </template>
+            @endif
             <template x-if="currentStep === 4">
                 <div @click="toggleSheet()"
                      class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl rounded-full px-3.5 sm:px-4 py-1.5 sm:py-2 border border-slate-200/80 dark:border-slate-800 flex items-center gap-2 font-sans shrink-0 cursor-pointer hover:border-indigo-400 transition-all active:scale-95">
@@ -531,21 +533,27 @@
                 <button type="button" @click="searchModalOpen = false" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">✕</button>
             </div>
 
-            <div>
-                <input type="text" x-model="searchQuery" @input="performPlaceSearch()" placeholder="نام خیابان، میدان یا محله در مازندران..."
-                       class="w-full h-12 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-sans text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <div class="relative">
+                <input type="text" x-model="searchQuery" @input.debounce.300ms="performPlaceSearch()" placeholder="نام شهر، خیابان، میدان یا محله را وارد کنید..."
+                       class="w-full h-12 px-4 pl-10 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-sans text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <div x-show="isSearchingPlaces" x-cloak class="absolute left-3.5 top-3.5 text-indigo-600 dark:text-indigo-400">
+                    <svg class="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                </div>
             </div>
 
-            <div class="space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar">
-                <template x-for="place in searchResults" :key="place.name">
+            <div class="space-y-1.5 max-h-64 overflow-y-auto custom-scrollbar">
+                <template x-for="(place, idx) in searchResults" :key="place.lat + '_' + place.lng + '_' + idx">
                     <button type="button" @click="selectPlace(place)"
-                            class="w-full text-right p-3 rounded-xl hover:bg-indigo-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-between text-xs transition">
-                        <span class="font-bold" x-text="place.name"></span>
-                        <span class="text-slate-400 text-[10px]" x-text="place.city"></span>
+                            class="w-full text-right p-3 rounded-xl hover:bg-indigo-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-between gap-2 text-xs transition border border-transparent hover:border-indigo-200/70 dark:hover:border-slate-700">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-bold truncate" x-text="place.name"></div>
+                            <div x-show="place.address && place.address !== place.name" class="text-[11px] text-slate-400 dark:text-slate-500 truncate mt-0.5" x-text="place.address"></div>
+                        </div>
+                        <span x-show="place.city" class="shrink-0 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 text-[10px] font-bold" x-text="place.city"></span>
                     </button>
                 </template>
-                <div x-show="searchResults.length === 0" class="text-xs text-slate-400 text-center py-4">
-                    نام محله، خیابان یا میدان مورد نظر خود را تایپ کنید.
+                <div x-show="!isSearchingPlaces && searchResults.length === 0" class="text-xs text-slate-400 text-center py-4">
+                    موردی یافت نشد. نام خیابان، میدان یا شهر دیگری را امتحان کنید.
                 </div>
             </div>
 
@@ -556,6 +564,7 @@
     @livewire('fieldservice::customer-auth-modal')
 
     {{-- Leaflet Map & App Handler Script --}}
+    @include('fieldservice::partials.leaflet-tile-helper')
     <script>
         document.addEventListener('livewire:init', () => {
             if (window.Livewire && window.Livewire.hook) {
@@ -637,6 +646,8 @@
                 searchModalOpen: false,
                 searchQuery: '',
                 searchResults: [],
+                isSearchingPlaces: false,
+                _searchAbortController: null,
 
                 // Confirmed Origin on Map
                 isOriginConfirmed: !!activeOrder,
@@ -729,7 +740,7 @@
 
                     // Add map tile layer (Hardware Accelerated & Nationwide Coverage):
                     const subdomains = this.config.subdomains || ['a', 'b', 'c'];
-                    L.tileLayer(this.config.tile_url, {
+                    window.createFieldServiceTileLayer(this.config, {
                         maxZoom: this.config.max_zoom || 19,
                         minZoom: this.config.min_zoom || 10,
                         subdomains: subdomains,
@@ -857,6 +868,9 @@
 
                     window.addEventListener('open-search-modal', () => {
                         this.searchModalOpen = true;
+                        if (!this.searchQuery.trim()) {
+                            this.searchResults = this.getDefaultPlaceSuggestions();
+                        }
                     });
 
                     window.addEventListener('center-map-on-coords', (e) => {
@@ -933,31 +947,95 @@
                     this.addressesModalOpen = false;
                 },
 
-                performPlaceSearch() {
-                    const q = this.searchQuery.trim().toLowerCase();
+                getDefaultPlaceSuggestions() {
+                    const list = [];
+                    if (Array.isArray(this.savedAddresses)) {
+                        this.savedAddresses.forEach(addr => {
+                            if (addr.lat && addr.lng) {
+                                list.push({
+                                    name: addr.title || addr.address,
+                                    address: addr.address || '',
+                                    city: addr.city || this.currentCity || '',
+                                    lat: parseFloat(addr.lat),
+                                    lng: parseFloat(addr.lng),
+                                });
+                            }
+                        });
+                    }
+                    if (this.cities && typeof this.cities === 'object') {
+                        Object.entries(this.cities).forEach(([cityName, coords]) => {
+                            if (coords && coords.lat && coords.lng) {
+                                list.push({
+                                    name: `مرکز شهر ${cityName}`,
+                                    address: cityName,
+                                    city: cityName,
+                                    lat: parseFloat(coords.lat),
+                                    lng: parseFloat(coords.lng),
+                                });
+                            }
+                        });
+                    }
+                    return list.slice(0, 8);
+                },
+
+                async performPlaceSearch() {
+                    const q = this.searchQuery.trim();
+                    if (this._searchAbortController) {
+                        this._searchAbortController.abort();
+                        this._searchAbortController = null;
+                    }
+
                     if (!q) {
-                        this.searchResults = [];
+                        this.isSearchingPlaces = false;
+                        this.searchResults = this.getDefaultPlaceSuggestions();
                         return;
                     }
 
-                    const samplePlaces = [
-                        { name: 'میدان جهاد (اوقاف)', city: 'بابل', lat: 36.5444, lng: 52.6780 },
-                        { name: 'خیابان شریعتی', city: 'بابل', lat: 36.5490, lng: 52.6820 },
-                        { name: 'میدان باغ فردوس', city: 'بابل', lat: 36.5410, lng: 52.6740 },
-                        { name: 'بلوار جانبازان', city: 'بابل', lat: 36.5560, lng: 52.6680 },
-                        { name: 'میدان ساعت', city: 'ساری', lat: 36.5659, lng: 53.0586 },
-                        { name: 'بلوار خزر', city: 'ساری', lat: 36.5750, lng: 53.0700 },
-                        { name: 'میدان ۱۷ شهریور', city: 'آمل', lat: 36.4676, lng: 52.3507 },
-                        { name: 'بلوار امام رضا', city: 'آمل', lat: 36.4750, lng: 52.3600 },
-                    ];
+                    const lowerQ = q.toLowerCase();
+                    const localDefaults = this.getDefaultPlaceSuggestions().filter(p =>
+                        p.name.toLowerCase().includes(lowerQ) ||
+                        (p.city && p.city.toLowerCase().includes(lowerQ)) ||
+                        (p.address && p.address.toLowerCase().includes(lowerQ))
+                    );
 
-                    this.searchResults = samplePlaces.filter(p => p.name.toLowerCase().includes(q) || p.city.toLowerCase().includes(q));
+                    if (q.length < 2) {
+                        this.isSearchingPlaces = false;
+                        this.searchResults = localDefaults;
+                        return;
+                    }
+
+                    this.searchResults = localDefaults;
+                    this.isSearchingPlaces = true;
+                    this._searchAbortController = new AbortController();
+
+                    try {
+                        const center = rawMap ? rawMap.getCenter() : { lat: 36.5444, lng: 52.6780 };
+                        const url = `{{ route('fieldservice.api.search_places') }}?q=${encodeURIComponent(q)}&lat=${center.lat}&lng=${center.lng}`;
+                        const res = await fetch(url, { signal: this._searchAbortController.signal });
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (Array.isArray(data.results)) {
+                                this.searchResults = data.results.length > 0 ? data.results : localDefaults;
+                            }
+                        }
+                    } catch (e) {
+                        if (e.name !== 'AbortError') {
+                            this.searchResults = localDefaults;
+                        }
+                    } finally {
+                        this.isSearchingPlaces = false;
+                    }
                 },
 
                 selectPlace(place) {
+                    this.userMovedMap = true;
                     this.map.setView([place.lat, place.lng], 16, { animate: true });
-                    this.selectedLocationLabel = `مازندران، ${place.city} - ${place.name}`;
-                    this.currentCity = place.city;
+                    this.selectedLocationLabel = place.address && place.address !== place.name
+                        ? place.address
+                        : `${place.city ? place.city + '، ' : ''}${place.name}`;
+                    if (place.city) {
+                        this.currentCity = place.city;
+                    }
                     this.searchModalOpen = false;
                     this.searchQuery = '';
                 },
@@ -994,10 +1072,13 @@
 
                     this.isGeocoding = true;
 
-                    // Fast debounce (250ms) after drag ends: eliminates lagging & queued requests
+                    // Fast debounce (150ms) after drag ends + 4.5s timeout guard
                     this._geocodeTimeout = setTimeout(async () => {
                         this._abortController = new AbortController();
                         const signal = this._abortController.signal;
+                        const fetchTimer = setTimeout(() => {
+                            if (this._abortController) this._abortController.abort();
+                        }, 4500);
 
                         try {
                             const res = await fetch(`/fieldservice/api/reverse-geocode?lat=${lat}&lng=${lng}`, { signal });
@@ -1020,19 +1101,41 @@
                                 this.selectedLocationLabel = `مازندران، ${this.currentCity}`;
                             }
                         } finally {
+                            clearTimeout(fetchTimer);
                             this.isGeocoding = false;
                         }
-                    }, 250);
+                    }, 150);
+                },
+
+                async fallbackIpLocate(silent = false, reasonText = null) {
+                    try {
+                        const res = await fetch('{{ route('fieldservice.api.ip_location') }}');
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data && data.lat && data.lng) {
+                                const lat = Number(Number(data.lat).toFixed(6));
+                                const lng = Number(Number(data.lng).toFixed(6));
+                                if (rawMap) {
+                                    rawMap.setView([lat, lng], data.source === 'ip' ? 14 : 13, { animate: true });
+                                }
+                                this.onLocationChanged(lat, lng);
+                            }
+                        }
+                    } catch (e) {}
+
+                    if (!silent && reasonText) {
+                        this.selectedLocationLabel = reasonText;
+                    }
                 },
 
                 locateMe(silent = false, allowLowAccuracyFallback = true) {
                     if (!navigator.geolocation) {
-                        if (!silent) alert('مرورگر شما از قابلیت مکان‌یابی پشتیبانی نمی‌کند.');
+                        this.fallbackIpLocate(silent, 'موقعیت حدودی با شبکه دریافت شد (مرورگر فاقد GPS است).');
                         return;
                     }
 
                     if (window.isSecureContext === false) {
-                        if (!silent) alert('مرورگر برای دسترسی به موقعیت مکانی نیازمند اتصال امن (HTTPS) یا localhost است.');
+                        this.fallbackIpLocate(silent, 'برای GPS دقیق اتصال امن (HTTPS) لازم است؛ محدوده حدودی نمایش داده شد.');
                         return;
                     }
 
@@ -1042,8 +1145,8 @@
 
                     this.isLocating = true;
                     const options = allowLowAccuracyFallback
-                        ? { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
-                        : { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 };
+                        ? { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
+                        : { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 };
 
                     navigator.geolocation.getCurrentPosition(
                         (pos) => {
@@ -1053,8 +1156,9 @@
                             }
                             const lat = Number(pos.coords.latitude.toFixed(6));
                             const lng = Number(pos.coords.longitude.toFixed(6));
+                            const zoom = pos.coords.accuracy && pos.coords.accuracy <= 100 ? 17 : 15;
                             if (rawMap) {
-                                rawMap.setView([lat, lng], Math.max(rawMap.getZoom(), 16), { animate: true });
+                                rawMap.setView([lat, lng], Math.max(rawMap.getZoom(), zoom), { animate: true });
                             }
                             this.onLocationChanged(lat, lng);
                         },
@@ -1067,9 +1171,9 @@
                             this.isLocating = false;
                             if (!silent) {
                                 if (err.code === 1) {
-                                    alert('دسترسی به موقعیت مکانی در مرورگر مسدود است. لطفاً مجوز Location را تایید کنید.');
+                                    this.fallbackIpLocate(false, 'مجوز Location در مرورگر مسدود است؛ لطفاً دسترسی را تأیید کنید.');
                                 } else {
-                                    alert('دسترسی به موقعیت مکانی داده نشد یا GPS خاموش است.');
+                                    this.fallbackIpLocate(false, 'GPS دقیق در دسترس نیست؛ موقعیت تقریبی نمایش داده شد.');
                                 }
                             }
                         },

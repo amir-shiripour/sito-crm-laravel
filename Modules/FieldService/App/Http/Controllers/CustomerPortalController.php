@@ -41,6 +41,7 @@ class CustomerPortalController extends Controller
 
         $appLogoUrl = FieldServiceSetting::getAppLogoUrl();
         $activeTechAvatarUrl = $activeOrder?->technician?->resolveAvatarUrl();
+        $allowOrderForOther = (bool) FieldServiceSetting::get('allow_order_for_other', false);
 
         // Dynamically fetch active covered cities with coordinates from FieldServiceSettings
         $coveredCities = FieldServiceSetting::getCoveredCitiesWithCoords();
@@ -54,6 +55,7 @@ class CustomerPortalController extends Controller
             'activeOrder',
             'appLogoUrl',
             'activeTechAvatarUrl',
+            'allowOrderForOther',
             'coveredCities',
             'mazandaranCities'
         ));

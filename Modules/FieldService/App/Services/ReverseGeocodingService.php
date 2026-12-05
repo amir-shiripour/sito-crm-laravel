@@ -32,7 +32,7 @@ class ReverseGeocodingService
         }
 
         // Cache coordinates lookup for 24 hours rounded to 4 decimals (~11m precision) for ultra-fast response
-        $cacheKey = 'fs_geo_rev_' . round($lat, 4) . '_' . round($lng, 4);
+        $cacheKey = 'fs_geo_rev_v4_' . round($lat, 4) . '_' . round($lng, 4);
 
         return Cache::remember($cacheKey, 86400, function () use ($lat, $lng) {
             // 1. Try Neshan Reverse API if configured
@@ -44,7 +44,7 @@ class ReverseGeocodingService
                 }
             }
 
-            // 2. Try Map.ir Reverse API if configured
+            // 2. Try Map.ir + OSM parallel Reverse API if configured
             $mapIrKey = FieldServiceSetting::get('map_map_ir_api_key', config('services.map_ir.api_key', env('MAP_IR_API_KEY', '')));
             if (!empty($mapIrKey)) {
                 $mapIrResult = $this->queryMapIr($lat, $lng, $mapIrKey);
@@ -128,48 +128,191 @@ class ReverseGeocodingService
     }
 
     /**
-     * Query Map.ir Reverse Geocoding API.
+     * Query Map.ir Reverse Geocoding API in parallel with OSM Nominatim for fast alley/neighbourhood enrichment.
      */
     protected function queryMapIr(float $lat, float $lng, string $apiKey): ?array
     {
         try {
-            $response = Http::timeout(4)
-                ->withHeaders(['x-api-key' => $apiKey])
-                ->get("https://map.ir/reverse?lat={$lat}&lon={$lng}");
+            $responses = Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => [
+                $pool->as('mapir')
+                    ->timeout(2.2)
+                    ->withHeaders(['x-api-key' => $apiKey])
+                    ->get("https://map.ir/reverse?lat={$lat}&lon={$lng}"),
+                $pool->as('osm')
+                    ->timeout(2.2)
+                    ->withHeaders([
+                        'User-Agent'      => 'LaravelCRM-FieldService/1.0',
+                        'Accept-Language' => 'fa',
+                    ])
+                    ->get("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={$lat}&lon={$lng}&accept-language=fa&zoom=18&addressdetails=1&countrycodes=ir"),
+            ]);
 
-            if ($response->successful()) {
-                $data = $response->json();
-                $city = $data['city'] ?? 'بابل';
-                $cleanCity = preg_replace('/^شهر\s+/', '', trim($city));
+            $mapirRes = $responses['mapir'] ?? null;
+            $osmRes = $responses['osm'] ?? null;
+
+            $osmData = ($osmRes instanceof \Illuminate\Http\Client\Response && $osmRes->successful())
+                ? $osmRes->json()
+                : null;
+            if (!is_array($osmData)) {
+                $osmData = null;
+            }
+
+            if ($mapirRes instanceof \Illuminate\Http\Client\Response && $mapirRes->successful()) {
+                $data = $mapirRes->json();
+                if (!is_array($data) || empty($data)) {
+                    return $osmData ? $this->formatFromOsmData($lat, $lng, $osmData) : null;
+                }
+
+                $province = trim((string)($data['province'] ?? 'مازندران'));
+                $county = trim((string)($data['county'] ?? ''));
+                $rawCity = trim((string)($data['city'] ?? ($data['village'] ?? ($county ?: 'بابل'))));
+                $cleanCity = trim((string)preg_replace('/^(شهر|شهرستان)\s+/u', '', $rawCity));
+                if ($cleanCity === '') {
+                    $cleanCity = $this->resolveClosestCity($lat, $lng);
+                }
+
+                $neighbourhood = trim((string)($data['neighbourhood'] ?? ''));
+                $primary = trim((string)($data['primary'] ?? ''));
+                $penult = trim((string)($data['penult'] ?? ''));
+                $last = trim((string)($data['last'] ?? ''));
+                $secondary = trim((string)($data['secondary'] ?? ''));
+                $poi = trim((string)($data['poi'] ?? ''));
+                $name = trim((string)($data['name'] ?? ''));
+
+                $ignoreTokens = array_filter([
+                    $cleanCity,
+                    "شهر {$cleanCity}",
+                    $rawCity,
+                    $county,
+                    "شهرستان {$county}",
+                    $province,
+                    "استان {$province}",
+                    'ایران',
+                    'بخش مرکزی',
+                ]);
+
+                $isUseful = function (string $val) use ($ignoreTokens): bool {
+                    if ($val === '' || in_array($val, $ignoreTokens, true)) {
+                        return false;
+                    }
+                    if (preg_match('/^منطقه\s+\d+$/u', $val)) {
+                        return false;
+                    }
+                    return true;
+                };
+
                 $parts = ["شهر {$cleanCity}"];
+                $cleanNeighbourhood = $isUseful($neighbourhood) ? $neighbourhood : '';
 
-                if (!empty($data['neighbourhood'])) {
-                    $parts[] = $data['neighbourhood'];
-                }
-                if (!empty($data['primary'])) {
-                    $parts[] = $data['primary'];
-                }
-                if (!empty($data['secondary'])) {
-                    $parts[] = $data['secondary'];
-                }
-                if (!empty($data['poi'])) {
-                    $parts[] = $data['poi'];
+                // Use parallel OSM response if Map.ir missed exact alley (`last`) or `neighbourhood`
+                $osmRoad = '';
+                $osmNeighbourhood = '';
+                if ((!$isUseful($last) || $cleanNeighbourhood === '') && is_array($osmData)) {
+                    $osmAddr = $osmData['address'] ?? [];
+                    $candidateRoad = trim((string)($osmAddr['road'] ?? ($osmAddr['pedestrian'] ?? ($osmAddr['footway'] ?? ''))));
+                    if ($isUseful($candidateRoad)) {
+                        $osmRoad = $candidateRoad;
+                    }
+                    $candidateNb = trim((string)($osmAddr['neighbourhood'] ?? ($osmAddr['quarter'] ?? ($osmAddr['suburb'] ?? ''))));
+                    if ($isUseful($candidateNb)) {
+                        $osmNeighbourhood = $candidateNb;
+                    }
                 }
 
-                $fullText = $this->toPersianNumbers(implode('، ', array_unique($parts)));
+                if ($cleanNeighbourhood === '' && $osmNeighbourhood !== '') {
+                    $cleanNeighbourhood = $osmNeighbourhood;
+                }
+
+                if ($cleanNeighbourhood !== '') {
+                    $parts[] = $cleanNeighbourhood;
+                }
+                if ($isUseful($primary)) {
+                    $parts[] = $primary;
+                }
+                if ($isUseful($secondary)) {
+                    $parts[] = $secondary;
+                }
+                if ($isUseful($penult)) {
+                    $parts[] = $penult;
+                }
+                if ($isUseful($last)) {
+                    $parts[] = $last;
+                }
+
+                // Fallback: extract street segments from full `address` if structured fields were empty
+                if (count($parts) === 1 && !empty($data['address'])) {
+                    $rawSegments = preg_split('/[،,]+/u', (string)$data['address']);
+                    foreach ($rawSegments as $seg) {
+                        $seg = trim((string)$seg);
+                        if ($isUseful($seg)) {
+                            $parts[] = $seg;
+                        }
+                    }
+                }
+
+                if ($osmRoad !== '' && !in_array($osmRoad, $parts, true)) {
+                    $parts[] = $osmRoad;
+                }
+
+                $cleanPoi = $isUseful($poi) ? $poi : ($isUseful($name) ? $name : '');
+                if ($cleanPoi !== '') {
+                    $parts[] = $cleanPoi;
+                }
+
+                $parts = array_values(array_unique(array_filter(array_map('trim', $parts))));
+                $fullText = $this->toPersianNumbers(implode('، ', $parts));
+
+                $shortCandidates = array_values(array_filter([
+                    $isUseful($last) ? $last : null,
+                    $osmRoad !== '' ? $osmRoad : null,
+                    $isUseful($secondary) ? $secondary : null,
+                    $isUseful($penult) ? $penult : null,
+                    $isUseful($primary) ? $primary : null,
+                    $cleanNeighbourhood !== '' ? $cleanNeighbourhood : null,
+                ]));
+                $fallbackShort = count($parts) > 1 ? end($parts) : $cleanCity;
+                $shortText = $this->toPersianNumbers($shortCandidates[0] ?? $fallbackShort);
 
                 return [
                     'formatted_address' => $fullText,
-                    'short_address'     => $this->toPersianNumbers($data['secondary'] ?? ($data['primary'] ?? $cleanCity)),
+                    'short_address'     => $shortText,
                     'city'              => $cleanCity,
-                    'province'          => $data['province'] ?? 'مازندران',
-                    'neighbourhood'     => $data['neighbourhood'] ?? '',
-                    'place'             => $data['poi'] ?? '',
-                    'provider'          => 'map_ir',
+                    'province'          => $province ?: 'مازندران',
+                    'neighbourhood'     => $cleanNeighbourhood,
+                    'place'             => $cleanPoi,
+                    'provider'          => $osmRoad !== '' ? 'map_ir+osm' : 'map_ir',
                 ];
+            }
+
+            if ($osmData) {
+                return $this->formatFromOsmData($lat, $lng, $osmData);
             }
         } catch (\Throwable $e) {
             Log::warning('Map.ir Reverse Geocode failed: ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
+    /**
+     * Query raw OpenStreetMap Nominatim reverse endpoint.
+     */
+    protected function queryOsmRaw(float $lat, float $lng): ?array
+    {
+        try {
+            $response = Http::timeout(4.5)
+                ->withHeaders([
+                    'User-Agent'      => 'LaravelCRM-FieldService/1.0',
+                    'Accept-Language' => 'fa',
+                ])
+                ->get("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={$lat}&lon={$lng}&accept-language=fa&zoom=18&addressdetails=1&countrycodes=ir");
+
+            if ($response->successful()) {
+                $json = $response->json();
+                return is_array($json) ? $json : null;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('OSM reverse geocoding failed: ' . $e->getMessage());
         }
 
         return null;
@@ -180,21 +323,7 @@ class ReverseGeocodingService
      */
     protected function synthesizeAddress(float $lat, float $lng): array
     {
-        $nominatimData = null;
-        try {
-            $response = Http::timeout(2.5)
-                ->withHeaders([
-                    'User-Agent'      => 'LaravelCRM-FieldService/1.0',
-                    'Accept-Language' => 'fa',
-                ])
-                ->get("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={$lat}&lon={$lng}&accept-language=fa&zoom=18&addressdetails=1&countrycodes=ir");
-
-            if ($response->successful()) {
-                $nominatimData = $response->json();
-            }
-        } catch (\Throwable $e) {
-            Log::warning('OSM reverse geocoding failed: ' . $e->getMessage());
-        }
+        $nominatimData = $this->queryOsmRaw($lat, $lng);
 
         return $this->formatFromOsmData($lat, $lng, $nominatimData);
     }
@@ -218,20 +347,28 @@ class ReverseGeocodingService
         // 2. Exact Street / Alley under the pin (ALWAYS from the exact coordinate!)
         $street = $addr['road'] ?? ($addr['pedestrian'] ?? ($addr['footway'] ?? ($data['name'] ?? '')));
 
-        // 3. Neighbourhood: match spatial polygon or OSM suburb
-        $neighbourhood = $this->resolveNeighbourhood($lat, $lng, $addr['suburb'] ?? ($addr['neighbourhood'] ?? ''));
+        // 3. Neighbourhood: prefer actual OSM neighbourhood/quarter before spatial bounding box fallback
+        $osmNb = $addr['neighbourhood'] ?? ($addr['quarter'] ?? ($addr['suburb'] ?? ''));
+        $neighbourhood = $this->resolveNeighbourhood($lat, $lng, $osmNb);
 
         // 4. Main connecting arterial corridor (Boulevard / Avenue)
         $mainCorridor = $this->resolveMainCorridor($street, $lat, $lng);
 
+        $resolvedProvince = $addr['state'] ?? ($addr['province'] ?? 'مازندران');
+        $resolvedProvince = trim((string)preg_replace('/^استان\s+/u', '', trim($resolvedProvince)));
+
         // 5. Landmark / POI: only if specifically at this street/intersection or tagged by OSM
         $poi = $this->resolveStreetPoi($street, $lat, $lng);
         if (empty($poi)) {
-            $rawPoi = $addr['amenity'] ?? ($addr['shop'] ?? ($addr['building'] ?? ($addr['office'] ?? '')));
-            if (!empty($rawPoi)) {
+            $rawPoi = trim((string)($addr['amenity'] ?? ($addr['shop'] ?? ($addr['building'] ?? ($addr['office'] ?? '')))));
+            if ($rawPoi !== '') {
                 $poi = $rawPoi;
-            } elseif (!empty($data['name']) && $data['name'] !== $street && $data['name'] !== $city && !str_contains($data['name'], 'بابل')) {
-                $poi = $data['name'];
+            } elseif (!empty($data['name'])) {
+                $candidateName = trim((string)$data['name']);
+                $ignoreOsm = [$street, $city, "شهر {$city}", $resolvedProvince, 'ایران'];
+                if (!in_array($candidateName, $ignoreOsm, true) && !str_contains($candidateName, $city)) {
+                    $poi = $candidateName;
+                }
             }
         }
 
@@ -262,9 +399,6 @@ class ReverseGeocodingService
 
         $fullAddress = $this->toPersianNumbers(implode('، ', array_unique($parts)));
         $shortAddress = $this->toPersianNumbers($street ?: ($mainCorridor ?: ($neighbourhood ?: $city)));
-
-        $resolvedProvince = $addr['state'] ?? ($addr['province'] ?? 'مازندران');
-        $resolvedProvince = preg_replace('/^استان\s+/u', '', trim($resolvedProvince));
 
         return [
             'formatted_address' => $fullAddress,
@@ -302,7 +436,14 @@ class ReverseGeocodingService
      */
     protected function resolveNeighbourhood(float $lat, float $lng, ?string $osmSuburb): string
     {
-        // Babol neighborhoods
+        if (!empty($osmSuburb)) {
+            $cleaned = trim((string)preg_replace('/^(منطقه\s+\d+|بخش\s+مرکزی)$/u', '', trim($osmSuburb)));
+            if ($cleaned !== '') {
+                return $cleaned;
+            }
+        }
+
+        // Babol approximate neighborhoods fallback when OSM has none
         if ($lat >= 36.5430 && $lat <= 36.5495 && $lng >= 52.6690 && $lng <= 52.6785) {
             return 'لر محله';
         }
@@ -325,11 +466,6 @@ class ReverseGeocodingService
             return 'کشوری';
         }
 
-        if (!empty($osmSuburb)) {
-            $cleaned = preg_replace('/^(منطقه\s+\d+|بخش\s+مرکزی)$/u', '', trim($osmSuburb));
-            return $cleaned ?: '';
-        }
-
         return '';
     }
 
@@ -339,7 +475,7 @@ class ReverseGeocodingService
     protected function resolveMainCorridor(string $street, float $lat, float $lng): string
     {
         // Babol corridors
-        if (str_contains($street, 'مدرس') || str_contains($street, 'نیایش') || str_contains($street, 'قائم') || str_contains($street, 'حافظ')) {
+        if (str_contains($street, 'مدرس') || str_contains($street, 'نیایش') || str_contains($street, 'حافظ')) {
             return $street !== 'بلوار مدرس' ? 'بلوار مدرس' : '';
         }
         if (str_contains($street, 'شریعتی') || str_contains($street, 'جهاد')) {
@@ -397,5 +533,231 @@ class ReverseGeocodingService
              sin($dLng / 2) * sin($dLng / 2);
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
         return $earthRadius * $c;
+    }
+
+    /**
+     * Forward geocode / place search for address autocomplete.
+     *
+     * @return array<int, array{name: string, address: string, city: string, lat: float, lng: float}>
+     */
+    public function search(string $query, ?float $lat = null, ?float $lng = null): array
+    {
+        $term = trim($query);
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+
+        $biasLat = $lat ?? 36.5444;
+        $biasLng = $lng ?? 52.6780;
+        $cacheKey = 'fs_geo_search_' . md5($term . '_' . round($biasLat, 2) . '_' . round($biasLng, 2));
+
+        return Cache::remember($cacheKey, 600, function () use ($term, $biasLat, $biasLng) {
+            $results = [];
+
+            // 1. Try Neshan Search API if configured
+            $neshanKey = FieldServiceSetting::get('map_neshan_api_key', config('services.neshan.api_key', env('NESHAN_API_KEY', '')));
+            if (!empty($neshanKey)) {
+                $results = $this->searchNeshan($term, $biasLat, $biasLng, $neshanKey);
+            }
+
+            // 2. Try Map.ir Search API if configured and Neshan returned nothing
+            if (empty($results)) {
+                $mapIrKey = FieldServiceSetting::get('map_map_ir_api_key', config('services.map_ir.api_key', env('MAP_IR_API_KEY', '')));
+                if (!empty($mapIrKey)) {
+                    $results = $this->searchMapIr($term, $biasLat, $biasLng, $mapIrKey);
+                }
+            }
+
+            // 3. Fallback to OpenStreetMap Nominatim
+            if (empty($results)) {
+                $results = $this->searchNominatim($term, $biasLat, $biasLng);
+            }
+
+            // 4. Merge local covered cities & known landmarks
+            $localMatches = $this->searchLocalPlaces($term);
+            $merged = array_merge($results, $localMatches);
+
+            // Deduplicate by rounded coords + name
+            $seen = [];
+            $unique = [];
+            foreach ($merged as $item) {
+                $key = round($item['lat'], 4) . '_' . round($item['lng'], 4) . '_' . mb_strtolower($item['name']);
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $unique[] = $item;
+                if (count($unique) >= 10) {
+                    break;
+                }
+            }
+
+            return $unique;
+        });
+    }
+
+    protected function searchNeshan(string $term, float $lat, float $lng, string $apiKey): array
+    {
+        try {
+            $response = Http::timeout(4)
+                ->withHeaders(['Api-Key' => $apiKey])
+                ->get('https://api.neshan.org/v1/search', [
+                    'term' => $term,
+                    'lat'  => $lat,
+                    'lng'  => $lng,
+                ]);
+
+            if ($response->successful()) {
+                $items = $response->json('items', []);
+                $out = [];
+                foreach ($items as $item) {
+                    $loc = $item['location'] ?? null;
+                    if (!$loc || !isset($loc['y'], $loc['x'])) {
+                        continue;
+                    }
+                    $region = $item['region'] ?? '';
+                    $city = '';
+                    if (!empty($region)) {
+                        $parts = array_map('trim', explode('،', str_replace(',', '،', $region)));
+                        $city = $parts[0] ?? '';
+                    }
+                    $out[] = [
+                        'name'    => (string) ($item['title'] ?? ''),
+                        'address' => (string) ($item['address'] ?? $item['neighbourhood'] ?? $region),
+                        'city'    => $city ?: 'ایران',
+                        'lat'     => (float) $loc['y'],
+                        'lng'     => (float) $loc['x'],
+                    ];
+                }
+                return $out;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Neshan place search failed: ' . $e->getMessage());
+        }
+
+        return [];
+    }
+
+    protected function searchMapIr(string $term, float $lat, float $lng, string $apiKey): array
+    {
+        try {
+            $response = Http::timeout(4)
+                ->withHeaders(['x-api-key' => $apiKey])
+                ->get('https://map.ir/search/v2/autocomplete', [
+                    'text'   => $term,
+                    'lat'    => $lat,
+                    'lon'    => $lng,
+                ]);
+
+            if ($response->successful()) {
+                $items = $response->json('value', []);
+                $out = [];
+                foreach ($items as $item) {
+                    $geom = $item['geom']['coordinates'] ?? null;
+                    if (!is_array($geom) || count($geom) < 2) {
+                        continue;
+                    }
+                    $out[] = [
+                        'name'    => (string) ($item['title'] ?? $item['address'] ?? ''),
+                        'address' => (string) ($item['address'] ?? ''),
+                        'city'    => (string) ($item['city'] ?? $item['county'] ?? 'ایران'),
+                        'lat'     => (float) $geom[1],
+                        'lng'     => (float) $geom[0],
+                    ];
+                }
+                return $out;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Map.ir place search failed: ' . $e->getMessage());
+        }
+
+        return [];
+    }
+
+    protected function searchNominatim(string $term, float $lat, float $lng): array
+    {
+        try {
+            $viewbox = ($lng - 0.6) . ',' . ($lat + 0.6) . ',' . ($lng + 0.6) . ',' . ($lat - 0.6);
+            $response = Http::timeout(4)
+                ->withHeaders([
+                    'User-Agent'      => 'FieldServiceCRM/1.0 (https://localhost)',
+                    'Accept-Language' => 'fa,en',
+                ])
+                ->get('https://nominatim.openstreetmap.org/search', [
+                    'format'          => 'json',
+                    'q'               => $term,
+                    'countrycodes'    => 'ir',
+                    'addressdetails'  => 1,
+                    'accept-language' => 'fa',
+                    'viewbox'         => $viewbox,
+                    'bounded'         => 0,
+                    'limit'           => 8,
+                ]);
+
+            if ($response->successful()) {
+                $items = $response->json();
+                if (!is_array($items)) {
+                    return [];
+                }
+                $out = [];
+                foreach ($items as $item) {
+                    if (!isset($item['lat'], $item['lon'])) {
+                        continue;
+                    }
+                    $addr = $item['address'] ?? [];
+                    $city = $addr['city'] ?? $addr['town'] ?? $addr['village'] ?? $addr['county'] ?? $addr['state'] ?? 'ایران';
+                    $displayParts = array_values(array_filter(array_map('trim', explode(',', (string) ($item['display_name'] ?? '')))));
+                    $title = (string) ($item['name'] ?? ($displayParts[0] ?? $term));
+                    $shortAddr = implode('، ', array_slice($displayParts, 0, 3));
+
+                    $out[] = [
+                        'name'    => $title ?: $shortAddr,
+                        'address' => $shortAddr,
+                        'city'    => (string) $city,
+                        'lat'     => (float) $item['lat'],
+                        'lng'     => (float) $item['lon'],
+                    ];
+                }
+                return $out;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Nominatim place search failed: ' . $e->getMessage());
+        }
+
+        return [];
+    }
+
+    protected function searchLocalPlaces(string $term): array
+    {
+        $q = mb_strtolower($term);
+        $places = [
+            ['name' => 'میدان جهاد (اوقاف)', 'address' => 'بابل، میدان جهاد', 'city' => 'بابل', 'lat' => 36.5444, 'lng' => 52.6780],
+            ['name' => 'خیابان شریعتی', 'address' => 'بابل، خیابان شریعتی', 'city' => 'بابل', 'lat' => 36.5490, 'lng' => 52.6820],
+            ['name' => 'میدان باغ فردوس', 'address' => 'بابل، میدان باغ فردوس', 'city' => 'بابل', 'lat' => 36.5410, 'lng' => 52.6740],
+            ['name' => 'بلوار جانبازان', 'address' => 'بابل، بلوار جانبازان', 'city' => 'بابل', 'lat' => 36.5560, 'lng' => 52.6680],
+            ['name' => 'میدان ساعت', 'address' => 'ساری، میدان ساعت', 'city' => 'ساری', 'lat' => 36.5659, 'lng' => 53.0586],
+            ['name' => 'بلوار خزر', 'address' => 'ساری، بلوار خزر', 'city' => 'ساری', 'lat' => 36.5750, 'lng' => 53.0700],
+            ['name' => 'میدان ۱۷ شهریور', 'address' => 'آمل، میدان ۱۷ شهریور', 'city' => 'آمل', 'lat' => 36.4676, 'lng' => 52.3507],
+            ['name' => 'بلوار امام رضا', 'address' => 'آمل، بلوار امام رضا', 'city' => 'آمل', 'lat' => 36.4750, 'lng' => 52.3600],
+        ];
+
+        $coveredCities = FieldServiceSetting::getCoveredCitiesWithCoords();
+        foreach ($coveredCities as $cityName => $coords) {
+            if (isset($coords['lat'], $coords['lng'])) {
+                $places[] = [
+                    'name'    => "مرکز شهر {$cityName}",
+                    'address' => $cityName,
+                    'city'    => (string) $cityName,
+                    'lat'     => (float) $coords['lat'],
+                    'lng'     => (float) $coords['lng'],
+                ];
+            }
+        }
+
+        return array_values(array_filter($places, static function (array $p) use ($q): bool {
+            return str_contains(mb_strtolower($p['name']), $q)
+                || str_contains(mb_strtolower($p['city']), $q)
+                || str_contains(mb_strtolower($p['address']), $q);
+        }));
     }
 }

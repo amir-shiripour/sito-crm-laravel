@@ -56,6 +56,22 @@ Route::middleware(['web'])->prefix('fieldservice')->name('fieldservice.')->group
         ])
         ->name('api.reverse_geocode');
 
+    Route::get('/api/search-places', [ReverseGeocodeController::class, 'search'])
+        ->withoutMiddleware([
+            \Illuminate\Session\Middleware\StartSession::class,
+            \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+            \App\Http\Middleware\VerifyCsrfToken::class,
+        ])
+        ->name('api.search_places');
+
+    Route::get('/api/ip-location', [ReverseGeocodeController::class, 'ipLocation'])
+        ->withoutMiddleware([
+            \Illuminate\Session\Middleware\StartSession::class,
+            \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+            \App\Http\Middleware\VerifyCsrfToken::class,
+        ])
+        ->name('api.ip_location');
+
     Route::get('/api/route', [RoutingApiController::class, 'getRoute'])
         ->withoutMiddleware([
             \Illuminate\Session\Middleware\StartSession::class,

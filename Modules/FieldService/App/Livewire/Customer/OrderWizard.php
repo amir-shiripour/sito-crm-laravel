@@ -188,6 +188,11 @@ class OrderWizard extends Component
 
     public function setOrderFor(string $target)
     {
+        if (!(bool) FieldServiceSetting::get('allow_order_for_other', false)) {
+            $this->order_for = 'self';
+            return;
+        }
+
         $this->order_for = in_array($target, ['self', 'other'], true) ? $target : 'self';
     }
 
@@ -520,6 +525,10 @@ class OrderWizard extends Component
                 'text' => 'لطفاً ابتدا بخش و نوع خدمت مورد نظر خود را انتخاب کنید.',
             ]);
             return;
+        }
+
+        if (!(bool) FieldServiceSetting::get('allow_order_for_other', false)) {
+            $this->order_for = 'self';
         }
 
         // Validate recipient if order is for other
