@@ -309,19 +309,11 @@ class PropertyRentalConfig extends Model
         $prop = $property ?? ($this->relationLoaded('property') ? $this->property : null);
         $blocksCollection = $blocks ?? ($prop && $prop->relationLoaded('rentalBlocks') ? $prop->rentalBlocks : ($prop ? $prop->rentalBlocks()->get() : collect()));
 
-        $isDateBlocked = function ($dateStr) use ($blocksCollection) {
-            if (!$blocksCollection || $blocksCollection->isEmpty()) {
-                return false;
-            }
-            return $blocksCollection->contains(function ($b) use ($dateStr) {
-                $s = $b->start_date instanceof \Carbon\CarbonInterface ? $b->start_date->format('Y-m-d') : substr((string)$b->start_date, 0, 10);
-                $e = $b->end_date instanceof \Carbon\CarbonInterface ? $b->end_date->format('Y-m-d') : substr((string)$b->end_date, 0, 10);
-                return $dateStr >= $s && $dateStr <= $e;
-            });
-        };
+        $availabilityService = app(\Modules\Properties\Services\RentalAvailabilityService::class);
+        $blocksCol = $blocksCollection ?: collect();
 
-        $todayAvailable = !$isDateBlocked($todayStr);
-        $tomorrowAvailable = !$isDateBlocked($tomorrowStr);
+        $todayAvailable = !$availabilityService->isNightOccupied($todayStr, $blocksCol);
+        $tomorrowAvailable = !$availabilityService->isNightOccupied($tomorrowStr, $blocksCol);
 
         return [
             'has_deal' => $todayAvailable || $tomorrowAvailable,

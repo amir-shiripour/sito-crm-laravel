@@ -8,6 +8,7 @@ use Modules\Properties\Entities\Property;
 use Modules\Properties\Entities\PropertyRentalBlock;
 use Modules\Properties\Entities\PropertyRentalPrice;
 use Modules\Properties\Entities\PropertySetting;
+use Modules\Properties\Services\RentalAvailabilityService;
 use Morilog\Jalali\Jalalian;
 use Carbon\Carbon;
 
@@ -64,8 +65,9 @@ class RentalCalendarController extends Controller
         $monthDays = [];
         $config = $property->rentalConfig;
 
-        // بلاک‌های موجود
-        $blocks = $property->rentalBlocks()->get();
+        // بلاک‌های موجود همراه با اطلاعات رزرو
+        $blocks = $property->rentalBlocks()->with('booking')->get();
+        $availabilityService = app(RentalAvailabilityService::class);
         // قیمت‌های فصلی موجود
         $seasonalPrices = $property->seasonalPrices()->latest()->get();
 
@@ -125,10 +127,9 @@ class RentalCalendarController extends Controller
                 }
             }
 
-            // بررسی بلاک بودن
-            $isBlocked = $blocks->contains(function ($b) use ($dateStr) {
-                return $dateStr >= $b->start_date->format('Y-m-d') && $dateStr <= $b->end_date->format('Y-m-d');
-            });
+            // بررسی وضعیت دسترسی‌پذیری نیمه‌روز (مثلثی) برای تقویم میزبان
+            $dayAvail = $availabilityService->resolveDayAvailability($dateStr, $blocks, true);
+            $isBlocked = $dayAvail['is_blocked'];
 
             $monthDays[] = [
                 'day' => $day,
@@ -139,9 +140,19 @@ class RentalCalendarController extends Controller
                 'is_holiday' => $rateInfo['is_holiday_or_peak'],
                 'is_eve_of_holiday' => $rateInfo['is_eve_of_holiday'],
                 'is_official_holiday' => !empty($rateInfo['is_official_holiday']),
-                'day_of_week' => $rateInfo['day_of_week'],
                 'holiday_title' => $rateInfo['holiday_title'],
                 'is_blocked' => $isBlocked,
+                'availability_status' => $dayAvail['availability_status'],
+                'morning_occupied' => $dayAvail['morning_occupied'],
+                'night_occupied' => $dayAvail['night_occupied'],
+                'is_half_day' => $dayAvail['is_half_day'],
+                'is_turnover' => $dayAvail['is_turnover'],
+                'morning_source' => $dayAvail['morning_source'],
+                'night_source' => $dayAvail['night_source'],
+                'morning_booking_code' => $dayAvail['morning_booking_code'] ?? null,
+                'night_booking_code' => $dayAvail['night_booking_code'] ?? null,
+                'morning_reason' => $dayAvail['morning_reason'] ?? null,
+                'night_reason' => $dayAvail['night_reason'] ?? null,
                 'price' => $effectivePrice,
                 'price_type' => $priceType,
                 'custom_title' => $customPrice ? $customPrice->title : null,
@@ -183,16 +194,59 @@ class RentalCalendarController extends Controller
 
         $dateStr = $request->date;
 
-        // جستجوی بلاک موجود در این تاریخ
-        $existingBlock = PropertyRentalBlock::where('property_id', $property->id)
+        // ۱. محافظت در برابر حذف یا تغییر شب‌هایی که دارای رزرو قطعی هستند
+        $bookingBlock = PropertyRentalBlock::where('property_id', $property->id)
+            ->whereNotNull('booking_id')
+            ->where('start_date', '<=', $dateStr)
+            ->where('end_date', '>', $dateStr)
+            ->with('booking')
+            ->first();
+
+        if ($bookingBlock) {
+            $bookingCode = $bookingBlock->booking?->booking_code ? " ({$bookingBlock->booking->booking_code})" : '';
+            return response()->json([
+                'success' => false,
+                'message' => "شب این تاریخ دارای رزرو قطعی{$bookingCode} است و از طریق تقویم قابل آزادسازی نیست.",
+            ], 422);
+        }
+
+        // ۲. بررسی وجود مسدودی دستی برای شبِ این تاریخ
+        $manualBlock = PropertyRentalBlock::where('property_id', $property->id)
+            ->whereNull('booking_id')
             ->where('start_date', '<=', $dateStr)
             ->where('end_date', '>=', $dateStr)
             ->first();
 
-        if ($existingBlock) {
-            $existingBlock->delete();
+        if ($manualBlock) {
+            $blockStart = $manualBlock->start_date->format('Y-m-d');
+            $blockEnd = $manualBlock->end_date->format('Y-m-d');
+            $reason = $manualBlock->reason;
+
+            if ($blockStart === $blockEnd) {
+                $manualBlock->delete();
+            } elseif ($dateStr === $blockStart) {
+                $manualBlock->update([
+                    'start_date' => Carbon::parse($dateStr)->addDay()->format('Y-m-d'),
+                ]);
+            } elseif ($dateStr === $blockEnd) {
+                $manualBlock->update([
+                    'end_date' => Carbon::parse($dateStr)->subDay()->format('Y-m-d'),
+                ]);
+            } else {
+                // شکستن بازه چندروزه به دو بخش قبل و بعد از تاریخ آزادشده
+                $manualBlock->update([
+                    'end_date' => Carbon::parse($dateStr)->subDay()->format('Y-m-d'),
+                ]);
+                PropertyRentalBlock::create([
+                    'property_id' => $property->id,
+                    'start_date' => Carbon::parse($dateStr)->addDay()->format('Y-m-d'),
+                    'end_date' => $blockEnd,
+                    'reason' => $reason,
+                ]);
+            }
+
             $blocked = false;
-            $msg = 'تاریخ مورد نظر با موفقیت آزاد شد.';
+            $msg = 'شب تاریخ مورد نظر با موفقیت آزاد شد.';
         } else {
             PropertyRentalBlock::create([
                 'property_id' => $property->id,
@@ -201,7 +255,7 @@ class RentalCalendarController extends Controller
                 'reason' => $request->input('reason', 'مسدود شده توسط کاربر'),
             ]);
             $blocked = true;
-            $msg = 'تاریخ مورد نظر مسدود (غیرقابل رزرو) شد.';
+            $msg = 'شب تاریخ مورد نظر مسدود (غیرقابل رزرو) شد.';
         }
 
         return response()->json([

@@ -87,7 +87,7 @@
             <div class="flex flex-wrap items-center gap-2.5 sm:gap-4 text-[10px] sm:text-[11px]">
                 <div class="flex items-center gap-1.5">
                     <span class="w-3 h-3 rounded-md bg-white dark:bg-gray-800 border border-indigo-300 dark:border-indigo-600/60 shadow-xs"></span>
-                    <span class="text-gray-700 dark:text-slate-300 font-medium">شب عادی</span>
+                    <span class="text-slate-600 dark:text-slate-300 font-medium">شب عادی</span>
                 </div>
                 <div class="flex items-center gap-1.5">
                     <span class="w-3 h-3 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 shadow-xs"></span>
@@ -102,8 +102,28 @@
                     <span class="text-purple-800 dark:text-purple-300 font-medium">تاریخ خاص</span>
                 </div>
                 <div class="flex items-center gap-1.5">
+                    <span class="w-3.5 h-3.5 rounded-md border border-indigo-300 dark:border-indigo-700 overflow-hidden relative bg-white dark:bg-gray-800 shadow-xs">
+                        <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
+                            <polygon points="0,0 100,0 100,100" class="fill-indigo-500/35 dark:fill-indigo-400/35"></polygon>
+                        </svg>
+                    </span>
+                    <span class="text-indigo-700 dark:text-indigo-300 font-medium">خروج ۱۲:۰۰ (آزاد از ۱۴)</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="w-3.5 h-3.5 rounded-md border border-indigo-300 dark:border-indigo-700 overflow-hidden relative bg-white dark:bg-gray-800 shadow-xs">
+                        <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
+                            <polygon points="0,0 0,100 100,100" class="fill-indigo-500/35 dark:fill-indigo-400/35"></polygon>
+                        </svg>
+                    </span>
+                    <span class="text-indigo-700 dark:text-indigo-300 font-medium">ورود ۱۴:۰۰ (آزاد تا ۱۲)</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-md bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-400 dark:border-indigo-600/60 shadow-xs"></span>
+                    <span class="text-indigo-800 dark:text-indigo-300 font-medium">رزرو قطعی</span>
+                </div>
+                <div class="flex items-center gap-1.5">
                     <span class="w-3 h-3 rounded-md bg-red-100 dark:bg-red-950/60 border border-red-300 dark:border-red-700/60 shadow-xs"></span>
-                    <span class="text-red-800 dark:text-red-300 font-medium">مسدود</span>
+                    <span class="text-red-800 dark:text-red-300 font-medium">مسدود دستی</span>
                 </div>
             </div>
 
@@ -151,35 +171,98 @@
                     {{-- نمایش روزهای ماه --}}
                     @foreach($monthDays as $d)
                         @php
-                            $isBlocked = $d['is_blocked'];
+                            $availStatus = $d['availability_status'] ?? ($d['is_blocked'] ? 'full' : 'available');
+                            $morningOccupied = !empty($d['morning_occupied']);
+                            $nightOccupied = !empty($d['night_occupied']);
+                            $isTurnover = !empty($d['is_turnover']);
+                            $morningSource = $d['morning_source'] ?? null;
+                            $nightSource = $d['night_source'] ?? null;
+                            $isFull = $availStatus === 'full';
+                            $isHalfDay = $availStatus === 'checkin_only' || $availStatus === 'checkout_only';
                             $isPast = $d['is_past'];
                             $priceType = $d['price_type'] ?? 'normal';
                             $isOfficialHolidayOrFriday = !empty($d['is_official_holiday']) || (($d['day_of_week'] ?? 0) == 6);
                             $cleanHoliday = !empty($d['holiday_title']) ? trim(preg_replace('/\[.*?\]/', '', $d['holiday_title'])) : '';
-                        @endphp
-                        <div @click="toggleDay('{{ $d['carbon_date'] }}')"
-                             class="h-20 sm:h-24 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all cursor-pointer flex flex-col justify-between relative group select-none
-                             {{ $isBlocked
-                                ? 'bg-red-50/70 border-red-200/90 dark:bg-red-950/35 dark:border-red-900/60 shadow-xs'
-                                : ($priceType === 'custom'
+
+                            $nightIsBooking = $nightOccupied && $nightSource === 'booking';
+                            $nightIsManual = $nightOccupied && $nightSource === 'manual';
+                            $morningIsBooking = $morningOccupied && $morningSource === 'booking';
+
+                            // ساخت متن راهنمای تولتیپ برای میزبان
+                            $tooltipParts = [];
+                            if ($morningOccupied) {
+                                $tooltipParts[] = $morningIsBooking
+                                    ? 'تخلیه رزرو ' . ($d['morning_booking_code'] ?? '') . ' تا ۱۲:۰۰'
+                                    : 'ادامه مسدودی قبلی تا ۱۲:۰۰';
+                            }
+                            if ($nightOccupied) {
+                                $tooltipParts[] = $nightIsBooking
+                                    ? 'رزرو قطعی ' . ($d['night_booking_code'] ?? '') . ' (ورود از ۱۴:۰۰)'
+                                    : 'مسدود دستی (' . ($d['night_reason'] ?? 'مسدود') . ')';
+                            } else {
+                                $tooltipParts[] = 'شب آزاد (کلیک برای مسدودسازی)';
+                            }
+                            $cellTitle = implode(' | ', $tooltipParts);
+
+                            // کلاس پایه سلول
+                            if ($isFull && !$isTurnover) {
+                                $cellStyleClass = $nightIsBooking
+                                    ? 'bg-indigo-50/90 border-indigo-300/90 dark:bg-indigo-950/40 dark:border-indigo-700/70 shadow-xs'
+                                    : 'bg-red-50/75 border-red-200/90 dark:bg-red-950/35 dark:border-red-900/60 shadow-xs';
+                            } elseif ($isTurnover || $isHalfDay) {
+                                $cellStyleClass = 'bg-white dark:bg-gray-800/90 border-indigo-200/80 dark:border-indigo-700/60 hover:border-indigo-400 dark:hover:border-indigo-500 shadow-xs';
+                            } else {
+                                $cellStyleClass = $priceType === 'custom'
                                     ? 'bg-purple-50/60 border-purple-200/80 dark:bg-purple-950/25 dark:border-purple-800/60 hover:border-purple-400 dark:hover:border-purple-600 hover:shadow-xs'
                                     : ($priceType === 'holiday'
                                         ? 'bg-rose-50/60 border-rose-200/80 dark:bg-rose-950/25 dark:border-rose-800/60 hover:border-rose-400 dark:hover:border-rose-600 hover:shadow-xs'
                                         : ($priceType === 'weekend'
                                             ? 'bg-amber-50/60 border-amber-200/80 dark:bg-amber-950/20 dark:border-amber-800/50 hover:border-amber-400 dark:hover:border-amber-600 hover:shadow-xs'
-                                            : 'bg-white dark:bg-gray-800/80 border-gray-200/90 dark:border-gray-700/80 hover:border-indigo-400 dark:hover:border-indigo-500/60 hover:shadow-xs'))) }}
-                             {{ $isPast ? 'opacity-40 grayscale-[20%]' : '' }}"
+                                            : 'bg-white dark:bg-gray-800/80 border-gray-200/90 dark:border-gray-700/80 hover:border-indigo-400 dark:hover:border-indigo-500/60 hover:shadow-xs'));
+                            }
+                        @endphp
+                        <div @click="toggleDay('{{ $d['carbon_date'] }}')"
+                             title="{{ $cellTitle }}"
+                             class="h-20 sm:h-24 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border transition-all cursor-pointer flex flex-col justify-between relative overflow-hidden group select-none {{ $cellStyleClass }} {{ $isPast ? 'opacity-40 grayscale-[20%]' : '' }}"
                              id="day-box-{{ $d['carbon_date'] }}">
 
+                            {{-- لایه SVG مثلثی قطری برای روزهای نیمه‌پر یا تعویض مسافر --}}
+                            @if($isHalfDay || $isTurnover)
+                                <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-0">
+                                    @if($morningOccupied)
+                                        <polygon points="0,0 100,0 100,100"
+                                                 class="{{ $morningIsBooking ? 'fill-indigo-500/20 dark:fill-indigo-500/30' : 'fill-red-500/20 dark:fill-red-500/25' }}"></polygon>
+                                    @endif
+                                    @if($nightOccupied)
+                                        <polygon points="0,0 0,100 100,100"
+                                                 class="{{ $nightIsBooking ? 'fill-indigo-600/25 dark:fill-indigo-400/30' : 'fill-red-500/25 dark:fill-red-500/30' }}"></polygon>
+                                    @endif
+                                    <line x1="0" y1="0" x2="100" y2="100" stroke="currentColor" stroke-width="1.5"
+                                          class="text-indigo-300/80 dark:text-indigo-600/70" />
+                                </svg>
+                            @endif
+
                             {{-- بالای سلول: شماره روز و وضعیت --}}
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs sm:text-sm font-black {{ $isBlocked ? 'text-red-700 dark:text-red-400' : ($isOfficialHolidayOrFriday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-white') }} font-sans">
+                            <div class="flex items-center justify-between relative z-10">
+                                <span class="text-xs sm:text-sm font-black {{ $nightIsManual && !$isTurnover ? 'text-red-700 dark:text-red-400' : ($nightIsBooking && !$isTurnover ? 'text-indigo-700 dark:text-indigo-300' : ($isOfficialHolidayOrFriday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-white')) }} font-sans">
                                     {{ $d['day'] }}
                                 </span>
 
-                                @if($isBlocked)
-                                    <span class="text-[9px] sm:text-[10px] font-bold text-red-600 dark:text-red-300 bg-red-100/90 dark:bg-red-900/50 px-1 sm:px-1.5 py-0.5 rounded-md font-sans">
-                                        مسدود
+                                @if($isTurnover)
+                                    <span class="text-[8px] sm:text-[9px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-100/90 dark:bg-indigo-500/20 px-1 sm:px-1.5 py-0.5 rounded-md font-sans">
+                                        خروج و ورود
+                                    </span>
+                                @elseif($availStatus === 'checkin_only')
+                                    <span class="text-[8px] sm:text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/60 px-1 sm:px-1.5 py-0.5 rounded-md font-sans">
+                                        خروج ۱۲
+                                    </span>
+                                @elseif($availStatus === 'checkout_only')
+                                    <span class="text-[8px] sm:text-[9px] font-bold {{ $nightIsBooking ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-100/90 dark:bg-indigo-500/20' : 'text-red-600 dark:text-red-300 bg-red-100/90 dark:bg-red-900/50' }} px-1 sm:px-1.5 py-0.5 rounded-md font-sans">
+                                        {{ $nightIsBooking ? 'ورود ۱۴' : 'مسدود شب' }}
+                                    </span>
+                                @elseif($isFull)
+                                    <span class="text-[9px] sm:text-[10px] font-bold {{ $nightIsBooking ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-100/90 dark:bg-indigo-500/20' : 'text-red-600 dark:text-red-300 bg-red-100/90 dark:bg-red-900/50' }} px-1 sm:px-1.5 py-0.5 rounded-md font-sans">
+                                        {{ $nightIsBooking ? 'رزرو' : 'مسدود' }}
                                     </span>
                                 @else
                                     <span class="text-[9px] sm:text-[10px] font-medium text-emerald-600 dark:text-emerald-400 font-sans">
@@ -189,7 +272,7 @@
                             </div>
 
                             {{-- پایین سلول: قیمت و مناسبت --}}
-                            <div class="space-y-0.5">
+                            <div class="space-y-0.5 relative z-10">
                                 @if($d['custom_title'])
                                     <span class="block text-[8px] sm:text-[9px] text-purple-700 dark:text-purple-300 font-bold truncate font-sans" title="{{ $d['custom_title'] }}">
                                         {{ $d['custom_title'] }}
@@ -201,7 +284,7 @@
                                 @endif
 
                                 @if($d['price'] > 0)
-                                    <span class="block text-[11px] sm:text-xs font-black {{ $isBlocked ? 'text-gray-400 dark:text-gray-500 line-through' : ($priceType === 'custom' ? 'text-purple-700 dark:text-purple-300' : ($priceType === 'holiday' ? 'text-rose-700 dark:text-rose-400' : ($priceType === 'weekend' ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-400'))) }} font-sans">
+                                    <span class="block text-[11px] sm:text-xs font-black {{ $nightOccupied ? 'text-slate-500 dark:text-slate-400 line-through' : ($priceType === 'custom' ? 'text-purple-700 dark:text-purple-300' : ($priceType === 'holiday' ? 'text-rose-700 dark:text-rose-400' : ($priceType === 'weekend' ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-400'))) }} font-sans">
                                         {{ number_format($d['price']) }}
                                     </span>
                                 @else
@@ -350,14 +433,17 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'Accept': 'application/json',
                         'X-CSRF-TOKEN': '{{ csrf_token() }}'
                     },
                     body: JSON.stringify({ date: dateStr })
                 })
-                .then(res => res.json())
-                .then(data => {
-                    if (data.success) {
+                .then(async res => {
+                    const data = await res.json();
+                    if (res.ok && data.success) {
                         window.location.reload();
+                    } else if (data && data.message) {
+                        alert(data.message);
                     }
                 })
                 .catch(err => console.error(err));
