@@ -210,6 +210,40 @@ class Property extends Model
         return $this->belongsTo(PropertyCategory::class, 'category_id');
     }
 
+    public function categories()
+    {
+        return $this->belongsToMany(PropertyCategory::class, 'property_category_property', 'property_id', 'property_category_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * دریافت تمام دسته‌بندی‌های ملک با پشتیبانی از ستون قدیمی category_id
+     */
+    public function getAllCategoriesAttribute()
+    {
+        $cats = $this->relationLoaded('categories') ? $this->categories : $this->categories()->get();
+        if ($cats->isEmpty() && $this->category) {
+            return collect([$this->category]);
+        }
+
+        return $cats;
+    }
+
+    /**
+     * همگام‌سازی چند دسته‌بندی و نگهداری اولین دسته در category_id جهت سازگاری
+     */
+    public function syncCategories(array $categoryIds): void
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $categoryIds), fn ($id) => $id > 0)));
+
+        $this->categories()->sync($cleanIds);
+
+        $primaryId = $cleanIds[0] ?? null;
+        if ((int) ($this->category_id ?? 0) !== (int) ($primaryId ?? 0)) {
+            $this->forceFill(['category_id' => $primaryId])->saveQuietly();
+        }
+    }
+
     public function owner()
     {
         return $this->belongsTo(PropertyOwner::class, 'owner_id');

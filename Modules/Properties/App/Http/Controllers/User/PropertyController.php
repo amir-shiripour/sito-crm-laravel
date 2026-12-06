@@ -38,7 +38,7 @@ class PropertyController extends Controller
 
         // Start Query manually to control visibility logic
         $query = Property::query()
-            ->with('status', 'creator', 'agent', 'category', 'building', 'host');
+            ->with('status', 'creator', 'agent', 'category', 'categories', 'building', 'host');
 
         // Check for trash view
         if ($request->has('trashed') && $request->trashed == '1') {
@@ -92,8 +92,18 @@ class PropertyController extends Controller
         if ($request->filled('host_id') && $canViewAll) {
             $query->where('host_id', $request->host_id);
         }
+        $catIds = array_filter(array_map('intval', (array) $request->input('category_ids', [])));
         if ($request->filled('category_id')) {
-            $query->where('category_id', $request->category_id);
+            $rawCatId = is_array($request->category_id) ? $request->category_id : explode(',', (string) $request->category_id);
+            $catIds = array_merge($catIds, array_filter(array_map('intval', $rawCatId)));
+        }
+        $catIds = array_values(array_unique($catIds));
+        if (!empty($catIds)) {
+            $query->where(function ($q) use ($catIds) {
+                $q->whereHas('categories', function ($cq) use ($catIds) {
+                    $cq->whereIn('property_categories.id', $catIds);
+                })->orWhereIn('category_id', $catIds);
+            });
         }
         if ($request->filled('building_id')) {
             $query->where('building_id', $request->building_id);
@@ -306,6 +316,8 @@ class PropertyController extends Controller
             'delivery_date' => 'nullable|required_if:listing_type,presale|date',
             'code' => 'nullable|string|max:255',
             'category_id' => 'nullable|exists:property_categories,id',
+            'category_ids' => 'nullable|array',
+            'category_ids.*' => 'exists:property_categories,id',
             'province' => 'nullable|string|max:100',
             'city' => 'nullable|string|max:100',
             'address' => 'nullable|string',
@@ -334,8 +346,12 @@ class PropertyController extends Controller
         $featuresData = $request->input('features', []);
         $attributeDescriptions = $request->input('attribute_descriptions', []);
 
-        $data = $validated;
-        unset($data['attributes'], $data['features'], $data['attribute_descriptions']);
+        $categoryIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('category_ids', [])))));
+        if (empty($categoryIds) && !empty($data['category_id'])) {
+            $categoryIds = [(int) $data['category_id']];
+        }
+        $data['category_id'] = $categoryIds[0] ?? null;
+        unset($data['attributes'], $data['features'], $data['attribute_descriptions'], $data['category_ids']);
 
         if ($request->input('code_type') === 'auto' || empty($data['code'])) {
             $data['code'] = $this->generateUniquePropertyCode($data['category_id'] ?? null);
@@ -460,6 +476,7 @@ class PropertyController extends Controller
         }
 
         $property = Property::create($data);
+        $property->syncCategories($categoryIds);
 
         if ($request->hasFile('gallery_images')) {
             foreach ($request->file('gallery_images') as $idx => $img) {
@@ -959,6 +976,8 @@ class PropertyController extends Controller
             'delivery_date' => 'nullable|required_if:listing_type,presale|date',
             'code' => 'nullable|string|max:255|unique:properties,code,' . $property->id,
             'category_id' => 'nullable|exists:property_categories,id',
+            'category_ids' => 'nullable|array',
+            'category_ids.*' => 'exists:property_categories,id',
             'owner_id' => 'nullable|exists:property_owners,id',
             'province' => 'nullable|string|max:100',
             'city' => 'nullable|string|max:100',
@@ -996,6 +1015,13 @@ class PropertyController extends Controller
             'meta.details.*.value' => 'nullable|string|max:255',
             'meta.details.*.description' => 'nullable|string|max:1000',
         ]);
+
+        $categoryIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('category_ids', [])))));
+        if (empty($categoryIds) && !empty($data['category_id']) && !$request->has('category_ids')) {
+            $categoryIds = [(int) $data['category_id']];
+        }
+        $data['category_id'] = $categoryIds[0] ?? null;
+        unset($data['category_ids']);
 
         if ($request->input('remove_cover_image') == '1') {
             if ($property->cover_image) {
@@ -1169,6 +1195,7 @@ class PropertyController extends Controller
         } else {
             // برای مدیران یا در زمان ثبت اولیه اقامتگاه (پیش از اولین تأیید):
             $property->save();
+            $property->syncCategories($categoryIds);
 
             $attributeDescriptions = $request->input('attribute_descriptions', []);
 

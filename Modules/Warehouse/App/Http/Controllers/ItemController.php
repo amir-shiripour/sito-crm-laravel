@@ -225,13 +225,21 @@ class ItemController extends Controller
      */
     public function exportPdf(Request $request)
     {
+        @set_time_limit(300);
+        @ini_set('memory_limit', '1024M');
+
         $search = $request->input('search');
         $categoryId = $request->input('category_id');
         $subcategoryId = $request->input('subcategory_id');
         $brand = $request->input('brand');
         $warehouseId = $request->input('warehouse_id');
 
-        $items = WarehouseItem::with(['category', 'subcategory', 'creator', 'activeBatches.warehouse'])
+        $items = WarehouseItem::with([
+            'category:id,name',
+            'subcategory:id,name',
+            'creator:id,name',
+            'activeBatches:id,item_id,warehouse_id,remaining_quantity,unit_purchase_price',
+        ])
             ->when($search, function ($q) use ($search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('name', 'like', "%{$search}%")
@@ -249,7 +257,6 @@ class ItemController extends Controller
                 $q->whereHas('activeBatches', fn($b) => $b->where('warehouse_id', $warehouseId));
             })
             ->latest('id')
-            ->limit(500)
             ->get();
 
         $metrics = $this->valuationService->getValuationMetrics($warehouseId ? (int)$warehouseId : null);
@@ -258,7 +265,7 @@ class ItemController extends Controller
             'warehouse::pdf.items_list',
             compact('items', 'metrics'),
             'warehouse-items-' . date('Y-m-d') . '.pdf',
-            ['landscape' => true]
+            ['landscape' => true, 'timeout' => 240]
         );
     }
 
@@ -378,7 +385,10 @@ class ItemController extends Controller
             'sub_warehouses_stock' => max(0.0, $totalActiveQty - $centralStock),
         ];
 
-        return compact('item', 'issueItems', 'transferItems', 'warehouseDistribution', 'cardexStats');
+        $inventoryWarehouses = Warehouse::inventory()->active()->orderByDesc('is_main')->orderBy('name')->get();
+        $openingBatches = $item->batches->filter(fn($b) => $b->is_opening)->values();
+
+        return compact('item', 'issueItems', 'transferItems', 'warehouseDistribution', 'cardexStats', 'inventoryWarehouses', 'openingBatches');
     }
 
     /**

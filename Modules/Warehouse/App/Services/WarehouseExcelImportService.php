@@ -811,6 +811,261 @@ class WarehouseExcelImportService
         return $result;
     }
 
+    /**
+     * Import multi-warehouse opening stocks from Excel (.xlsx).
+     * Supports BOTH:
+     *  - Row-based format: کد کالا | نام کالا | نام انبار | تعداد | فی | تاریخ انقضا | توضیحات
+     *  - Matrix format: کد کالا | نام کالا | فی | <Warehouse 1> | <Warehouse 2> | ...
+     */
+    public function importOpeningStocks(string $filePath, bool $dryRun = false): array
+    {
+        if (!file_exists($filePath)) {
+            throw new \Exception('فایل اکسل در مسیر مورد نظر یافت نشد.');
+        }
+
+        $sheetsData = $this->parseXlsxFile($filePath);
+        $targetRows = $sheetsData['موجودی اول دوره'] ?? ($sheetsData['موجودی ابتدای دوره'] ?? []);
+
+        if (empty($targetRows)) {
+            foreach ($sheetsData as $sRows) {
+                if (count($sRows) > 1) {
+                    $targetRows = $sRows;
+                    break;
+                }
+            }
+        }
+
+        $result = [
+            'dry_run' => $dryRun,
+            'mode' => 'row',
+            'created' => 0,
+            'updated' => 0,
+            'deleted' => 0,
+            'skipped' => 0,
+            'preview_rows' => [],
+            'errors' => [],
+        ];
+
+        if (empty($targetRows)) {
+            $result['errors'][] = 'هیچ داده‌ای در فایل اکسل یافت نشد.';
+            return $result;
+        }
+
+        $headerIndex = null;
+        foreach ($targetRows as $idx => $row) {
+            $joined = implode(' ', array_map('strval', $row));
+            if (mb_strpos($joined, 'کد کالا') !== false || mb_strpos($joined, 'نام کالا') !== false) {
+                $headerIndex = $idx;
+                break;
+            }
+        }
+
+        if ($headerIndex === null) {
+            $result['errors'][] = 'ردیف سرستون (کد کالا / نام کالا) در فایل یافت نشد.';
+            return $result;
+        }
+
+        $headers = $targetRows[$headerIndex];
+        $warehouses = Warehouse::inventory()->active()->get();
+        $mainWarehouse = $warehouses->firstWhere('is_main', true) ?: $warehouses->first();
+
+        /** @var WarehousePurchaseService $purchaseService */
+        $purchaseService = app(WarehousePurchaseService::class);
+        /** @var WarehouseOpeningStockService $openingService */
+        $openingService = app(WarehouseOpeningStockService::class);
+
+        $codeCol = null;
+        $nameCol = null;
+        $whCol = null;
+        $qtyCol = null;
+        $priceCol = null;
+        $expiryCol = null;
+        $notesCol = null;
+        $matrixWarehouseCols = [];
+
+        foreach ($headers as $cIdx => $hText) {
+            $ht = $this->codeService->normalizePersianText(mb_strtolower((string)$hText));
+            if ($ht === '') {
+                continue;
+            }
+
+            // Check if column header directly matches an inventory warehouse name or code (matrix mode)
+            $matchedWh = $warehouses->first(function ($w) use ($ht) {
+                return mb_strtolower($this->codeService->normalizePersianText($w->name)) === $ht
+                    || ($w->code && mb_strtolower(trim((string)$w->code)) === $ht);
+            });
+            if ($matchedWh && $ht !== 'انبار' && $ht !== 'نام انبار') {
+                $matrixWarehouseCols[$cIdx] = $matchedWh;
+                continue;
+            }
+
+            if (mb_strpos($ht, 'کد کالا') !== false || $ht === 'sku' || $ht === 'code') {
+                $codeCol = $cIdx;
+            } elseif (mb_strpos($ht, 'نام کالا') !== false || $ht === 'name' || $ht === 'title') {
+                $nameCol = $cIdx;
+            } elseif (mb_strpos($ht, 'انقضا') !== false || $ht === 'expiry') {
+                $expiryCol = $cIdx;
+            } elseif (mb_strpos($ht, 'توضیح') !== false || $ht === 'notes') {
+                $notesCol = $cIdx;
+            } elseif ($ht === 'فی' || mb_strpos($ht, 'قیمت') !== false || mb_strpos($ht, 'بها') !== false || $ht === 'price') {
+                $priceCol = $cIdx;
+            } elseif (mb_strpos($ht, 'تعداد') !== false || mb_strpos($ht, 'موجودی') !== false || $ht === 'qty') {
+                $qtyCol = $cIdx;
+            } elseif (mb_strpos($ht, 'انبار') !== false || $ht === 'warehouse') {
+                $whCol = $cIdx;
+            }
+        }
+
+        $isMatrix = !empty($matrixWarehouseCols) && $qtyCol === null;
+        $result['mode'] = $isMatrix ? 'matrix' : 'row';
+
+        $dataRows = array_slice($targetRows, $headerIndex + 1);
+
+        DB::beginTransaction();
+        try {
+            foreach ($dataRows as $offset => $row) {
+                if (!array_filter($row, fn($c) => trim((string)$c) !== '')) {
+                    continue;
+                }
+
+                $excelRowNumber = $headerIndex + 2 + $offset;
+                $itemCode = $codeCol !== null && isset($row[$codeCol]) ? trim((string)$row[$codeCol]) : '';
+                $itemName = $nameCol !== null && isset($row[$nameCol]) ? $this->codeService->normalizePersianText((string)$row[$nameCol]) : '';
+
+                $item = null;
+                if ($itemCode !== '') {
+                    $item = WarehouseItem::where('code', $itemCode)
+                        ->orWhere('system_code', $itemCode)
+                        ->first();
+                }
+                if (!$item && $itemName !== '') {
+                    $item = WarehouseItem::where('name', $itemName)->first();
+                }
+
+                if (!$item) {
+                    $result['errors'][] = "ردیف {$excelRowNumber}: کالایی با کد «{$itemCode}» یا نام «{$itemName}» یافت نشد.";
+                    continue;
+                }
+
+                $unitPrice = ($priceCol !== null && isset($row[$priceCol]))
+                    ? $this->parseNumericCell((string)$row[$priceCol], $purchaseService)
+                    : (float)($item->current_price ?? $item->last_purchase_price ?? 0);
+
+                $expiryDate = null;
+                if ($expiryCol !== null && isset($row[$expiryCol]) && trim((string)$row[$expiryCol]) !== '') {
+                    try {
+                        $expiryDate = $purchaseService->parseDate(trim((string)$row[$expiryCol]));
+                    } catch (\Throwable $e) {
+                        $result['errors'][] = "ردیف {$excelRowNumber} (تاریخ انقضا): " . $e->getMessage();
+                        continue;
+                    }
+                }
+
+                $notes = ($notesCol !== null && isset($row[$notesCol])) ? trim((string)$row[$notesCol]) : null;
+
+                if ($isMatrix) {
+                    foreach ($matrixWarehouseCols as $cIdx => $wh) {
+                        $rawCell = isset($row[$cIdx]) ? trim((string)$row[$cIdx]) : '';
+                        if ($rawCell === '') {
+                            continue;
+                        }
+                        $qty = $this->parseNumericCell($rawCell, $purchaseService);
+                        $res = $openingService->upsertOpeningBatch(
+                            $item,
+                            $wh->id,
+                            $qty,
+                            $unitPrice,
+                            $expiryDate,
+                            now()->toDateString(),
+                            $notes ?: 'درون‌ریزی اکسل موجودی اول دوره',
+                            null,
+                            false
+                        );
+                        if (isset($result[$res['action']])) {
+                            $result[$res['action']]++;
+                        }
+                        if (count($result['preview_rows']) < 20) {
+                            $result['preview_rows'][] = [
+                                'row' => $excelRowNumber,
+                                'code' => $item->code,
+                                'name' => $item->name,
+                                'warehouse' => $wh->name,
+                                'quantity' => $qty,
+                                'price' => $unitPrice,
+                                'action' => $res['action'],
+                            ];
+                        }
+                    }
+                } else {
+                    $rawQty = ($qtyCol !== null && isset($row[$qtyCol])) ? trim((string)$row[$qtyCol]) : '';
+                    if ($rawQty === '') {
+                        $result['skipped']++;
+                        continue;
+                    }
+                    $qty = $this->parseNumericCell($rawQty, $purchaseService);
+
+                    $whName = ($whCol !== null && isset($row[$whCol])) ? $this->codeService->normalizePersianText((string)$row[$whCol]) : '';
+                    $targetWh = $mainWarehouse;
+                    if ($whName !== '') {
+                        $matched = $warehouses->first(function ($w) use ($whName) {
+                            return $this->codeService->normalizePersianText($w->name) === $whName
+                                || ($w->code && strcasecmp(trim((string)$w->code), $whName) === 0);
+                        }) ?: $warehouses->first(fn($w) => mb_strpos($w->name, $whName) !== false);
+
+                        if (!$matched) {
+                            $result['errors'][] = "ردیف {$excelRowNumber}: انبار «{$whName}» یافت نشد.";
+                            continue;
+                        }
+                        $targetWh = $matched;
+                    }
+
+                    if (!$targetWh) {
+                        $result['errors'][] = "ردیف {$excelRowNumber}: هیچ انبار فعالی برای ثبت موجودی وجود ندارد.";
+                        continue;
+                    }
+
+                    $res = $openingService->upsertOpeningBatch(
+                        $item,
+                        $targetWh->id,
+                        $qty,
+                        $unitPrice,
+                        $expiryDate,
+                        now()->toDateString(),
+                        $notes ?: 'درون‌ریزی اکسل موجودی اول دوره',
+                        null,
+                        false
+                    );
+                    if (isset($result[$res['action']])) {
+                        $result[$res['action']]++;
+                    }
+                    if (count($result['preview_rows']) < 20) {
+                        $result['preview_rows'][] = [
+                            'row' => $excelRowNumber,
+                            'code' => $item->code,
+                            'name' => $item->name,
+                            'warehouse' => $targetWh->name,
+                            'quantity' => $qty,
+                            'price' => $unitPrice,
+                            'action' => $res['action'],
+                        ];
+                    }
+                }
+            }
+
+            if ($dryRun) {
+                DB::rollBack();
+                return $result;
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            $result['errors'][] = 'خطا در درون‌ریزی موجودی اول دوره: ' . $e->getMessage();
+        }
+
+        return $result;
+    }
+
     protected function mapConsumptionHeaders(array $headerRow): array
     {
         $map = [];

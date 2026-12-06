@@ -3,7 +3,7 @@
 @php
     $docTitle = 'گزارش جامع موجودی و ارزش‌گذاری کالاهای انبار';
     $docSubtitle = 'فهرست کالاها، موجودی کل، بهای تمام‌شده، نرخ روز و کاربر ثبت‌کننده';
-    $docCode = $metrics['total_items_count'] . ' قلم کالا';
+    $docCode = count($items) . ' قلم کالا';
 @endphp
 
 @section('pdf_content')

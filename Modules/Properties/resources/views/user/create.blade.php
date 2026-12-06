@@ -533,13 +533,10 @@
                                 </div>
 
                                 <div :class="listingType === 'daily_rental' ? 'md:col-span-2' : ''">
-                                    <label class="{{ $labelClass }}">دسته‌بندی داخلی</label>
-                                    <select name="category_id" class="{{ $selectClass }} bg-white dark:bg-gray-800">
-                                        <option value="">بدون دسته‌بندی</option>
-                                        @foreach(\Modules\Properties\Entities\PropertyCategory::orderBy('name')->get() as $category)
-                                            <option value="{{ $category->id }}" {{ old('category_id') == $category->id ? 'selected' : '' }}>{{ $category->name }}</option>
-                                        @endforeach
-                                    </select>
+                                    <label class="{{ $labelClass }}">دسته‌بندی‌ها</label>
+                                    @include('properties::user.partials.multi-category-select', [
+                                        'selectedCategoryIds' => old('category_ids', old('category_id') ? [old('category_id')] : []),
+                                    ])
                                 </div>
                             </div>
                         </div>

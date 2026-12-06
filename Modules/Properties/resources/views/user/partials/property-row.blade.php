@@ -124,10 +124,17 @@
 
     {{-- Category --}}
     <td class="px-6 py-4 hidden md:table-cell">
-        @if($property->category)
-            <span class="{{ $badgeClass }}" style="background-color: {{ $property->category->color }}15; color: {{ $property->category->color }}; border: 1px solid {{ $property->category->color }}30;">
-                {{ $property->category->name }}
-            </span>
+        @php
+            $rowCategories = $property->all_categories;
+        @endphp
+        @if($rowCategories->isNotEmpty())
+            <div class="flex flex-wrap gap-1">
+                @foreach($rowCategories as $cat)
+                    <span class="{{ $badgeClass }}" style="background-color: {{ $cat->color }}15; color: {{ $cat->color }}; border: 1px solid {{ $cat->color }}30;">
+                        {{ $cat->name }}
+                    </span>
+                @endforeach
+            </div>
         @else
             <span class="text-xs text-gray-400">—</span>
         @endif

@@ -55,16 +55,18 @@
                     @error('property.property_type') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                 </div>
 
-                {{-- دسته‌بندی شخصی --}}
+                {{-- دسته‌بندی‌ها --}}
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">دسته‌بندی شخصی</label>
-                    <select wire:model.defer="property.category_id" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white focus:ring-indigo-500 focus:border-indigo-500">
-                        <option value="">بدون دسته‌بندی</option>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">دسته‌بندی‌ها (چندانتخابی)</label>
+                    <div class="flex flex-wrap gap-2 p-2.5 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-700/60">
                         @foreach($categories as $id => $name)
-                            <option value="{{ $id }}">{{ $name }}</option>
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200 cursor-pointer">
+                                <input type="checkbox" wire:model.defer="selectedCategories" value="{{ $id }}" class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                                <span>{{ $name }}</span>
+                            </label>
                         @endforeach
-                    </select>
-                    @error('property.category_id') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
+                    </div>
+                    @error('selectedCategories') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                 </div>
 
                 {{-- کد ملک --}}

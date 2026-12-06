@@ -377,6 +377,13 @@ class BookingController extends Controller
 
         $booking->update($updateData);
 
+        \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('rental_booking_receipt_rejected', 'RENTAL_BOOKING', $booking->id, [
+            'booking_id'  => $booking->id,
+            'booking_code'=> $booking->booking_code,
+            'reason'      => $reason,
+            'reviewed_by' => $user->id,
+        ]);
+
         return back()->with('success', "فیش واریزی رزرو {$booking->booking_code} رد شد و امکان ارسال مجدد فیش برای مهمان فعال گردید.");
     }
 

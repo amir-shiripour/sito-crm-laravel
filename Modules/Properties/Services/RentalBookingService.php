@@ -435,6 +435,11 @@ class RentalBookingService
             ]);
 
             $this->dispatchWorkflow('rental_booking_confirmed', $booking);
+            $this->dispatchWorkflow('rental_booking_paid', $booking, [
+                'payment_method' => $paymentMethod,
+                'transaction_id' => $transactionId,
+                'paid_amount'    => $paid,
+            ]);
 
             return $booking;
         });

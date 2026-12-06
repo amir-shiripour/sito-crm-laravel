@@ -14,7 +14,8 @@ class WarehousePdfService
      */
     public function renderPdf(string $view, array $data, string $filename, array $options = []): string
     {
-        @ini_set('memory_limit', '512M');
+        @set_time_limit(300);
+        @ini_set('memory_limit', '1024M');
 
         [$siteName, $logoDataUri] = $this->resolveCoreBranding();
         $generatedAtJalali = function_exists('jdate')
@@ -46,6 +47,7 @@ class WarehousePdfService
 
         $browsershot->format($options['format'] ?? 'A4')
             ->margins(10, 10, 12, 10)
+            ->timeout((int)($options['timeout'] ?? 180))
             ->showBackground()
             ->waitUntilNetworkIdle();
 

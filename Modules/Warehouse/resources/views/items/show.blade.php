@@ -377,7 +377,91 @@
         </div>
 
         {{-- TAB 1: Batches Table (8 clean grouped columns, zero horizontal bloat) --}}
-        <div x-show="activeTab === 'batches'">
+        <div x-show="activeTab === 'batches'" x-data="{ showOpeningForm: false }">
+            {{-- Per-Item Multi-Warehouse Opening Stock Quick Manager --}}
+            <div class="p-4 border-b border-gray-200 dark:border-gray-700/80 bg-indigo-50/40 dark:bg-indigo-500/5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs text-slate-700 dark:text-slate-200">
+                        <strong class="text-gray-900 dark:text-white">موجودی اول دوره در انبارها:</strong>
+                        @if($openingBatches->isNotEmpty())
+                            <span>{{ $openingBatches->count() }} پارت اول دوره ثبت‌شده</span>
+                        @else
+                            <span>هنوز برای این کالا موجودی اول دوره ثبت نشده است.</span>
+                        @endif
+                    </div>
+
+                    <button type="button"
+                            @click="showOpeningForm = !showOpeningForm"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs">
+                        <span x-text="showOpeningForm ? 'بستن فرم اول دوره' : '+ ثبت / ویرایش موجودی اول دوره در انبارها'"></span>
+                    </button>
+                </div>
+
+                <form x-show="showOpeningForm" x-cloak method="POST" action="{{ route('admin.warehouse.opening-stocks.store') }}"
+                      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-3 border-t border-indigo-200/60 dark:border-indigo-500/20">
+                    @csrf
+                    <input type="hidden" name="item_id" value="{{ $item->id }}">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">انبار / انبارک *</label>
+                        <select name="warehouse_id" required class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                            @foreach($inventoryWarehouses as $wh)
+                                <option value="{{ $wh->id }}">{{ $wh->name }} {{ $wh->is_main ? '(مرکزی)' : '' }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تعداد *</label>
+                        <input type="text" name="quantity" required dir="ltr" placeholder="مثلاً 5"
+                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">فی ارزیابی (ریال)</label>
+                        <input type="text" name="unit_price" dir="ltr" value="{{ $item->current_price ? (int)$item->current_price : '' }}" placeholder="۰"
+                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تاریخ انقضا (اختیاری)</label>
+                        <input type="text" name="expiry_date" dir="ltr" placeholder="1406/05/01"
+                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">توضیحات</label>
+                        <input type="text" name="notes" placeholder="انبارگردانی اول دوره"
+                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                    </div>
+                    <div class="flex items-end justify-between gap-2">
+                        <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-700 dark:text-slate-200 cursor-pointer">
+                            <input type="checkbox" name="allow_multiple_lots" value="1" class="rounded border-gray-300 text-indigo-600">
+                            <span>پارت مجزا</span>
+                        </label>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all">
+                            ثبت
+                        </button>
+                    </div>
+                </form>
+
+                @if($openingBatches->isNotEmpty())
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        @foreach($openingBatches as $ob)
+                            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-[11px]">
+                                <span class="font-bold text-gray-900 dark:text-white">{{ $ob->warehouse?->name ?? 'انبار' }}:</span>
+                                <span class="font-bold text-indigo-600 dark:text-indigo-300">{{ $fmt($ob->initial_quantity) }} {{ $item->unit }}</span>
+                                <span class="text-slate-600 dark:text-slate-300">(باقیمانده: {{ $fmt($ob->remaining_quantity) }})</span>
+                                @if($ob->is_editable_opening)
+                                    <form method="POST" action="{{ route('admin.warehouse.opening-stocks.destroy', $ob) }}" onsubmit="return confirm('آیا از حذف این پارت اول دوره اطمینان دارید؟');" class="inline">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-bold px-1" title="حذف پارت اول دوره">×</button>
+                                    </form>
+                                @else
+                                    <span class="text-[10px] text-amber-600 dark:text-amber-400" title="بخشی از این پارت مصرف یا منتقل شده است">قفل‌مصرف</span>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
             @if($item->batches->isEmpty())
                 <div class="p-12 text-center space-y-2">
                     <p class="text-sm font-bold text-gray-900 dark:text-white">هیچ پارت خریدی برای این کالا ثبت نشده است.</p>

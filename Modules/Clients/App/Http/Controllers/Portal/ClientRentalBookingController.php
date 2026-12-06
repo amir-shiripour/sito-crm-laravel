@@ -510,6 +510,15 @@ class ClientRentalBookingController extends Controller
                 'meta'           => $meta,
             ]);
 
+            if (class_exists(\Modules\Properties\Services\PropertyWorkflowDispatcher::class)) {
+                \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('rental_booking_receipt_submitted', 'RENTAL_BOOKING', $booking->id, [
+                    'booking_id'    => $booking->id,
+                    'booking_code'  => $booking->booking_code,
+                    'tracking_code' => $request->input('tracking_code'),
+                    'payment_date'  => $meta['bank_receipt']['payment_date'] ?? null,
+                ]);
+            }
+
             $msg = 'اطلاعات فیش واریزی با موفقیت ثبت شد و پس از بررسی توسط پشتیبانی تأیید خواهد شد.';
 
             if ($request->wantsJson()) {
@@ -623,6 +632,16 @@ class ClientRentalBookingController extends Controller
             }
 
             $errMsg = $verifyResult['message'] ?? 'تراکنش توسط بانک تأیید نشد.';
+
+            if (class_exists(\Modules\Properties\Services\PropertyWorkflowDispatcher::class)) {
+                \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('rental_booking_payment_failed', 'RENTAL_BOOKING', $booking->id, [
+                    'booking_id'   => $booking->id,
+                    'booking_code' => $booking->booking_code,
+                    'gateway'      => $gateway,
+                    'reason'       => $errMsg,
+                ]);
+            }
+
             return redirect()
                 ->route('client.rental-bookings.show', $booking->id)
                 ->with('error', 'خطا در تایید تراکنش: ' . $errMsg);

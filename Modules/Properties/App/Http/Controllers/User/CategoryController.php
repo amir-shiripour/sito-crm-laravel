@@ -22,7 +22,9 @@ class CategoryController extends Controller
 
         $totalCategories = (clone $baseQuery)->count();
         $categoriesWithProperties = (clone $baseQuery)->has('properties')->count();
-        $totalPropertiesCategorized = \Modules\Properties\Entities\Property::whereNotNull('category_id')->count();
+        $totalPropertiesCategorized = \Modules\Properties\Entities\Property::where(function ($q) {
+            $q->whereHas('categories')->orWhereNotNull('category_id');
+        })->count();
 
         $query = (clone $baseQuery)->withCount('properties');
 
@@ -115,7 +117,17 @@ class CategoryController extends Controller
         // Check if used in properties?
         // For now, just set null or delete. If set null is needed, we need to handle foreign key constraints or logic.
         // Assuming standard delete is fine, or we can update properties to null.
-        $category->properties()->update(['category_id' => null]);
+        // جدا کردن دسته‌بندی از جدول واسط و جایگزینی category_id با دسته بعدی در صورت وجود
+        $affectedProperties = $category->properties()->with('categories')->get();
+        $category->properties()->detach();
+
+        foreach ($affectedProperties as $prop) {
+            if ((int) $prop->category_id === (int) $category->id) {
+                $nextCatId = $prop->categories->firstWhere('id', '!=', $category->id)?->id;
+                $prop->forceFill(['category_id' => $nextCatId])->saveQuietly();
+            }
+        }
+        \Modules\Properties\Entities\Property::where('category_id', $category->id)->update(['category_id' => null]);
 
         $category->delete();
 
