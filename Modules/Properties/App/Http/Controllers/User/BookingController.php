@@ -25,20 +25,24 @@ class BookingController extends Controller
     protected function getAccessContext(): array
     {
         $user = auth()->user();
+        $host = PropertyHost::where('user_id', $user->id)->first();
+        $isHost = $user->hasRole('property_host') || !is_null($host);
+
+        $canConfirmPayment = $user->hasRole(['super-admin', 'admin'])
+            || $user->can('properties.bookings.confirm_payment');
+
         $canManageAll = $user->hasRole(['super-admin', 'admin'])
             || $user->can('properties.manage')
             || $user->can('properties.bookings.manage')
-            || $user->can('properties.bookings.view')
-            || $user->can('properties.view.all');
-
-        $host = PropertyHost::where('user_id', $user->id)->first();
-        $isHost = $user->hasRole('property_host') || !is_null($host);
+            || $user->can('properties.view.all')
+            || $canConfirmPayment
+            || (!$isHost && $user->can('properties.bookings.view'));
 
         if (!$canManageAll && !$isHost) {
             abort(403, 'شما دسترسی لازم برای مشاهده و مدیریت رزرواسیون را ندارید.');
         }
 
-        return [$user, $canManageAll, $host];
+        return [$user, $canManageAll, $host, $canConfirmPayment];
     }
 
     /**
@@ -201,7 +205,7 @@ class BookingController extends Controller
      */
     public function show(PropertyRentalBooking $booking)
     {
-        [$user, $canManageAll, $host] = $this->getAccessContext();
+        [$user, $canManageAll, $host, $canConfirmPayment] = $this->getAccessContext();
 
         if (!$canManageAll && (!$host || $booking->host_id !== $host->id)) {
             abort(403, 'شما دسترسی لازم برای مشاهده این رزرو را ندارید.');
@@ -212,7 +216,7 @@ class BookingController extends Controller
         $currency = PropertySetting::getCurrency();
         $currencyLabel = PropertySetting::getCurrencyLabel();
 
-        return view('properties::user.bookings.show', compact('booking', 'currencyLabel', 'canManageAll', 'host'));
+        return view('properties::user.bookings.show', compact('booking', 'currencyLabel', 'canManageAll', 'host', 'canConfirmPayment'));
     }
 
     /**
@@ -302,10 +306,10 @@ class BookingController extends Controller
      */
     public function confirm(Request $request, PropertyRentalBooking $booking)
     {
-        [$user, $canManageAll] = $this->getAccessContext();
+        [$user, $canManageAll, $host, $canConfirmPayment] = $this->getAccessContext();
 
-        if (!$canManageAll) {
-            abort(403, 'تنها مدیران سامانه مجاز به ثبت دستی پرداخت و قطعی‌سازی هستند.');
+        if (!$canConfirmPayment) {
+            abort(403, 'شما مجوز تأیید پرداخت و قطعی‌سازی رزرو را ندارید.');
         }
 
         if ($booking->status === PropertyRentalBooking::STATUS_PENDING_HOST) {

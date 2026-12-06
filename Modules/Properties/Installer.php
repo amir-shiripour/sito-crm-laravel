@@ -279,6 +279,7 @@ class Installer extends BaseModuleInstaller
             'properties.rental.calendar',
             'properties.bookings.view',
             'properties.bookings.manage',
+            'properties.bookings.confirm_payment',
         ];
 
         $trackerPath = $this->permissionsTrackerPath();
@@ -324,6 +325,7 @@ class Installer extends BaseModuleInstaller
                 'properties.rental.calendar' => 'مدیریت تقویم اقامتگاه روزانه',
                 'properties.bookings.view' => 'مشاهده رزرواسیون اقامتگاه‌ها',
                 'properties.bookings.manage' => 'مدیریت و کنترل رزرواسیون اقامتگاه‌ها',
+                'properties.bookings.confirm_payment' => 'تأیید پرداخت و قطعی‌سازی رزروها',
                 default => $name,
             };
 

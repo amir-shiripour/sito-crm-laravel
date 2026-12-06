@@ -7,6 +7,7 @@
     $payBadge = $booking->payment_status_badge;
     $propCover = $booking->property?->primary_image_url ?? $booking->property?->primaryImage?->image_url ?? asset('assets/images/placeholder.jpg');
     $canConfirm = ($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT);
+    $canConfirmPayment = $canConfirmPayment ?? false;
 @endphp
 
 @section('content')
@@ -88,8 +89,8 @@
                 </form>
             @endif
 
-            {{-- گزینه‌های بعد از تأیید: تأیید دستی پرداخت بدون مودال (مخصوص مدیر پلتفرم در وضعیت awaiting_payment) --}}
-            @if($canManageAll && $canConfirm)
+            {{-- گزینه‌های بعد از تأیید: تأیید دستی پرداخت بدون مودال (فقط برای نقش‌های دارای مجوز تأیید پرداخت) --}}
+            @if($canConfirmPayment && $canConfirm)
                 <form method="POST" action="{{ route('user.properties.bookings.confirm', $booking->id) }}">
                     @csrf
                     <input type="hidden" name="payment_method" value="{{ !empty(data_get($booking->meta, 'bank_receipt')) ? 'bank_transfer' : 'online' }}">
@@ -399,7 +400,7 @@
                         @endif
                         @if($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT && $receiptStatus === 'pending_review')
                             <div class="pt-2 flex flex-col sm:flex-row gap-2">
-                                @if($canManageAll)
+                                @if($canConfirmPayment)
                                     <form method="POST" action="{{ route('user.properties.bookings.confirm', $booking->id) }}" class="flex-1">
                                         @csrf
                                         <input type="hidden" name="payment_method" value="bank_transfer">
