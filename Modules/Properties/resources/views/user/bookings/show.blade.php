@@ -398,20 +398,18 @@
                                 </a>
                             </div>
                         @endif
-                        @if($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT && $receiptStatus === 'pending_review')
+                        @if($canConfirmPayment && $booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT && $receiptStatus === 'pending_review')
                             <div class="pt-2 flex flex-col sm:flex-row gap-2">
-                                @if($canConfirmPayment)
-                                    <form method="POST" action="{{ route('user.properties.bookings.confirm', $booking->id) }}" class="flex-1">
-                                        @csrf
-                                        <input type="hidden" name="payment_method" value="bank_transfer">
-                                        <input type="hidden" name="transaction_id" value="{{ $bankReceipt['tracking_code'] ?? '' }}">
-                                        <button type="submit"
-                                                onclick="return confirm('آیا فیش واریزی رزرو {{ $booking->booking_code }} تأیید و رزرو قطعی شود؟')"
-                                                class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition shadow-xs">
-                                            ✓ تأیید فیش و قطعی‌سازی
-                                        </button>
-                                    </form>
-                                @endif
+                                <form method="POST" action="{{ route('user.properties.bookings.confirm', $booking->id) }}" class="flex-1">
+                                    @csrf
+                                    <input type="hidden" name="payment_method" value="bank_transfer">
+                                    <input type="hidden" name="transaction_id" value="{{ $bankReceipt['tracking_code'] ?? '' }}">
+                                    <button type="submit"
+                                            onclick="return confirm('آیا فیش واریزی رزرو {{ $booking->booking_code }} تأیید و رزرو قطعی شود؟')"
+                                            class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition shadow-xs">
+                                        ✓ تأیید فیش و قطعی‌سازی
+                                    </button>
+                                </form>
                                 <button type="button" @click="showRejectReceiptModal = true"
                                         class="flex-1 py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold transition">
                                     ✕ رد فیش (ارسال مجدد)
