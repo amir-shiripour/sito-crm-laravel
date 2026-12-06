@@ -659,7 +659,7 @@
 
                                         {{-- کد پیگیری --}}
                                         <div>
-                                            <label for="tracking_code" class="block text-xs font-bold text-gray-700 mb-1.5">شماره پیگیری / کد ارجاع <span class="text-red-500">*</span></label>
+                                            <label for="tracking_code" class="block text-xs font-bold text-gray-700 mb-1.5">شماره پیگیری / کد ارجاع <span class="text-gray-400 font-normal">(اختیاری)</span></label>
                                             <input type="text" name="tracking_code" id="tracking_code" class="w-full rounded-xl border-gray-200 bg-white text-gray-900 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-bold" placeholder="مثال: 7654321">
                                         </div>
 

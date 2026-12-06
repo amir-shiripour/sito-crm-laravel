@@ -15,7 +15,10 @@
             \Modules\Properties\Entities\PropertyRentalBooking::STATUS_COMPLETED
         ]);
     $bankReceipt = data_get($booking->meta, 'bank_receipt');
-    $receiptStatus = !empty($bankReceipt['tracking_code'])
+    $hasBankReceipt = !empty($bankReceipt['receipt_path'])
+        || !empty($bankReceipt['submitted_at'])
+        || !empty($bankReceipt['tracking_code']);
+    $receiptStatus = $hasBankReceipt
         ? ($bankReceipt['status'] ?? 'pending_review')
         : null;
     $isReceiptPending = ($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT)
@@ -1049,7 +1052,7 @@
                             </div>
 
                             <div>
-                                <label for="tracking_code_input" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">شماره پیگیری / کد ارجاع <span class="text-rose-500">*</span></label>
+                                <label for="tracking_code_input" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">شماره پیگیری / کد ارجاع <span class="text-gray-400 font-normal">(اختیاری)</span></label>
                                 <input type="text" id="tracking_code_input" x-model="trackingCode"
                                        class="w-full rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-3.5 py-2.5 text-sm text-gray-900 dark:text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-bold font-sans"
                                        placeholder="مثال: 7654321">
@@ -1097,7 +1100,7 @@
                         </button>
                         <button type="button" 
                                 @click="submitPayment()"
-                                :disabled="payLoading || (paymentMethod === 'transfer' && (!trackingCode.trim() || !receiptFileName))"
+                                :disabled="payLoading || (paymentMethod === 'transfer' && !receiptFileName)"
                                 class="w-2/3 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 disabled:opacity-50">
                             <span x-show="!payLoading">
                                 <span x-show="paymentMethod === 'online'">هدایت به درگاه پرداخت شاپرک &larr;</span>

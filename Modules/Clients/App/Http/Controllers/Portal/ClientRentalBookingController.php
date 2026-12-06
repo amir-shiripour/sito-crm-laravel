@@ -440,7 +440,10 @@ class ClientRentalBookingController extends Controller
             }
 
             $existingReceipt = data_get($booking->meta, 'bank_receipt');
-            $existingStatus = !empty($existingReceipt['tracking_code'])
+            $hasExistingReceipt = !empty($existingReceipt['receipt_path'])
+                || !empty($existingReceipt['submitted_at'])
+                || !empty($existingReceipt['tracking_code']);
+            $existingStatus = $hasExistingReceipt
                 ? ($existingReceipt['status'] ?? 'pending_review')
                 : null;
 
@@ -453,13 +456,12 @@ class ClientRentalBookingController extends Controller
             }
 
             $request->validate([
-                'tracking_code' => 'required|string|max:100',
+                'tracking_code' => 'nullable|string|max:100',
                 'payer_mobile'  => 'nullable|string|max:30',
                 'bank_id'       => 'nullable|string|max:100',
                 'payment_date'  => 'nullable|string|max:50',
                 'receipt_file'  => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:10240',
             ], [
-                'tracking_code.required' => 'لطفاً شماره پیگیری یا ارجاع واریز را وارد نمایید.',
                 'receipt_file.required'  => 'بارگذاری تصویر یا فایل فیش واریزی الزامی است.',
                 'receipt_file.mimes'     => 'فرمت فایل فیش باید تصویر (JPG, PNG, WEBP) یا PDF باشد.',
                 'receipt_file.max'       => 'حجم فایل فیش نباید بیشتر از ۱۰ مگابایت باشد.',
@@ -498,9 +500,13 @@ class ClientRentalBookingController extends Controller
                 'rejection_reason' => null,
             ];
 
+            $trackingNote = $request->filled('tracking_code')
+                ? (' با شماره پیگیری: ' . $request->input('tracking_code'))
+                : ' (بدون شماره پیگیری)';
+
             $booking->update([
                 'payment_method' => 'transfer',
-                'notes'          => ($booking->notes ? $booking->notes . ' | ' : '') . 'ثبت فیش واریزی مهمان با شماره پیگیری: ' . $request->input('tracking_code'),
+                'notes'          => ($booking->notes ? $booking->notes . ' | ' : '') . 'ثبت فیش واریزی مهمان' . $trackingNote,
                 'meta'           => $meta,
             ]);
 

@@ -49,7 +49,10 @@
         ?? ($onlinePaymentInfo['tracking_code'] 
         ?? ($bankReceipt['tracking_code'] ?? null));
 
-    $receiptStatus = !empty($bankReceipt['tracking_code'])
+    $hasBankReceipt = !empty($bankReceipt['receipt_path'])
+        || !empty($bankReceipt['submitted_at'])
+        || !empty($bankReceipt['tracking_code']);
+    $receiptStatus = $hasBankReceipt
         ? ($bankReceipt['status'] ?? 'pending_review')
         : null;
     $isReceiptPending = $isAwaitingPayment && !$isCancelled && ($receiptStatus === 'pending_review');
@@ -584,8 +587,8 @@
                                         </div>
 
                                         <div>
-                                            <label for="tracking_code" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">شماره پیگیری / ارجاع بانکی <span class="text-red-500">*</span></label>
-                                            <input type="text" name="tracking_code" id="tracking_code" class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3.5 py-2.5 text-xs font-bold focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans" placeholder="مثال: 7654321" :required="method === 'transfer'">
+                                            <label for="tracking_code" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">شماره پیگیری / ارجاع بانکی <span class="text-gray-400 font-normal">(اختیاری)</span></label>
+                                            <input type="text" name="tracking_code" id="tracking_code" class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3.5 py-2.5 text-xs font-bold focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans" placeholder="مثال: 7654321">
                                         </div>
 
                                         <div>
