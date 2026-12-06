@@ -38,7 +38,7 @@ class PropertyCreateWizard extends Component
             'office' => 'اداری و تجاری',
         ];
 
-        $this->categories = PropertyCategory::where('user_id', auth()->id())->pluck('name', 'id');
+        $this->categories = PropertyCategory::orderBy('name')->pluck('name', 'id');
     }
 
     public function render()

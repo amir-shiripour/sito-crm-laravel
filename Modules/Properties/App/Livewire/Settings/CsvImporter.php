@@ -89,7 +89,7 @@ class CsvImporter extends Component
 
         // بارگذاری لیست‌ها و تبدیل به آرایه برای استفاده راحت در Livewire
         $this->statuses = PropertyStatus::where('is_active', true)->orderBy('sort_order')->get()->toArray();
-        $this->categories = PropertyCategory::where('user_id', $user->id)->get()->toArray();
+        $this->categories = PropertyCategory::orderBy('name')->get()->toArray();
         $this->buildings = PropertyBuilding::latest()->get()->toArray();
 
         $agentRoles = json_decode(PropertySetting::get('agent_roles', '[]'), true);
