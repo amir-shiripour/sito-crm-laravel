@@ -80,9 +80,15 @@
         $typeLabel = $rentalPropertyTypes[request('property_type')]['label'] ?? request('property_type');
         $activeFilterPills[] = ['label' => 'نوع: ' . $typeLabel, 'param' => 'property_type'];
     }
+    $requestedCatIds = array_filter(array_map('intval', (array) request()->input('category_ids', [])));
     if (request()->filled('category_id')) {
-        $foundCat = $categoriesList->firstWhere('id', request('category_id'));
-        $catLabel = $foundCat ? $foundCat->name : ('دسته #' . request('category_id'));
+        $rawCatId = is_array(request('category_id')) ? request('category_id') : explode(',', (string) request('category_id'));
+        $requestedCatIds = array_merge($requestedCatIds, array_filter(array_map('intval', $rawCatId)));
+    }
+    $requestedCatIds = array_values(array_unique($requestedCatIds));
+    foreach ($requestedCatIds as $reqCatId) {
+        $foundCat = $categoriesList->firstWhere('id', $reqCatId);
+        $catLabel = $foundCat ? $foundCat->name : ('دسته #' . $reqCatId);
         $activeFilterPills[] = ['label' => 'دسته: ' . $catLabel, 'param' => 'category_id'];
     }
     if (request()->filled('instant_booking') && (request('instant_booking') == '1' || request('instant_booking') === 'true')) {

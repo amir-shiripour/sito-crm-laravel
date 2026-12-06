@@ -260,20 +260,33 @@ class CsvImporter extends Component
                     throw new \Exception("عنوان ملک الزامی است.");
                 }
 
-                // 1. Category
+                // 1. Category (پشتیبانی از چند دسته جداشده با کاما یا ویرگول فارسی)
+                $importedCategoryIds = [];
                 if (!empty($this->mapping['category_name']['value'])) {
                      if ($this->mapping['category_name']['source'] === 'csv') {
-                         $catName = trim($rowData[$this->mapping['category_name']['value']] ?? '');
-                         if (!empty($catName)) {
-                             $category = PropertyCategory::firstOrCreate(
-                                 ['name' => $catName, 'user_id' => $user->id],
-                                 ['slug' => Str::slug($catName), 'color' => '#6366f1']
-                             );
-                             $propertyData['category_id'] = $category->id;
+                         $rawCatCell = trim($rowData[$this->mapping['category_name']['value']] ?? '');
+                         if (!empty($rawCatCell)) {
+                             $catNames = preg_split('/[،,|]+/u', $rawCatCell);
+                             foreach ($catNames as $catName) {
+                                 $catName = trim($catName);
+                                 if ($catName === '') continue;
+                                 $category = PropertyCategory::firstOrCreate(
+                                     ['name' => $catName, 'user_id' => $user->id],
+                                     ['slug' => Str::slug($catName), 'color' => '#6366f1']
+                                 );
+                                 $importedCategoryIds[] = $category->id;
+                             }
+                             if (!empty($importedCategoryIds)) {
+                                 $propertyData['category_id'] = $importedCategoryIds[0];
+                             }
                          }
                      }
                      elseif ($this->mapping['category_name']['source'] === 'fixed') {
-                         $propertyData['category_id'] = $this->mapping['category_name']['value'];
+                         $fixedCatId = (int) $this->mapping['category_name']['value'];
+                         if ($fixedCatId > 0) {
+                             $propertyData['category_id'] = $fixedCatId;
+                             $importedCategoryIds[] = $fixedCatId;
+                         }
                      }
                 }
 
@@ -360,6 +373,9 @@ class CsvImporter extends Component
                 $propertyData['code'] = $finalCode;
 
                 $property = Property::create($propertyData);
+                if (!empty($importedCategoryIds)) {
+                    $property->syncCategories($importedCategoryIds);
+                }
 
                 // 6. Attributes
                 foreach ($this->mapping as $field => $config) {

@@ -11,6 +11,7 @@ use Modules\Warehouse\App\Http\Controllers\TransferController;
 use Modules\Warehouse\App\Http\Controllers\StockController;
 use Modules\Warehouse\App\Http\Controllers\ReorderAlertController;
 use Modules\Warehouse\App\Http\Controllers\ConsumptionController;
+use Modules\Warehouse\App\Http\Controllers\OpeningStockController;
 
 /*
 |--------------------------------------------------------------------------
@@ -58,6 +59,14 @@ Route::get('items/{item}/pdf', [ItemController::class, 'showPdf'])->name('items.
 Route::get('items/import', [ItemController::class, 'importForm'])->name('items.import.form');
 Route::post('items/import', [ItemController::class, 'importSubmit'])->name('items.import.submit');
 Route::resource('items', ItemController::class);
+
+// Multi-Warehouse Opening Stocks (موجودی اول دوره به تفکیک انبارها و انبارک‌ها)
+Route::get('opening-stocks', [OpeningStockController::class, 'index'])->name('opening-stocks.index');
+Route::post('opening-stocks/bulk', [OpeningStockController::class, 'bulkSave'])->name('opening-stocks.bulk-save');
+Route::post('opening-stocks', [OpeningStockController::class, 'store'])->name('opening-stocks.store');
+Route::delete('opening-stocks/{batch}', [OpeningStockController::class, 'destroy'])->name('opening-stocks.destroy');
+Route::post('opening-stocks/import', [OpeningStockController::class, 'importSubmit'])->name('opening-stocks.import');
+Route::get('opening-stocks/pdf', [OpeningStockController::class, 'exportPdf'])->name('opening-stocks.pdf');
 
 // Purchase Receipts (رسید خرید و ورود کالا به انبار)
 Route::get('purchases/search-items', [PurchaseController::class, 'searchItems'])->name('purchases.search-items');

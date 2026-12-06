@@ -45,7 +45,7 @@ class PropertyController extends Controller
         $query->whereHas('status', function ($q) {
                 $q->where('show_in_crm', true);
             })
-            ->with(['status', 'attributeValues', 'category', 'building', 'rentalConfig', 'host', 'images']);
+            ->with(['status', 'attributeValues', 'category', 'categories', 'building', 'rentalConfig', 'host', 'images']);
 
         // Check if user has permission to see all properties and requested to do so
         $user = auth()->user();
@@ -145,7 +145,7 @@ class PropertyController extends Controller
         $query->whereHas('status', function ($q) {
                 $q->where('show_in_crm', true);
             })
-            ->with(['status', 'attributeValues', 'category', 'building', 'rentalConfig', 'host', 'images']);
+            ->with(['status', 'attributeValues', 'category', 'categories', 'building', 'rentalConfig', 'host', 'images']);
 
         // Check if user has permission to see all properties and requested to do so
         $user = auth()->user();
@@ -414,15 +414,31 @@ class PropertyController extends Controller
             $query->where('meta->is_special', true);
         }
 
-        // 9. Category
+        // 9. Category (پشتیبانی از انتخاب چند دسته‌بندی)
+        $catIds = array_filter(array_map('intval', (array) $request->input('category_ids', [])));
         if ($request->filled('category_id')) {
-            $query->where('category_id', $request->category_id);
+            $rawCatId = is_array($request->category_id) ? $request->category_id : explode(',', (string) $request->category_id);
+            $catIds = array_merge($catIds, array_filter(array_map('intval', $rawCatId)));
+        }
+        $catIds = array_values(array_unique($catIds));
+
+        if (!empty($catIds)) {
+            $query->where(function ($q) use ($catIds) {
+                $q->whereHas('categories', function ($cq) use ($catIds) {
+                    $cq->whereIn('property_categories.id', $catIds);
+                })->orWhereIn('category_id', $catIds);
+            });
         } elseif ($request->filled('category') && $request->category !== 'all') {
             $catVal = $request->category;
             $query->where(function ($q) use ($catVal) {
                 $q->where('category_id', $catVal)
                   ->orWhereHas('category', function ($cq) use ($catVal) {
                       $cq->where('slug', $catVal)
+                         ->orWhere('name', $catVal);
+                  })
+                  ->orWhereHas('categories', function ($cq) use ($catVal) {
+                      $cq->where('property_categories.id', $catVal)
+                         ->orWhere('slug', $catVal)
                          ->orWhere('name', $catVal);
                   });
             });
@@ -565,7 +581,7 @@ class PropertyController extends Controller
         }
 
         // Added 'building' to eager loading
-        $property = Property::with(['status', 'creator', 'attributeValues.attribute', 'images', 'owner', 'category', 'building'])
+        $property = Property::with(['status', 'creator', 'attributeValues.attribute', 'images', 'owner', 'category', 'categories', 'building'])
             ->where(function($query) use ($identifier) {
                 $query->where('code', $identifier)
                       ->orWhere('id', $identifier);
@@ -625,14 +641,41 @@ class PropertyController extends Controller
                 'show_direct_call_btn' => PropertySetting::get('rental_show_direct_call_btn', 'all'),
             ];
 
-            $similarProperties = Property::with(['rentalConfig', 'host', 'images'])
+            $similarBaseQuery = Property::with(['rentalConfig', 'host', 'images', 'categories', 'category'])
                 ->where('listing_type', 'daily_rental')
                 ->where('publication_status', 'published')
                 ->where('approval_status', 'approved')
-                ->where('id', '!=', $property->id)
-                ->latest()
-                ->take(4)
-                ->get();
+                ->where('id', '!=', $property->id);
+
+            $propertyCatIds = $property->all_categories->pluck('id')->all();
+            $similarProperties = collect();
+
+            if (!empty($propertyCatIds)) {
+                $similarProperties = (clone $similarBaseQuery)
+                    ->where(function ($q) use ($propertyCatIds) {
+                        $q->whereHas('categories', fn ($cq) => $cq->whereIn('property_categories.id', $propertyCatIds))
+                          ->orWhereIn('category_id', $propertyCatIds);
+                    })
+                    ->withCount(['categories as shared_categories_count' => function ($cq) use ($propertyCatIds) {
+                        $cq->whereIn('property_categories.id', $propertyCatIds);
+                    }])
+                    ->orderByDesc('shared_categories_count')
+                    ->latest()
+                    ->take(4)
+                    ->get();
+            }
+
+            if ($similarProperties->count() < 4) {
+                $excludeIds = $similarProperties->pluck('id')->push($property->id)->all();
+                $fallbackSimilar = (clone $similarBaseQuery)
+                    ->whereNotIn('id', $excludeIds)
+                    ->when(!empty($property->city), fn ($q) => $q->orderByRaw('CASE WHEN city = ? THEN 0 ELSE 1 END', [$property->city]))
+                    ->latest()
+                    ->take(4 - $similarProperties->count())
+                    ->get();
+
+                $similarProperties = $similarProperties->concat($fallbackSimilar);
+            }
 
             return view('properties::rental.show', compact('property', 'visibilitySettings', 'rentalDisplaySettings', 'hasConfirmedBooking', 'calendarData', 'currency', 'currencyLabel', 'similarProperties'));
         }
@@ -846,7 +889,7 @@ class PropertyController extends Controller
             return redirect()->route('properties.show', $property->slug ?: $property->code);
         }
 
-        $property->loadMissing(['host.user', 'rentalConfig', 'category', 'seasonalPrices', 'rentalBlocks']);
+        $property->loadMissing(['host.user', 'rentalConfig', 'category', 'categories', 'seasonalPrices', 'rentalBlocks']);
 
         $checkIn = $request->input('check_in') ?: $request->input('check_in_date');
         $checkOut = $request->input('check_out') ?: $request->input('check_out_date');

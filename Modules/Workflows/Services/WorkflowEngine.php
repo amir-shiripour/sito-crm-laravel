@@ -1581,6 +1581,30 @@ class WorkflowEngine
                 $checkInJalaliObj = $checkInDateObj ? \Morilog\Jalali\Jalalian::fromCarbon($checkInDateObj) : null;
                 $checkOutJalaliObj = $checkOutDateObj ? \Morilog\Jalali\Jalalian::fromCarbon($checkOutDateObj) : null;
 
+                $bankReceipt = is_array($booking->meta) ? ($booking->meta['bank_receipt'] ?? []) : [];
+                $rawReceiptStatus = $bankReceipt['status'] ?? null;
+                $receiptStatusLabel = match ($rawReceiptStatus) {
+                    'pending_review' => 'در انتظار بررسی و تأیید',
+                    'approved'       => 'تأیید شده',
+                    'rejected'       => 'رد شده',
+                    default          => 'ثبت نشده',
+                };
+
+                $rawPayMethod = $payload['payment_method'] ?? $booking->payment_method ?? '';
+                $payMethodLabel = match ($rawPayMethod) {
+                    'online'      => 'پرداخت آنلاین بانکی',
+                    'zarinpal'    => 'درگاه آنلاین زرین‌پال',
+                    'zibal'       => 'درگاه آنلاین زیبال',
+                    'behpardakht' => 'درگاه آنلاین بهپرداخت ملت',
+                    'sep', 'saman'=> 'درگاه آنلاین سامان (سپ)',
+                    'transfer'    => 'کارت به کارت / انتقال بانکی',
+                    'cash'        => 'پرداخت نقدی',
+                    'pos'         => 'کارت‌خوان (POS)',
+                    'wallet'      => 'کیف پول',
+                    ''            => 'تعیین نشده',
+                    default       => $rawPayMethod,
+                };
+
                 $rentalTokens = [
                     'booking_code'        => $booking->booking_code,
                     'booking_id'          => $booking->id,
@@ -1608,14 +1632,22 @@ class WorkflowEngine
                     'paid_amount'         => self::formatCurrencyValue($booking->paid_amount, $currencyLabel),
                     'remaining_amount'    => self::formatCurrencyValue($remainingAmount, $currencyLabel),
                     'currency'            => $currencyLabel,
-                    'booking_status'      => $booking->status_label ?? $booking->status,
-                    'payment_status'      => $booking->payment_status_label ?? $booking->payment_status,
+                    'booking_status'      => \Modules\Properties\Entities\PropertyRentalBooking::getStatusesList()[$booking->status] ?? ($booking->status_label ?? $booking->status),
+                    'payment_status'      => \Modules\Properties\Entities\PropertyRentalBooking::getPaymentStatusesList()[$booking->payment_status] ?? ($booking->payment_status_label ?? $booking->payment_status),
+                    'payment_method'      => $payMethodLabel,
+                    'transaction_id'      => $payload['transaction_id'] ?? $booking->transaction_id ?? '',
+                    'receipt_status'      => $receiptStatusLabel,
+                    'receipt_tracking_code'    => $payload['tracking_code'] ?? ($bankReceipt['tracking_code'] ?? ''),
+                    'receipt_payment_date'     => $payload['payment_date'] ?? ($bankReceipt['payment_date'] ?? ''),
+                    'receipt_rejection_reason' => $payload['reason'] ?? ($bankReceipt['rejection_reason'] ?? ''),
+                    'cancellation_reason'      => $payload['reason'] ?? ($booking->cancellation_reason ?? ''),
                     'payment_deadline'    => $booking->payment_deadline_at ? \Morilog\Jalali\Jalalian::fromCarbon($booking->payment_deadline_at)->format('Y/m/d H:i') : '',
                     'voucher_link'        => $this->shortRoute('client.portal.rental-bookings.show', [$booking->id]),
                     'guest_payment_link'  => $this->shortRoute('client.portal.rental-bookings.show', [$booking->id]),
                     'guest_booking_link'  => $this->shortRoute('client.portal.rental-bookings.show', [$booking->id]),
                     'guest_print_link'    => $this->shortRoute('client.portal.rental-bookings.print', [$booking->id]),
                     'host_booking_link'   => $this->shortRoute('user.properties.bookings.show', [$booking->id]),
+                    'panel_payment_review_link' => $this->shortRoute('user.properties.bookings.show', [$booking->id]),
                     'host_bookings_list_link' => $this->shortRoute('user.properties.hosts.bookings.index'),
                     'property_public_link'    => $booking->property?->slug ? $this->shortRoute('properties.show', [$booking->property->slug]) : '#',
                     // Standard tokens compatibility
@@ -1641,17 +1673,50 @@ class WorkflowEngine
                 $agentName = $property->agent?->name ?? '';
                 $agentPhone = $property->agent?->mobile ?? $property->agent?->phone ?? '';
 
+                $propertyTypeLabels = [
+                    'villa'      => 'ویلا',
+                    'apartment'  => 'آپارتمان و سوئیت',
+                    'cottage'    => 'کلبه و اقامتگاه چوبی',
+                    'ecolodge'   => 'بوم‌گردی و سنتی',
+                    'house'      => 'خانه ویلایی',
+                    'land'       => 'زمین',
+                    'commercial' => 'تجاری',
+                    'office'     => 'اداری',
+                    'garden'     => 'باغ',
+                ];
+                if (defined(\Modules\Properties\Entities\Property::class . '::DEFAULT_RENTAL_PROPERTY_TYPES')) {
+                    foreach (\Modules\Properties\Entities\Property::DEFAULT_RENTAL_PROPERTY_TYPES as $ptKey => $ptInfo) {
+                        if (!empty($ptInfo['label'])) {
+                            $propertyTypeLabels[$ptKey] = $ptInfo['label'];
+                        }
+                    }
+                }
+
+                $listingTypeLabels = [
+                    'daily_rental' => 'اجاره روزانه',
+                    'sale'         => 'فروش',
+                    'rent'         => 'رهن و اجاره',
+                    'presale'      => 'پیش‌فروش',
+                    'exchange'     => 'معاوضه',
+                ];
+
+                $approvalStatusLabels = [
+                    'pending_review' => 'در انتظار بررسی و تأیید',
+                    'approved'       => 'تأیید و منتشر شده',
+                    'rejected'       => 'رد شده',
+                ];
+
                 $propertyTokens = [
                     'property_id'          => $property->id,
                     'property_code'        => $property->code ?? '',
                     'property_title'       => $property->title ?? '',
-                    'property_type'        => $property->property_type ?? '',
-                    'listing_type'         => $property->listing_type ?? '',
+                    'property_type'        => $propertyTypeLabels[$property->property_type] ?? ($property->property_type ?? ''),
+                    'listing_type'         => $listingTypeLabels[$property->listing_type] ?? ($property->listing_type ?? ''),
                     'property_city'        => $property->city ?? '',
                     'property_address'     => $property->address ?? '',
                     'property_price'       => self::formatCurrencyValue($property->price ?? 0, $currencyLabel),
                     'property_status'      => $property->status?->name ?? '',
-                    'approval_status'      => $property->approval_status ?? '',
+                    'approval_status'      => $approvalStatusLabels[$property->approval_status] ?? ($property->approval_status ?? ''),
                     'rejection_reason'     => $payload['rejection_reason'] ?? $property->rejection_reason ?? '',
                     'owner_name'           => $ownerName,
                     'owner_phone'          => $property->owner?->phone ?? '',
@@ -1672,12 +1737,23 @@ class WorkflowEngine
             if ($host) {
                 $data['property_host'] = $host;
                 $hostPhone = $host->phone ?? $host->user?->mobile ?? $host->user?->phone ?? '';
+                $hostStatusLabels = [
+                    'pending'   => 'در انتظار تأیید',
+                    'active'    => 'فعال',
+                    'suspended' => 'تعلیق / رد شده',
+                ];
+                $kycStatusLabels = [
+                    'not_submitted' => 'ارسال نشده',
+                    'pending'       => 'در انتظار بررسی مدارک',
+                    'approved'      => 'تأیید شده',
+                    'rejected'      => 'رد شده',
+                ];
                 $hostTokens = [
                     'host_id'                 => $host->id,
                     'host_name'               => $host->display_name ?? $host->user?->name ?? 'میزبان',
                     'host_phone'              => $hostPhone,
-                    'host_status'             => $host->status ?? '',
-                    'kyc_status'              => $host->kyc_status ?? '',
+                    'host_status'             => $hostStatusLabels[$host->status] ?? ($host->status ?? ''),
+                    'kyc_status'              => $kycStatusLabels[$host->kyc_status] ?? ($host->kyc_status ?? ''),
                     'kyc_rejection_reason'    => $payload['reason'] ?? $host->kyc_rejection_reason ?? '',
                     'host_commission_rate'    => $host->effective_commission_rate ?? '',
                     'host_dashboard_link'     => $this->shortRoute('user.properties.hosts.dashboard'),

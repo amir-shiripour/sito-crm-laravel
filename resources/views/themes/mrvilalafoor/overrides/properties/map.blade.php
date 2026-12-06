@@ -95,7 +95,7 @@
 
     // Active filter pills
     $activeFiltersCount = 0;
-    foreach (['search', 'province', 'city', 'check_in', 'guests', 'property_type', 'instant_booking', 'has_discount', 'host_id', 'category_id'] as $fp) {
+    foreach (['search', 'province', 'city', 'check_in', 'guests', 'property_type', 'instant_booking', 'has_discount', 'host_id', 'category_id', 'category_ids'] as $fp) {
         if (request()->filled($fp)) $activeFiltersCount++;
     }
 @endphp

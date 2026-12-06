@@ -130,14 +130,18 @@ class WorkflowController extends Controller
 
             if ($propsCtx['rentalModeEnabled']) {
                 $triggerOptions['RENTAL_BOOKING'] = [
-                    'rental_booking_created'    => 'ثبت درخواست رزرو اقامتگاه',
-                    'rental_booking_approved'   => 'تأیید درخواست رزرو توسط میزبان',
-                    'rental_booking_confirmed'  => 'قطعی شدن و پرداخت رزرو اقامتگاه',
-                    'rental_booking_rejected'   => 'رد رزرو توسط میزبان',
-                    'rental_booking_cancelled'  => 'لغو رزرو اقامتگاه',
-                    'rental_booking_checked_in' => 'ثبت ورود مسافر (Check-in)',
-                    'rental_booking_completed'  => 'تخلیه و پایان اقامت (Completed)',
-                    'rental_booking_expired'    => 'انقضای مهلت پرداخت رزرو (Expired)',
+                    'rental_booking_created'           => 'ثبت درخواست رزرو اقامتگاه',
+                    'rental_booking_approved'          => 'تأیید درخواست رزرو توسط میزبان',
+                    'rental_booking_receipt_submitted' => 'ثبت فیش واریزی کارت‌به‌کارت توسط مهمان (در انتظار تأیید)',
+                    'rental_booking_receipt_rejected'  => 'رد فیش واریزی کارت‌به‌کارت توسط پشتیبانی/مالی',
+                    'rental_booking_paid'              => 'پرداخت موفق رزرو (آنلاین یا تأیید کارت‌به‌کارت)',
+                    'rental_booking_payment_failed'    => 'ناموفق بودن پرداخت آنلاین رزرو',
+                    'rental_booking_confirmed'         => 'قطعی شدن و پرداخت رزرو اقامتگاه',
+                    'rental_booking_rejected'          => 'رد رزرو توسط میزبان',
+                    'rental_booking_cancelled'         => 'لغو رزرو اقامتگاه',
+                    'rental_booking_checked_in'        => 'ثبت ورود مسافر (Check-in)',
+                    'rental_booking_completed'         => 'تخلیه و پایان اقامت (Completed)',
+                    'rental_booking_expired'           => 'انقضای مهلت پرداخت رزرو (Expired)',
                 ];
             }
 

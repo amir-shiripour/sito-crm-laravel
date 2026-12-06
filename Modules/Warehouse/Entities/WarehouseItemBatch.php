@@ -104,4 +104,31 @@ class WarehouseItemBatch extends Model
         $currentPrice = (float)($this->item->current_price ?? $buyPrice);
         return round((($currentPrice - $buyPrice) / $buyPrice) * 100, 1);
     }
+
+    /**
+     * Scope batches representing opening stock entries.
+     */
+    public function scopeOpening($query)
+    {
+        return $query->whereNull('purchase_receipt_id')
+            ->whereNull('transfer_request_id')
+            ->whereNull('source_batch_id')
+            ->where(function ($q) {
+                $q->where('batch_code', 'like', 'OPENING-%')
+                    ->orWhere('supplier', 'موجودی اول دوره');
+            });
+    }
+
+    public function getIsOpeningAttribute(): bool
+    {
+        return $this->purchase_receipt_id === null
+            && $this->transfer_request_id === null
+            && $this->source_batch_id === null
+            && (str_starts_with((string)$this->batch_code, 'OPENING-') || $this->supplier === 'موجودی اول دوره');
+    }
+
+    public function getIsEditableOpeningAttribute(): bool
+    {
+        return $this->is_opening && ((float)$this->remaining_quantity >= (float)$this->initial_quantity);
+    }
 }

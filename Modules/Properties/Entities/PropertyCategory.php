@@ -29,7 +29,7 @@ class PropertyCategory extends Model
 
     public function properties()
     {
-        return $this->hasMany(Property::class, 'category_id');
+        return $this->belongsToMany(Property::class, 'property_category_property', 'property_category_id', 'property_id');
     }
 
     protected static function boot()

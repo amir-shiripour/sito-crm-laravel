@@ -14,6 +14,7 @@ class PropertyCreateWizard extends Component
     public $step = 1;
     public $property;
     public $cover_image_file;
+    public $selectedCategories = [];
 
     // گزینه‌ها برای dropdowns
     public $listingTypes;
@@ -65,6 +66,8 @@ class PropertyCreateWizard extends Component
                 'property.listing_type' => 'required|in:' . implode(',', array_keys($this->listingTypes)),
                 'property.property_type' => 'required|in:' . implode(',', array_keys($this->propertyTypes)),
                 'property.category_id' => 'nullable|exists:property_categories,id',
+                'selectedCategories' => 'nullable|array',
+                'selectedCategories.*' => 'exists:property_categories,id',
                 'property.address' => 'nullable|string',
                 'cover_image_file' => 'nullable|image|max:2048', // 2MB Max
             ]);
@@ -88,6 +91,11 @@ class PropertyCreateWizard extends Component
 
         $this->property->created_by = auth()->id();
         $this->property->save();
+
+        $catIds = !empty($this->selectedCategories)
+            ? $this->selectedCategories
+            : ($this->property->category_id ? [$this->property->category_id] : []);
+        $this->property->syncCategories($catIds);
 
         session()->flash('success', 'ملک با موفقیت ایجاد شد.');
         return redirect()->route('user.properties.index');
