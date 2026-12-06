@@ -334,14 +334,14 @@ class BookingController extends Controller
     }
 
     /**
-     * رد فیش واریزی کارت‌به‌کارت و باز کردن امکان ارسال مجدد فیش برای مهمان (میزبان یا مدیر)
+     * رد فیش واریزی کارت‌به‌کارت و باز کردن امکان ارسال مجدد فیش برای مهمان (فقط نقش‌های دارای مجوز تأیید/بررسی پرداخت)
      */
     public function rejectReceipt(Request $request, PropertyRentalBooking $booking)
     {
-        [$user, $canManageAll, $host] = $this->getAccessContext();
+        [$user, $canManageAll, $host, $canConfirmPayment] = $this->getAccessContext();
 
-        if (!$canManageAll && (!$host || $booking->host_id !== $host->id)) {
-            abort(403, 'شما دسترسی لازم برای بررسی فیش این رزرو را ندارید.');
+        if (!$canConfirmPayment) {
+            abort(403, 'شما مجوز بررسی و رد فیش واریزی را ندارید.');
         }
 
         if ($booking->status !== PropertyRentalBooking::STATUS_AWAITING_PAYMENT) {
