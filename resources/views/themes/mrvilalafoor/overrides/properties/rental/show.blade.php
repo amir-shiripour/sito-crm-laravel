@@ -832,50 +832,17 @@
                                         @endfor
 
                                         @foreach($m['days'] as $day)
-                                            @php
-                                                $isPast = !empty($day['is_past']);
-                                                $isBlocked = !empty($day['is_blocked']);
-                                                $iso = $day['carbon_date'];
-                                                $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
-                                                $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
-                                                $isOfficialHoliday = !empty($day['is_official_holiday']);
-                                                $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
-                                                $isWeekend = !empty($day['is_weekend']);
-                                                $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
-                                            @endphp
-
-                                            @if($isPast)
-                                                <div class="h-16 flex items-center justify-center text-sm font-sans {{ $isHolidayOrFriday ? 'text-rose-300 dark:text-rose-900/60' : 'text-gray-300 dark:text-zinc-600' }}">
-                                                    {{ $dayNum }}
-                                                </div>
-                                            @else
-                                                <button type="button" 
-                                                        @if(!$isBlocked) @click="selectCalendarDate('{{ $iso }}')" @endif
-                                                        :class="getDayClasses('{{ $iso }}', false, {{ $isBlocked ? 'true' : 'false' }})"
-                                                        class="relative rounded-2xl border border-dashed border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 hover:border-emerald-500 transition-all flex flex-col items-center justify-center py-1 px-0.5 min-h-[64px] font-sans shadow-2xs {{ $isBlocked ? 'opacity-35 cursor-not-allowed bg-gray-50 dark:bg-zinc-800/40' : 'cursor-pointer' }}">
-                                                    
-                                                    @if(!$isBlocked && $isPeakOrWeekend)
-                                                        <span :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? 'hidden' : ''" 
-                                                              class="absolute top-0 right-0 w-2.5 h-2.5 bg-amber-400 rounded-bl-md"></span>
-                                                    @endif
-
-                                                    <span class="text-xs sm:text-sm font-black font-sans {{ $isHolidayOrFriday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-100' }}"
-                                                          :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? '!text-white' : ''">
-                                                        {{ $dayNum }}
-                                                    </span>
-
-                                                    @if($isBlocked)
-                                                        <span class="text-[9px] text-gray-400 line-through mt-0.5">مسدود</span>
-                                                    @elseif($priceVal > 0)
-                                                        <span class="text-[11px] sm:text-xs font-black font-sans mt-0.5 tracking-tight text-gray-900 dark:text-white"
-                                                              :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? '!text-white' : ''">
-                                                            {{ $priceThousands }}
-                                                        </span>
-                                                    @endif
-                                                </button>
-                                            @endif
+                                            @include('properties::rental.partials.guest-calendar-day', [
+                                                'day' => $day,
+                                                'priceDivisor' => $priceDivisor,
+                                                'inVar' => 'checkIn',
+                                                'outVar' => 'checkOut',
+                                                'selectedColor' => 'var(--theme-primary)',
+                                                'pastClass' => 'h-16',
+                                                'btnClass' => 'min-h-[64px] py-1 px-0.5',
+                                                'hoverBorderClass' => 'hover:border-emerald-500',
+                                                'priceTextClass' => 'text-[11px] sm:text-xs',
+                                            ])
                                         @endforeach
                                     </div>
                                 </div>
@@ -915,49 +882,17 @@
                                                     @endfor
 
                                                     @foreach($m['days'] as $day)
-                                                        @php
-                                                            $isPast = !empty($day['is_past']);
-                                                            $isBlocked = !empty($day['is_blocked']);
-                                                            $iso = $day['carbon_date'];
-                                                            $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
-                                                            $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                            $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
-                                                            $isOfficialHoliday = !empty($day['is_official_holiday']);
-                                                            $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                            $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
-                                                            $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
-                                                        @endphp
-
-                                                        @if($isPast)
-                                                            <div class="h-16 lg:h-18 flex items-center justify-center text-sm font-sans {{ $isHolidayOrFriday ? 'text-rose-300 dark:text-rose-900/60' : 'text-gray-300 dark:text-zinc-600' }}">
-                                                                {{ $dayNum }}
-                                                            </div>
-                                                        @else
-                                                            <button type="button" 
-                                                                    @if(!$isBlocked) @click="selectCalendarDate('{{ $iso }}')" @endif
-                                                                    :class="getDayClasses('{{ $iso }}', false, {{ $isBlocked ? 'true' : 'false' }})"
-                                                                    class="relative rounded-2xl border border-dashed border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 hover:border-emerald-500 transition-all flex flex-col items-center justify-center py-2 px-1 min-h-[66px] lg:min-h-[72px] font-sans shadow-2xs {{ $isBlocked ? 'opacity-35 cursor-not-allowed bg-gray-50 dark:bg-zinc-800/40' : 'cursor-pointer' }}">
-                                                                
-                                                                @if(!$isBlocked && $isPeakOrWeekend)
-                                                                    <span :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? 'hidden' : ''" 
-                                                                          class="absolute top-0 right-0 w-2.5 h-2.5 bg-amber-400 rounded-bl-md"></span>
-                                                                @endif
-
-                                                                <span class="text-xs sm:text-sm font-black font-sans {{ $isHolidayOrFriday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-100' }}"
-                                                                      :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? '!text-white' : ''">
-                                                                    {{ $dayNum }}
-                                                                </span>
-
-                                                                @if($isBlocked)
-                                                                    <span class="text-[9px] text-gray-400 line-through mt-0.5">مسدود</span>
-                                                                @elseif($priceVal > 0)
-                                                                    <span class="text-[11px] sm:text-xs font-black font-sans mt-0.5 tracking-tight text-gray-900 dark:text-white"
-                                                                          :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? '!text-white' : ''">
-                                                                        {{ $priceThousands }}
-                                                                    </span>
-                                                                @endif
-                                                            </button>
-                                                        @endif
+                                                        @include('properties::rental.partials.guest-calendar-day', [
+                                                            'day' => $day,
+                                                            'priceDivisor' => $priceDivisor,
+                                                            'inVar' => 'checkIn',
+                                                            'outVar' => 'checkOut',
+                                                            'selectedColor' => 'var(--theme-primary)',
+                                                            'pastClass' => 'h-16 lg:h-18',
+                                                            'btnClass' => 'min-h-[66px] lg:min-h-[72px] py-2 px-1',
+                                                            'hoverBorderClass' => 'hover:border-emerald-500',
+                                                            'priceTextClass' => 'text-[11px] sm:text-xs',
+                                                        ])
                                                     @endforeach
                                                 </div>
                                             </div>
@@ -995,49 +930,17 @@
                                                     @endfor
 
                                                     @foreach($m['days'] as $day)
-                                                        @php
-                                                            $isPast = !empty($day['is_past']);
-                                                            $isBlocked = !empty($day['is_blocked']);
-                                                            $iso = $day['carbon_date'];
-                                                            $dayNum = $day['day_num'] ?? ($day['day'] ?? '');
-                                                            $priceVal = !empty($day['price']) ? (float) $day['price'] : 0;
-                                                            $priceThousands = $priceVal > 0 ? number_format(round(($priceVal / max(1, $priceDivisor)) / 1000)) : '';
-                                                            $isOfficialHoliday = !empty($day['is_official_holiday']);
-                                                            $isFriday = ($day['day_of_week'] ?? 0) == 6;
-                                                            $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
-                                                            $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
-                                                        @endphp
-
-                                                        @if($isPast)
-                                                            <div class="h-16 lg:h-18 flex items-center justify-center text-sm font-sans {{ $isHolidayOrFriday ? 'text-rose-300 dark:text-rose-900/60' : 'text-gray-300 dark:text-zinc-600' }}">
-                                                                {{ $dayNum }}
-                                                            </div>
-                                                        @else
-                                                            <button type="button" 
-                                                                    @if(!$isBlocked) @click="selectCalendarDate('{{ $iso }}')" @endif
-                                                                    :class="getDayClasses('{{ $iso }}', false, {{ $isBlocked ? 'true' : 'false' }})"
-                                                                    class="relative rounded-2xl border border-dashed border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 hover:border-emerald-500 transition-all flex flex-col items-center justify-center py-2 px-1 min-h-[66px] lg:min-h-[72px] font-sans shadow-2xs {{ $isBlocked ? 'opacity-35 cursor-not-allowed bg-gray-50 dark:bg-zinc-800/40' : 'cursor-pointer' }}">
-                                                                
-                                                                @if(!$isBlocked && $isPeakOrWeekend)
-                                                                    <span :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? 'hidden' : ''" 
-                                                                          class="absolute top-0 right-0 w-2.5 h-2.5 bg-amber-400 rounded-bl-md"></span>
-                                                                @endif
-
-                                                                <span class="text-xs sm:text-sm font-black font-sans {{ $isHolidayOrFriday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-100' }}"
-                                                                      :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? '!text-white' : ''">
-                                                                    {{ $dayNum }}
-                                                                </span>
-
-                                                                @if($isBlocked)
-                                                                    <span class="text-[9px] text-gray-400 line-through mt-0.5">مسدود</span>
-                                                                @elseif($priceVal > 0)
-                                                                    <span class="text-[11px] sm:text-xs font-black font-sans mt-0.5 tracking-tight text-gray-900 dark:text-white"
-                                                                          :class="(checkIn === '{{ $iso }}' || checkOut === '{{ $iso }}') ? '!text-white' : ''">
-                                                                        {{ $priceThousands }}
-                                                                    </span>
-                                                                @endif
-                                                            </button>
-                                                        @endif
+                                                        @include('properties::rental.partials.guest-calendar-day', [
+                                                            'day' => $day,
+                                                            'priceDivisor' => $priceDivisor,
+                                                            'inVar' => 'checkIn',
+                                                            'outVar' => 'checkOut',
+                                                            'selectedColor' => 'var(--theme-primary)',
+                                                            'pastClass' => 'h-16 lg:h-18',
+                                                            'btnClass' => 'min-h-[66px] lg:min-h-[72px] py-2 px-1',
+                                                            'hoverBorderClass' => 'hover:border-emerald-500',
+                                                            'priceTextClass' => 'text-[11px] sm:text-xs',
+                                                        ])
                                                     @endforeach
                                                 </div>
                                             </div>
@@ -1049,16 +952,32 @@
 
                         {{-- راهنمای رنگ‌های تقویم و واحد پولی --}}
                         <div class="flex items-center justify-between flex-wrap gap-3 pt-4 border-t border-gray-100 dark:border-zinc-800 text-xs text-gray-500 dark:text-gray-400 font-sans">
-                            <div class="hidden md:flex items-center gap-5 flex-wrap">
+                            <div class="flex items-center gap-4 sm:gap-5 flex-wrap">
                                 <span class="flex items-center gap-1.5">
                                     <span class="w-3.5 h-3.5 rounded-lg bg-theme-primary shadow-2xs"></span>
                                     <span class="font-bold text-gray-800 dark:text-gray-200">تاریخ انتخابی شما</span>
                                 </span>
                                 <span class="flex items-center gap-1.5">
+                                    <span class="w-3.5 h-3.5 rounded-md border border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden bg-white dark:bg-zinc-800">
+                                        <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
+                                            <polygon points="0,0 100,0 100,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
+                                        </svg>
+                                    </span>
+                                    <span>قابل انتخاب برای ورود (تخلیه قبلی تا ۱۲)</span>
+                                </span>
+                                <span class="flex items-center gap-1.5">
+                                    <span class="w-3.5 h-3.5 rounded-md border border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden bg-white dark:bg-zinc-800">
+                                        <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
+                                            <polygon points="0,0 0,100 100,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
+                                        </svg>
+                                    </span>
+                                    <span>فقط خروج تا ۱۲ (ورود بعدی از ۱۴)</span>
+                                </span>
+                                <span class="hidden md:flex items-center gap-1.5">
                                     <span class="w-2.5 h-2.5 rounded-bl-md bg-amber-400"></span>
                                     <span>نرخ آخر هفته و پیک</span>
                                 </span>
-                                <span class="flex items-center gap-1.5">
+                                <span class="hidden md:flex items-center gap-1.5">
                                     <span class="w-3.5 h-3.5 rounded-lg bg-rose-500 shadow-2xs"></span>
                                     <span>جمعه و تعطیلات رسمی</span>
                                 </span>
@@ -1509,16 +1428,65 @@
                     return d ? d.trim() : '';
                 },
 
+                isNightOccupied(isoStr) {
+                    let dayData = this.flatDates[this.normalizeDate(isoStr)];
+                    if (!dayData) return false;
+                    if (typeof dayData.night_occupied !== 'undefined') return !!dayData.night_occupied;
+                    return !!dayData.is_blocked;
+                },
+
+                hasNightConflictBetween(startIso, endIso) {
+                    let curr = new Date(startIso + 'T00:00:00');
+                    let end = new Date(endIso + 'T00:00:00');
+                    while (curr < end) {
+                        let y = curr.getFullYear();
+                        let m = String(curr.getMonth() + 1).padStart(2, '0');
+                        let d = String(curr.getDate()).padStart(2, '0');
+                        if (this.isNightOccupied(`${y}-${m}-${d}`)) return true;
+                        curr.setDate(curr.getDate() + 1);
+                    }
+                    return false;
+                },
+
+                isDateSelectable(dateStr) {
+                    let norm = this.normalizeDate(dateStr);
+                    let dayData = this.flatDates[norm];
+                    if (!dayData || dayData.is_past) return false;
+
+                    let canIn = typeof dayData.can_check_in !== 'undefined' ? !!dayData.can_check_in : !dayData.is_blocked;
+                    let canOut = typeof dayData.can_check_out !== 'undefined' ? !!dayData.can_check_out : !dayData.is_blocked;
+
+                    let cIn = this.normalizeDate(this.checkIn);
+                    let cOut = this.normalizeDate(this.checkOut);
+
+                    if (!cIn || (cIn && cOut)) {
+                        return canIn;
+                    }
+                    if (norm === cIn) return true;
+                    if (norm < cIn) return canIn;
+                    if (canOut && !this.hasNightConflictBetween(cIn, norm)) return true;
+
+                    return canIn;
+                },
+
                 getDayClasses(dateStr, isPast, isBlocked) {
                     if (isPast || isBlocked) return '';
                     let d = this.normalizeDate(dateStr);
+                    let dayData = this.flatDates[d];
+                    let isHalfDay = dayData ? !!dayData.is_half_day : false;
                     let cIn = this.normalizeDate(this.checkIn);
                     let cOut = this.normalizeDate(this.checkOut);
 
                     if (d === cIn) {
+                        if (isHalfDay) {
+                            return '!border-2 !border-[var(--theme-primary)] font-black shadow-md z-10 ' + (cOut ? '!rounded-r-2xl !rounded-l-none' : '!rounded-2xl');
+                        }
                         return 'btn-theme-primary !text-white font-black shadow-md z-10 ' + (cOut ? '!rounded-r-2xl !rounded-l-none' : '!rounded-2xl');
                     }
                     if (d === cOut) {
+                        if (isHalfDay) {
+                            return '!border-2 !border-[var(--theme-primary)] font-black shadow-md z-10 !rounded-l-2xl !rounded-r-none';
+                        }
                         return 'btn-theme-primary !text-white font-black shadow-md z-10 !rounded-l-2xl !rounded-r-none';
                     }
                     if (cIn && cOut && d > cIn && d < cOut) {
@@ -1549,16 +1517,29 @@
 
                 selectCalendarDate(dateStr) {
                     let normalized = this.normalizeDate(dateStr);
+                    let dayData = this.flatDates[normalized];
+                    if (!dayData || dayData.is_past) return;
+
+                    let canIn = typeof dayData.can_check_in !== 'undefined' ? !!dayData.can_check_in : !dayData.is_blocked;
+                    let canOut = typeof dayData.can_check_out !== 'undefined' ? !!dayData.can_check_out : !dayData.is_blocked;
+
                     let currentIn = this.normalizeDate(this.checkIn);
                     let currentOut = this.normalizeDate(this.checkOut);
 
                     if (!currentIn || (currentIn && currentOut)) {
+                        if (!canIn) return;
                         this.checkIn = normalized;
                         this.checkOut = '';
                     } else if (currentIn && !currentOut) {
                         if (normalized > currentIn) {
-                            this.checkOut = normalized;
+                            if (canOut && !this.hasNightConflictBetween(currentIn, normalized)) {
+                                this.checkOut = normalized;
+                            } else if (canIn) {
+                                this.checkIn = normalized;
+                                this.checkOut = '';
+                            }
                         } else if (normalized < currentIn) {
+                            if (!canIn) return;
                             this.checkIn = normalized;
                             this.checkOut = '';
                         } else {
@@ -1607,7 +1588,9 @@
 
                         let dayData = this.flatDates[isoKey];
                         if (dayData) {
-                            if (dayData.is_blocked) blocked = true;
+                            if (typeof dayData.night_occupied !== 'undefined' ? dayData.night_occupied : dayData.is_blocked) {
+                                blocked = true;
+                            }
                             let p = Number(dayData.price || this.basePrice);
                             let origP = Number(dayData.original_price || dayData.price || this.basePrice);
                             sumEffective += p;

@@ -93,17 +93,8 @@ class RentalBookingService
             ]);
         }
 
-        // بررسی مسدودی‌های تقویم و رزروهای قبلی
-        $conflictBlocks = PropertyRentalBlock::where('property_id', $property->id)
-            ->where(function ($q) use ($checkIn, $checkOut) {
-                $q->where(function ($sub) use ($checkIn, $checkOut) {
-                    $sub->where('start_date', '<', $checkOut->format('Y-m-d'))
-                        ->where('end_date', '>', $checkIn->format('Y-m-d'));
-                });
-            })
-            ->exists();
-
-        if ($conflictBlocks) {
+        // بررسی مسدودی‌های تقویم و رزروهای قبلی با پشتیبانی از خروج و ورود همزمان و مسدودی دستی
+        if (app(RentalAvailabilityService::class)->hasConflict($property->id, $checkIn, $checkOut)) {
             throw ValidationException::withMessages([
                 'dates' => 'یک یا چند شب از تاریخ‌های انتخابی شما در تقویم اقامتگاه مسدود یا رزرو شده است.'
             ]);
@@ -334,12 +325,7 @@ class RentalBookingService
         }
 
         // بررسی مجدد تداخل تقویم
-        $conflict = PropertyRentalBlock::where('property_id', $booking->property_id)
-            ->where('start_date', '<', $booking->check_out_date->format('Y-m-d'))
-            ->where('end_date', '>', $booking->check_in_date->format('Y-m-d'))
-            ->exists();
-
-        if ($conflict) {
+        if (app(RentalAvailabilityService::class)->hasConflict($booking->property_id, $booking->check_in_date, $booking->check_out_date)) {
             throw new \RuntimeException('تاریخ‌های این رزرو با سایر رزروها یا مسدودی‌های تقویم تداخل دارد.');
         }
 

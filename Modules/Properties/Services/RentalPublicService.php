@@ -31,6 +31,7 @@ class RentalPublicService
         $config = $property->rentalConfig;
         $blocks = $property->rentalBlocks;
         $seasonalPrices = $property->seasonalPrices;
+        $availabilityService = app(RentalAvailabilityService::class);
 
         $nowJalali = Jalalian::now();
         $startYear = $nowJalali->getYear();
@@ -109,10 +110,10 @@ class RentalPublicService
                     }
                 }
 
-                // بررسی مسدود بودن روز
-                $isBlocked = $blocks->contains(function ($b) use ($dateStr) {
-                    return $dateStr >= $b->start_date->format('Y-m-d') && $dateStr <= $b->end_date->format('Y-m-d');
-                });
+                // بررسی وضعیت دسترسی‌پذیری نیمه‌روز (مثلثی) برای روز جاری
+                $dayAvail = $availabilityService->resolveDayAvailability($dateStr, $blocks);
+                $isBlocked = $dayAvail['is_blocked'];
+                $isNightOccupied = $dayAvail['night_occupied'];
 
                 $isPast = $cDate->isPast() && !$cDate->isToday();
 
@@ -120,8 +121,8 @@ class RentalPublicService
                 $discountAmount = 0;
                 $isLastMinuteDay = false;
 
-                // منطق تخفیف لحظه آخری: فقط برای تاریخ‌های خالی و در دسترس بازه ۴۸ ساعته جاری (امروز و فردا از ساعت ۰۰:۰۰)
-                if ($config && !$isBlocked && !$isPast && $config->isDateEligibleForDiscount($cDate, $isBlocked)) {
+                // منطق تخفیف لحظه آخری: فقط برای شب‌های خالی و در دسترس بازه ۴۸ ساعته جاری
+                if ($config && !$isNightOccupied && !$isPast && $config->isDateEligibleForDiscount($cDate, $isNightOccupied)) {
                     $discountAmount = $config->calculateDiscountAmount($effectivePrice);
                     $effectivePrice = max(0, $effectivePrice - $discountAmount);
                     $isLastMinuteDay = true;
@@ -152,6 +153,13 @@ class RentalPublicService
                     'is_official_holiday' => !empty($rateInfo['is_official_holiday']),
                     'holiday_title' => !empty($rateInfo['holiday_title']) ? trim(preg_replace('/\[.*?\]/', '', $rateInfo['holiday_title'])) : null,
                     'is_blocked' => $isBlocked,
+                    'availability_status' => $dayAvail['availability_status'],
+                    'morning_occupied' => $dayAvail['morning_occupied'],
+                    'night_occupied' => $dayAvail['night_occupied'],
+                    'can_check_in' => $dayAvail['can_check_in'],
+                    'can_check_out' => $dayAvail['can_check_out'],
+                    'is_half_day' => $dayAvail['is_half_day'],
+                    'is_turnover' => $dayAvail['is_turnover'],
                     'price' => $effectivePrice,
                     'original_price' => $originalPrice,
                     'discount_amount' => $discountAmount,

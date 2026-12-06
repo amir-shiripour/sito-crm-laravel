@@ -475,12 +475,14 @@ class PropertyController extends Controller
                           ->orWhere('discount_percent', '>', 0);
                    });
             })->where(function($q) use ($todayStr, $tomorrowStr) {
-                $q->whereDoesntHave('rentalBlocks', function($bq) use ($todayStr) {
-                    $bq->where('start_date', '<=', $todayStr)
-                       ->where('end_date', '>=', $todayStr);
-                })->orWhereDoesntHave('rentalBlocks', function($bq) use ($tomorrowStr) {
-                    $bq->where('start_date', '<=', $tomorrowStr)
-                       ->where('end_date', '>=', $tomorrowStr);
+                $nextTodayStr = \Carbon\Carbon::parse($todayStr)->addDay()->format('Y-m-d');
+                $nextTomorrowStr = \Carbon\Carbon::parse($tomorrowStr)->addDay()->format('Y-m-d');
+                $availService = app(\Modules\Properties\Services\RentalAvailabilityService::class);
+
+                $q->where(function ($sub) use ($availService, $todayStr, $nextTodayStr) {
+                    $availService->applyNoConflictFilter($sub, $todayStr, $nextTodayStr);
+                })->orWhere(function ($sub) use ($availService, $tomorrowStr, $nextTomorrowStr) {
+                    $availService->applyNoConflictFilter($sub, $tomorrowStr, $nextTomorrowStr);
                 });
             });
         }
@@ -514,10 +516,8 @@ class PropertyController extends Controller
                 $checkInStr = $checkInCarbon->format('Y-m-d');
                 $checkOutStr = $checkOutCarbon->format('Y-m-d');
 
-                $query->whereDoesntHave('rentalBlocks', function ($bq) use ($checkInStr, $checkOutStr) {
-                    $bq->where('start_date', '<', $checkOutStr)
-                       ->where('end_date', '>', $checkInStr);
-                });
+                app(\Modules\Properties\Services\RentalAvailabilityService::class)
+                    ->applyNoConflictFilter($query, $checkInStr, $checkOutStr);
             } catch (\Throwable $e) {
                 // Ignore invalid date filter format gracefully
             }
