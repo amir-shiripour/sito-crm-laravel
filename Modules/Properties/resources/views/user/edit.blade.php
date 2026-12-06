@@ -373,8 +373,8 @@
                                             <label class="{{ $labelClass }}">دسته‌بندی شخصی</label>
                                             <select name="category_id" class="{{ $selectClass }}">
                                                 <option value="">بدون دسته‌بندی</option>
-                                                @foreach(\Modules\Properties\Entities\PropertyCategory::where('user_id', auth()->id())->get() as $category)
-                                                    <option value="{{ $category->id }}" {{ $property->category_id == $category->id ? 'selected' : '' }}>{{ $category->name }}</option>
+                                                @foreach(\Modules\Properties\Entities\PropertyCategory::orderBy('name')->get() as $category)
+                                                    <option value="{{ $category->id }}" {{ old('category_id', $property->category_id) == $category->id ? 'selected' : '' }}>{{ $category->name }}</option>
                                                 @endforeach
                                             </select>
                                         </div>

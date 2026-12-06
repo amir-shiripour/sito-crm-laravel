@@ -536,8 +536,8 @@
                                     <label class="{{ $labelClass }}">دسته‌بندی داخلی</label>
                                     <select name="category_id" class="{{ $selectClass }} bg-white dark:bg-gray-800">
                                         <option value="">بدون دسته‌بندی</option>
-                                        @foreach(\Modules\Properties\Entities\PropertyCategory::where('user_id', auth()->id())->get() as $category)
-                                            <option value="{{ $category->id }}">{{ $category->name }}</option>
+                                        @foreach(\Modules\Properties\Entities\PropertyCategory::orderBy('name')->get() as $category)
+                                            <option value="{{ $category->id }}" {{ old('category_id') == $category->id ? 'selected' : '' }}>{{ $category->name }}</option>
                                         @endforeach
                                     </select>
                                 </div>
