@@ -3,6 +3,7 @@
 @section('title', 'شناسنامه و کاردکس «' . $item->name . '»')
 
 @section('content')
+@includeIf('partials.jalali-date-picker')
 @php
     $fmt = fn($val) => rtrim(rtrim(number_format((float)$val, 2), '0'), '.') ?: '0';
     $createdJalali = $item->created_at
@@ -379,63 +380,72 @@
         {{-- TAB 1: Batches Table (8 clean grouped columns, zero horizontal bloat) --}}
         <div x-show="activeTab === 'batches'" x-data="{ showOpeningForm: false }">
             {{-- Per-Item Multi-Warehouse Opening Stock Quick Manager --}}
-            <div class="p-4 border-b border-gray-200 dark:border-gray-700/80 bg-indigo-50/40 dark:bg-indigo-500/5 space-y-3">
+            <div class="p-4 sm:px-5 border-b border-gray-200 dark:border-gray-700/80 bg-gray-50/70 dark:bg-gray-900/40 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="text-xs text-slate-700 dark:text-slate-200">
-                        <strong class="text-gray-900 dark:text-white">موجودی اول دوره در انبارها:</strong>
+                    <div class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                        <span class="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400 shrink-0"></span>
+                        <strong class="text-gray-900 dark:text-white">موجودی اول دوره به تفکیک انبارها:</strong>
                         @if($openingBatches->isNotEmpty())
-                            <span>{{ $openingBatches->count() }} پارت اول دوره ثبت‌شده</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-bold text-[11px]">
+                                {{ $openingBatches->count() }} پارت اول دوره
+                            </span>
                         @else
-                            <span>هنوز برای این کالا موجودی اول دوره ثبت نشده است.</span>
+                            <span class="text-slate-600 dark:text-slate-300">هنوز پارت اول دوره‌ای ثبت نشده است.</span>
                         @endif
                     </div>
 
                     <button type="button"
                             @click="showOpeningForm = !showOpeningForm"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs">
-                        <span x-text="showOpeningForm ? 'بستن فرم اول دوره' : '+ ثبت / ویرایش موجودی اول دوره در انبارها'"></span>
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all shadow-xs"
+                            :class="showOpeningForm
+                                ? 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-200'
+                                : 'border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300'">
+                        <span x-text="showOpeningForm ? 'بستن فرم اول دوره' : '+ ثبت / ویرایش اول دوره در انبارها'"></span>
                     </button>
                 </div>
 
                 <form x-show="showOpeningForm" x-cloak method="POST" action="{{ route('admin.warehouse.opening-stocks.store') }}"
-                      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-3 border-t border-indigo-200/60 dark:border-indigo-500/20">
+                      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-3 border-t border-gray-200 dark:border-gray-700/80">
                     @csrf
                     <input type="hidden" name="item_id" value="{{ $item->id }}">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">انبار / انبارک *</label>
-                        <select name="warehouse_id" required class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                        <select name="warehouse_id" required
+                                class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                             @foreach($inventoryWarehouses as $wh)
-                                <option value="{{ $wh->id }}">{{ $wh->name }} {{ $wh->is_main ? '(مرکزی)' : '' }}</option>
+                                <option value="{{ $wh->id }}">{{ $wh->name }} {{ $wh->is_main ? '(مرکزی)' : '(انبارک)' }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تعداد *</label>
                         <input type="text" name="quantity" required dir="ltr" placeholder="مثلاً 5"
-                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                               class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">فی ارزیابی (ریال)</label>
                         <input type="text" name="unit_price" dir="ltr" value="{{ $item->current_price ? (int)$item->current_price : '' }}" placeholder="۰"
-                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                               class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تاریخ انقضا (اختیاری)</label>
-                        <input type="text" name="expiry_date" dir="ltr" placeholder="1406/05/01"
-                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                        <input type="text" name="expiry_date" data-jdp-only-date dir="ltr" placeholder="1406/05/01"
+                               class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">توضیحات</label>
                         <input type="text" name="notes" placeholder="انبارگردانی اول دوره"
-                               class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white">
+                               class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
                     <div class="flex items-end justify-between gap-2">
-                        <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-700 dark:text-slate-200 cursor-pointer">
-                            <input type="checkbox" name="allow_multiple_lots" value="1" class="rounded border-gray-300 text-indigo-600">
+                        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer py-2">
+                            <input type="checkbox" name="allow_multiple_lots" value="1"
+                                   class="rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500">
                             <span>پارت مجزا</span>
                         </label>
-                        <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all">
-                            ثبت
+                        <button type="submit"
+                                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm">
+                            ثبت اول دوره
                         </button>
                     </div>
                 </form>
@@ -443,18 +453,24 @@
                 @if($openingBatches->isNotEmpty())
                     <div class="flex flex-wrap items-center gap-2 pt-1">
                         @foreach($openingBatches as $ob)
-                            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-[11px]">
+                            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs shadow-xs">
+                                <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {{ $ob->warehouse?->effective_color ?? '#4f46e5' }}"></span>
                                 <span class="font-bold text-gray-900 dark:text-white">{{ $ob->warehouse?->name ?? 'انبار' }}:</span>
-                                <span class="font-bold text-indigo-600 dark:text-indigo-300">{{ $fmt($ob->initial_quantity) }} {{ $item->unit }}</span>
-                                <span class="text-slate-600 dark:text-slate-300">(باقیمانده: {{ $fmt($ob->remaining_quantity) }})</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold">
+                                    {{ $fmt($ob->initial_quantity) }} {{ $item->unit }}
+                                </span>
+                                <span class="text-[11px] text-slate-600 dark:text-slate-300">(باقیمانده: {{ $fmt($ob->remaining_quantity) }})</span>
                                 @if($ob->is_editable_opening)
                                     <form method="POST" action="{{ route('admin.warehouse.opening-stocks.destroy', $ob) }}" onsubmit="return confirm('آیا از حذف این پارت اول دوره اطمینان دارید؟');" class="inline">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-bold px-1" title="حذف پارت اول دوره">×</button>
+                                        <button type="submit"
+                                                class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-bold px-1.5 py-0.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
+                                                title="حذف پارت اول دوره">×</button>
                                     </form>
                                 @else
-                                    <span class="text-[10px] text-amber-600 dark:text-amber-400" title="بخشی از این پارت مصرف یا منتقل شده است">قفل‌مصرف</span>
+                                    <span class="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold"
+                                          title="بخشی از این پارت مصرف یا منتقل شده است">قفل‌مصرف</span>
                                 @endif
                             </div>
                         @endforeach

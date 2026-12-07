@@ -5,30 +5,24 @@
 @section('content')
 <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 font-sans">
 
-    {{-- Panel Standard Header --}}
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-200 dark:border-gray-800">
-        <div class="flex items-center gap-3">
-            <span class="flex items-center justify-center w-11 h-11 rounded-xl bg-indigo-600 text-white shadow-sm">
-                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                </svg>
-            </span>
-            <div>
-                <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-                    درون‌ریزی هوشمند اقلام، دسته‌ها و زیردسته‌ها از اکسل
-                </h1>
-                <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                    استخراج خودکار کدهای اختصاری پرانتزی <span dir="ltr">(*)</span>، تفکیک دسته‌ها و زیردسته‌ها، جلوگیری از تداخل کد و پشتیبانی از پیش‌نمایش آزمایشی
-                </p>
+    {{-- Top Header (Consistent with Warehouse module) --}}
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200 dark:border-gray-800">
+        <div>
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <a href="{{ route('admin.warehouse.dashboard') }}" class="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors no-underline">داشبورد انبار</a>
+                <span>/</span>
+                <a href="{{ route('admin.warehouse.items.index') }}" class="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors no-underline">شناسنامه کالاها</a>
+                <span>/</span>
+                <span class="text-gray-900 dark:text-white">درون‌ریزی اکسل</span>
             </div>
+            <h1 class="text-xl font-bold text-gray-900 dark:text-white">
+                درون‌ریزی هوشمند اقلام، دسته‌ها و زیردسته‌ها از اکسل
+            </h1>
         </div>
 
-        <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
             <a href="{{ route('admin.warehouse.items.index') }}"
-               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-slate-200 text-sm font-bold transition-all no-underline">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
-                </svg>
+               class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-xs no-underline">
                 بازگشت به لیست کالاها
             </a>
         </div>
@@ -172,7 +166,7 @@
                         <input type="hidden" name="use_preset" value="1">
                         <input type="hidden" name="dry_run" value="1">
                         <button type="submit"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-bold transition-all">
+                                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-gray-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition-all shadow-xs">
                             پیش‌نمایش آزمایشی
                         </button>
                     </form>
@@ -239,17 +233,17 @@
 
             <div class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700/60">
                 <a href="{{ route('admin.warehouse.items.index') }}"
-                   class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-slate-200 text-sm font-bold transition-all no-underline">
+                   class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-xs no-underline">
                     انصراف
                 </a>
                 <button type="submit"
                         name="dry_run"
                         value="1"
-                        class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-bold text-sm transition-all">
+                        class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-bold text-xs transition-all shadow-xs">
                     پیش‌نمایش آزمایشی (بدون ثبت)
                 </button>
                 <button type="submit"
-                        class="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-all shadow-sm">
+                        class="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-all shadow-sm">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                     </svg>
