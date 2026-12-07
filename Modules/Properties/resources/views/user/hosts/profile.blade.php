@@ -18,17 +18,17 @@
         @csrf
         @method('PUT')
 
-        {{-- ۱. بنر پرمیوم سربرگ و اطلاعات میزبان (هماهنگ با صفحه پروفایل میزبانی) --}}
-        <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-900 via-indigo-800 to-purple-900 text-white p-6 sm:p-8 shadow-xl shadow-indigo-950/20">
+        {{-- ۱. بنر پرمیوم سربرگ و اطلاعات میزبان (فشرده و ریسپانسیو) --}}
+        <div class="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-indigo-900 via-indigo-800 to-purple-900 text-white p-4 sm:p-6 shadow-xl shadow-indigo-950/20">
             {{-- افکت‌های نوری ملایم --}}
-            <div class="absolute -top-24 -left-24 w-80 h-80 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
-            <div class="absolute -bottom-24 -right-24 w-80 h-80 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -top-24 -left-24 w-72 h-72 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -bottom-24 -right-24 w-72 h-72 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
 
-            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div class="flex items-start sm:items-center gap-4 sm:gap-5">
+            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="flex items-center gap-3 sm:gap-4 min-w-0">
                     {{-- آواتار با قابلیت کلیک جهت تغییر سریع تصویر --}}
                     <div class="relative group cursor-pointer flex-shrink-0" @click="$refs.avatarInput.click()" title="کلیک جهت تغییر تصویر پروفایل">
-                        <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-white/10 backdrop-blur-md border border-white/20 text-white flex items-center justify-center font-black text-2xl overflow-hidden shadow-2xl">
+                        <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 text-white flex items-center justify-center font-black text-lg sm:text-xl overflow-hidden shadow-lg">
                             <template x-if="avatarPreview">
                                 <img :src="avatarPreview" class="w-full h-full object-cover">
                             </template>
@@ -100,20 +100,20 @@
                 </div>
 
                 {{-- دکمه‌های عملیاتی هدر --}}
-                <div class="grid grid-cols-1 sm:flex sm:items-center gap-2.5 sm:flex-wrap w-full lg:w-auto">
-                    <a href="{{ route('user.properties.hosts.dashboard') }}"
-                       class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/15 text-white text-xs font-bold transition-colors flex items-center gap-2 font-sans">
-                        <svg class="w-4 h-4 text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
-                        بازگشت به پروفایل میزبانی
-                    </a>
-
+                <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full lg:w-auto">
                     <button type="submit"
                             :disabled="isSubmitting"
-                            class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition-colors flex items-center gap-2 shadow-lg shadow-amber-400/20 font-sans">
+                            class="sm:order-last min-h-[42px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition-colors flex items-center justify-center gap-1.5 shadow-lg shadow-amber-400/20 font-sans">
                         <svg x-show="!isSubmitting" class="w-4 h-4 stroke-[2.5]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
                         <svg x-show="isSubmitting" x-cloak class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                         <span x-text="isSubmitting ? 'در حال ذخیره...' : 'ذخیره تغییرات'"></span>
                     </button>
+
+                    <a href="{{ route('user.properties.hosts.dashboard') }}"
+                       class="min-h-[42px] px-3 sm:px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-white text-[11px] sm:text-xs font-bold transition-colors flex items-center justify-center gap-1.5 font-sans">
+                        <svg class="w-4 h-4 text-indigo-200 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
+                        <span class="truncate">داشبورد میزبانی</span>
+                    </a>
                 </div>
             </div>
         </div>

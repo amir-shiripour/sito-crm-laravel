@@ -103,6 +103,36 @@ class FieldServiceSetting extends Model
     }
 
     /**
+     * Get support/contact phone dynamically from general settings (/settings#contact > contact_phone).
+     */
+    public static function getSupportPhone(): ?string
+    {
+        $val = null;
+        if (function_exists('get_setting')) {
+            $val = get_setting('contact_phone');
+        }
+
+        if (empty($val)) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+                    $val = \Modules\Settings\Entities\Setting::where('key', 'contact_phone')->value('value');
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        if (!empty($val)) {
+            return trim((string) $val);
+        }
+
+        $fallback = self::get('landing_support_phone');
+        if (!empty($fallback) && $fallback !== '۰۱۱-۳۲۲۲۴۴۵۵') {
+            return trim((string) $fallback);
+        }
+
+        return null;
+    }
+
+    /**
      * Get covered provinces (defaults to Mazandaran).
      */
     public static function getCoveredProvinces(): array
