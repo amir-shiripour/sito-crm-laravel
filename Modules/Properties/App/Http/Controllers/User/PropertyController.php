@@ -300,7 +300,7 @@ class PropertyController extends Controller
             $propertyTypeRule = 'required|in:apartment,villa,land,office';
         }
 
-        $validated = $request->validate([
+        $data = $request->validate([
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'listing_type' => 'required|in:' . $allowedListingTypes,
@@ -448,7 +448,7 @@ class PropertyController extends Controller
                         $data['owner_id'] = $chosenHost->owner_id;
                     }
                 }
-            } elseif ($currentUserHost && $data['listing_type'] === 'daily_rental') {
+            } elseif ($currentUserHost && ($data['listing_type'] ?? '') === 'daily_rental') {
                 $data['host_id'] = $currentUserHost->id;
                 if (empty($data['owner_id']) && $currentUserHost->owner_id) {
                     $data['owner_id'] = $currentUserHost->owner_id;
@@ -463,7 +463,7 @@ class PropertyController extends Controller
         $autoApproveProperty = (bool) PropertySetting::get('rental_property_auto_approve', 0);
         $isHostActive = $currentUserHost ? ($currentUserHost->status === 'active') : true;
 
-        if ($data['listing_type'] === 'daily_rental') {
+        if (($data['listing_type'] ?? '') === 'daily_rental') {
             // اگر خود میزبان تایید نشده باشد، ملک به هیچ وجه نمی‌تواند به صورت خودکار تایید یا منتشر شود
             if (!$isHostActive && !$isAdmin) {
                 $data['approval_status'] = 'pending_review';
