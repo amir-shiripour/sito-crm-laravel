@@ -32,7 +32,7 @@
     <div class="space-y-5" x-data="{ selectedIds: [], allChecked: false, bulkStatusId: '', filterOpen: {{ $activeFiltersCount > 0 ? 'true' : 'false' }} }">
         
         {{-- هدر اصلی و نوار ابزار ماژول --}}
-        <div class="bg-white dark:bg-gray-800/90 rounded-2xl border border-gray-200/80 dark:border-gray-700/70 p-5 shadow-xs backdrop-blur-sm">
+        <div class="bg-white dark:bg-gray-800/90 rounded-2xl border border-gray-200/80 dark:border-gray-700/70 p-5 shadow-xs">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 
                 {{-- عنوان و اطلاعات اسکوپ دسترسی --}}
