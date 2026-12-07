@@ -46,12 +46,16 @@
             (i.code && i.code.toLowerCase().includes(q))
         ).slice(0, 30);
     },
+    formatPrice(val) {
+        const en = String(val || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g, '');
+        return en ? Number(en).toLocaleString('en-US') : '';
+    },
     pickItem(it) {
         this.selectedItemId = it.id;
         this.selectedItemLabel = it.name + ' (' + it.code + ')';
         this.itemSearch = this.selectedItemLabel;
         if (it.price > 0) {
-            this.singlePrice = Math.round(it.price);
+            this.singlePrice = this.formatPrice(Math.round(it.price));
         }
         this.dropdownOpen = false;
     }
@@ -288,7 +292,7 @@
                         <thead>
                             <tr class="bg-gray-50 dark:bg-gray-900/60 text-slate-600 dark:text-slate-300 font-bold border-b border-gray-200 dark:border-gray-700">
                                 <th class="py-3 px-4 min-w-[240px]">کالا / کد (SKU)</th>
-                                <th class="py-3 px-3 w-36 text-center">فی ارزیابی (ریال)</th>
+                                <th class="py-3 px-3 w-40 text-center">قیمت خرید واحد (ریال)</th>
                                 @foreach($warehouses as $wh)
                                     <th class="py-3 px-3 min-w-[130px] text-center">
                                         <div class="flex items-center justify-center gap-1.5">
@@ -322,7 +326,8 @@
                                     <td class="py-2.5 px-3">
                                         <input type="text"
                                                name="rows[{{ $item->id }}][price]"
-                                               value="{{ $defaultPrice !== '' ? (int)$defaultPrice : '' }}"
+                                               value="{{ $defaultPrice !== '' ? number_format((int)$defaultPrice) : '' }}"
+                                               @input="$event.target.value = formatPrice($event.target.value)"
                                                placeholder="۰"
                                                dir="ltr"
                                                class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-2.5 py-1.5 text-xs text-center text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
@@ -440,8 +445,8 @@
             </div>
 
             <div>
-                <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">فی ارزیابی / بهای تمام‌شده (ریال)</label>
-                <input type="text" name="unit_price" x-model="singlePrice" dir="ltr" placeholder="خالی = نرخ پیش‌فرض کالا"
+                <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">قیمت خرید واحد (ریال)</label>
+                <input type="text" name="unit_price" x-model="singlePrice" @input="singlePrice = formatPrice($event.target.value)" dir="ltr" placeholder="خالی = نرخ پیش‌فرض کالا"
                        class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 text-gray-900 dark:text-white px-3.5 py-2 text-xs placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
             </div>
 
@@ -452,7 +457,7 @@
             </div>
 
             <div>
-                <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">تاریخ انقضا (اختیاری)</label>
+                <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">تاریخ انقضا</label>
                 <input type="text" name="expiry_date" data-jdp-only-date dir="ltr" placeholder="1406/05/01"
                        class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 text-gray-900 dark:text-white px-3.5 py-2 text-xs placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
             </div>
@@ -464,10 +469,11 @@
             </div>
 
             <div class="flex items-end justify-between gap-3">
-                <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer py-2">
+                <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer py-2"
+                       title="اگر روشن باشد به‌جای ویرایش پارت قبلی، یک پارت جدید (مثلاً با تاریخ انقضای متفاوت) ثبت می‌شود.">
                     <input type="checkbox" name="allow_multiple_lots" value="1"
                            class="rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500">
-                    <span>ثبت به‌عنوان پارت جداگانه</span>
+                    <span>ثبت پارت جدید</span>
                 </label>
 
                 <button type="submit"
