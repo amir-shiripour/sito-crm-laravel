@@ -182,6 +182,11 @@ class SettingsController extends Controller
             ];
         }
 
+        // Host Tutorial Video Settings (ویدیو آموزش ثبت اقامتگاه در داشبورد میزبان)
+        $rental_host_tutorial_title = PropertySetting::get('rental_host_tutorial_title', 'آموزش گام‌به‌گام ثبت اقامتگاه جدید');
+        $rental_host_tutorial_description = PropertySetting::get('rental_host_tutorial_description', 'برای آشنایی سریع با نحوه ثبت اطلاعات، تصاویر، تقویم و قیمت‌گذاری اقامتگاه، ویدیوی آموزشی زیر را مشاهده فرمایید.');
+        $rental_host_tutorial_video = PropertySetting::get('rental_host_tutorial_video');
+
         // Rental Homepage SEO & About Content (محتوای متنی، معرفی و سئو صفحه اصلی)
         $rental_seo_content_enabled = PropertySetting::get('rental_seo_content_enabled', 1);
         $rental_seo_content_title = PropertySetting::get('rental_seo_content_title', 'مستر ویلا؛ سامانه رزرواسیون و اجاره آنلاین ویلا و اقامتگاه در شمال');
@@ -255,6 +260,9 @@ class SettingsController extends Controller
             'rental_host_tips_enabled',
             'rental_host_tips_title',
             'rental_host_tips',
+            'rental_host_tutorial_title',
+            'rental_host_tutorial_description',
+            'rental_host_tutorial_video',
             'rental_property_types',
             'rental_show_host_box',
             'rental_host_show_avatar',
@@ -333,6 +341,9 @@ class SettingsController extends Controller
             'rental_host_tips_enabled' => 'nullable|boolean',
             'rental_host_tips_title' => 'nullable|string|max:255',
             'rental_host_tips' => 'nullable|array',
+            'rental_host_tutorial_title' => 'nullable|string|max:255',
+            'rental_host_tutorial_description' => 'nullable|string|max:1000',
+            'rental_host_tutorial_video_file' => 'nullable|file|mimes:mp4,webm,mov,m4v|max:102400',
             'rental_property_types' => 'nullable|array',
             'rental_show_host_box' => 'nullable|in:all,confirmed_booking,none',
             'rental_host_show_avatar' => 'nullable|boolean',
@@ -653,6 +664,30 @@ class SettingsController extends Controller
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::error("Hero mobile background image upload failed: " . $e->getMessage());
             }
+        }
+
+        // Save Host Tutorial Video Settings (ویدیوی آموزش ایجاد اقامتگاه در داشبورد میزبان)
+        if ($request->has('rental_host_tutorial_title')) {
+            PropertySetting::set('rental_host_tutorial_title', $request->input('rental_host_tutorial_title', 'آموزش گام‌به‌گام ثبت اقامتگاه جدید'));
+        }
+        if ($request->has('rental_host_tutorial_description')) {
+            PropertySetting::set('rental_host_tutorial_description', $request->input('rental_host_tutorial_description'));
+        }
+        if ($request->boolean('delete_rental_host_tutorial_video')) {
+            $currentTutorialVideo = PropertySetting::get('rental_host_tutorial_video');
+            if ($currentTutorialVideo) {
+                $relPath = str_replace('storage/', '', $currentTutorialVideo);
+                Storage::disk('public')->delete($relPath);
+            }
+            PropertySetting::set('rental_host_tutorial_video', null);
+        } elseif ($request->hasFile('rental_host_tutorial_video_file')) {
+            $oldTutorialVideo = PropertySetting::get('rental_host_tutorial_video');
+            if ($oldTutorialVideo) {
+                $relOldPath = str_replace('storage/', '', $oldTutorialVideo);
+                Storage::disk('public')->delete($relOldPath);
+            }
+            $storedVideoPath = $request->file('rental_host_tutorial_video_file')->store('properties/tutorials', 'public');
+            PropertySetting::set('rental_host_tutorial_video', 'storage/' . $storedVideoPath);
         }
 
         // Save Homepage SEO & About Content (محتوای متنی و سئو صفحه اصلی)

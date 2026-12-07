@@ -223,7 +223,9 @@ class PageController extends Controller
                 $data['defaultWarrantyDays'] = (int) config('fieldservice.default_warranty_days', 90);
                 $data['completedOrdersCount'] = \Modules\FieldService\App\Models\ServiceOrder::where('status', \Modules\FieldService\App\Enums\OrderStatus::COMPLETED)->count();
                 $data['landingAnnouncement'] = \Modules\FieldService\App\Models\FieldServiceSetting::get('landing_announcement_text', 'جذب و استخدام سراسری تکنسین و متخصصان فنی در مازندران');
-                $data['supportPhone'] = \Modules\FieldService\App\Models\FieldServiceSetting::get('landing_support_phone', '۰۱۱-۳۲۲۲۴۴۵۵');
+                $data['supportPhone'] = \Modules\FieldService\App\Models\FieldServiceSetting::get('landing_support_phone', '011-32152520');
+                $data['companyName'] = \Modules\FieldService\App\Models\FieldServiceSetting::get('landing_company_name', 'شرکت زانیار آزادیار سهند');
+                $data['companyRegistrationNumber'] = \Modules\FieldService\App\Models\FieldServiceSetting::get('landing_company_registration_number', '');
             } else {
                 $data['fsCategories'] = collect();
                 $data['activeTechCount'] = 0;
@@ -233,7 +235,9 @@ class PageController extends Controller
                 $data['defaultWarrantyDays'] = 90;
                 $data['completedOrdersCount'] = 0;
                 $data['landingAnnouncement'] = 'جذب و استخدام سراسری تکنسین و متخصصان فنی در مازندران';
-                $data['supportPhone'] = '۰۱۱-۳۲۲۲۴۴۵۵';
+                $data['supportPhone'] = '011-32152520';
+                $data['companyName'] = 'شرکت زانیار آزادیار سهند';
+                $data['companyRegistrationNumber'] = '';
             }
         }
 

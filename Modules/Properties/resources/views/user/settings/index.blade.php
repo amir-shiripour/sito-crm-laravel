@@ -1440,6 +1440,92 @@
             </div>
 
             {{-- ======================================================== --}}
+            {{-- کارت اختصاصی: ویدیوی آموزش ایجاد اقامتگاه (داشبورد میزبان) --}}
+            {{-- ======================================================== --}}
+            <div class="{{ $cardClass }} p-5 sm:p-6 space-y-5 border-indigo-100 dark:border-indigo-900/50"
+                 x-data="{
+                    tutorialTitle: @js($rental_host_tutorial_title ?? 'آموزش گام‌به‌گام ثبت اقامتگاه جدید'),
+                    tutorialDescription: @js($rental_host_tutorial_description ?? ''),
+                    tutorialVideoUrl: @js(!empty($rental_host_tutorial_video) ? asset($rental_host_tutorial_video) : null),
+                    deleteTutorialVideo: false,
+                    selectedVideoName: ''
+                 }">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        </div>
+                        <div>
+                            <h2 class="text-xs font-black text-gray-900 dark:text-white flex items-center gap-2">
+                                <span>ویدیوی آموزش ایجاد اقامتگاه (داشبورد میزبان)</span>
+                                <span class="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[10px] font-bold">پخش خودکار برای میزبان بدون ملک</span>
+                            </h2>
+                            <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                                در صورت آپلود ویدیو، در داشبورد میزبان (`/user/properties/hosts/dashboard`) برای میزبانان بدون اقامتگاه به‌صورت خودکار باز می‌شود و برای سایرین از طریق دکمه راهنما در دسترس خواهد بود.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <input type="hidden" name="delete_rental_host_tutorial_video" :value="deleteTutorialVideo ? '1' : '0'">
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <label class="{{ $labelClass }}">عنوان مودال آموزشی:</label>
+                        <input type="text"
+                               name="rental_host_tutorial_title"
+                               x-model="tutorialTitle"
+                               class="{{ $inputClass }} font-bold text-xs"
+                               placeholder="آموزش گام‌به‌گام ثبت اقامتگاه جدید">
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="{{ $labelClass }}">آپلود فایل ویدیو (MP4, WebM, MOV - حداکثر ۱۰۰ مگابایت):</label>
+                        <label class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-500/10 cursor-pointer hover:border-indigo-500 transition">
+                            <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 truncate"
+                                  x-text="selectedVideoName || (tutorialVideoUrl && !deleteTutorialVideo ? 'انتخاب فایل جدید برای جایگزینی...' : 'انتخاب فایل ویدیوی آموزشی...')"></span>
+                            <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold shrink-0">انتخاب فایل</span>
+                            <input type="file"
+                                   name="rental_host_tutorial_video_file"
+                                   accept="video/mp4,video/webm,video/quicktime,video/x-m4v"
+                                   class="hidden"
+                                   @change="if ($event.target.files[0]) { selectedVideoName = $event.target.files[0].name; deleteTutorialVideo = false; }">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="{{ $labelClass }}">توضیح کوتاه زیر عنوان مودال:</label>
+                    <textarea name="rental_host_tutorial_description"
+                              x-model="tutorialDescription"
+                              rows="2"
+                              class="{{ $inputClass }} resize-none"
+                              placeholder="توضیح کوتاه درباره نحوه ثبت اقامتگاه..."></textarea>
+                </div>
+
+                <template x-if="tutorialVideoUrl && !deleteTutorialVideo">
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700/70 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-gray-800 dark:text-gray-200">پیش‌نمایش ویدیوی فعلی:</span>
+                            <button type="button"
+                                    @click="deleteTutorialVideo = true; selectedVideoName = ''"
+                                    class="px-3 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold transition">
+                                حذف ویدیو
+                            </button>
+                        </div>
+                        <video :src="tutorialVideoUrl" controls playsinline preload="metadata" class="w-full max-h-64 rounded-xl bg-black"></video>
+                    </div>
+                </template>
+
+                <template x-if="deleteTutorialVideo">
+                    <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 flex items-center justify-between text-xs text-rose-700 dark:text-rose-300 font-bold">
+                        <span>ویدیوی فعلی پس از ذخیره تنظیمات حذف خواهد شد.</span>
+                        <button type="button" @click="deleteTutorialVideo = false" class="underline">انصراف</button>
+                    </div>
+                </template>
+            </div>
+
+            {{-- ======================================================== --}}
             {{-- کارت اختصاصی: مدیریت «سیاست‌های لغو رزرو» --}}
             {{-- ======================================================== --}}
             @php
