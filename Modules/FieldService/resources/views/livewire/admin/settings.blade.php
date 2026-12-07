@@ -255,7 +255,17 @@
 
                 <div>
                     <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1 font-sans">شماره تماس فوری پشتیبانی و مشاوره ۲۴ ساعته</label>
-                    <input type="text" wire:model="landing_support_phone" placeholder="۰۱۱-۳۲۲۲۴۴۵۵" class="w-full h-9 px-3 rounded-xl bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-xs text-gray-800 dark:text-gray-200 font-sans" dir="ltr">
+                    <input type="text" wire:model="landing_support_phone" placeholder="011-32152520" class="w-full h-9 px-3 rounded-xl bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-xs text-gray-800 dark:text-gray-200 font-sans" dir="ltr">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1 font-sans">نام شرکت (بخش درباره ما)</label>
+                    <input type="text" wire:model="landing_company_name" placeholder="مثال: شرکت زانیار آزادیار سهند" class="w-full h-9 px-3 rounded-xl bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-xs text-gray-800 dark:text-gray-200 font-sans">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1 font-sans">شماره ثبت شرکت (بخش درباره ما)</label>
+                    <input type="text" wire:model="landing_company_registration_number" placeholder="مثال: ۱۲۳۴۵" class="w-full h-9 px-3 rounded-xl bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-xs text-gray-800 dark:text-gray-200 font-sans" dir="ltr">
                 </div>
 
                 <div class="flex items-center gap-3 pt-5">

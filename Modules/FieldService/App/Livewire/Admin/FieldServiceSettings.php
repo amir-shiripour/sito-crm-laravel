@@ -33,7 +33,9 @@ class FieldServiceSettings extends Component
 
     // Frontend & Landing Settings
     public string $landing_announcement_text = 'پوشش سراسری اعزام تکنسین در کلیه شهرستان‌های مازندران';
-    public string $landing_support_phone = '۰۱۱-۳۲۲۲۴۴۵۵';
+    public string $landing_support_phone = '011-32152520';
+    public string $landing_company_name = 'شرکت زانیار آزادیار سهند';
+    public string $landing_company_registration_number = '';
     public bool $landing_show_tech_count = true;
     public bool $allow_order_for_other = false;
 
@@ -55,7 +57,9 @@ class FieldServiceSettings extends Component
         $this->default_technician_radius_km = max(1, min(200, (int) FieldServiceSetting::get('default_technician_radius_km', 25)));
 
         $this->landing_announcement_text  = FieldServiceSetting::get('landing_announcement_text', 'پوشش سراسری اعزام تکنسین در کلیه شهرستان‌های مازندران');
-        $this->landing_support_phone      = FieldServiceSetting::get('landing_support_phone', '۰۱۱-۳۲۲۲۴۴۵۵');
+        $this->landing_support_phone      = FieldServiceSetting::get('landing_support_phone', '011-32152520');
+        $this->landing_company_name       = FieldServiceSetting::get('landing_company_name', 'شرکت زانیار آزادیار سهند');
+        $this->landing_company_registration_number = FieldServiceSetting::get('landing_company_registration_number', '');
         $this->landing_show_tech_count    = (bool) FieldServiceSetting::get('landing_show_tech_count', true);
         $this->allow_order_for_other      = (bool) FieldServiceSetting::get('allow_order_for_other', false);
 
@@ -142,6 +146,8 @@ class FieldServiceSettings extends Component
 
         FieldServiceSetting::set('landing_announcement_text', $this->landing_announcement_text, 'frontend');
         FieldServiceSetting::set('landing_support_phone', $this->landing_support_phone, 'frontend');
+        FieldServiceSetting::set('landing_company_name', $this->landing_company_name, 'frontend');
+        FieldServiceSetting::set('landing_company_registration_number', $this->landing_company_registration_number, 'frontend');
         FieldServiceSetting::set('landing_show_tech_count', $this->landing_show_tech_count, 'frontend');
         FieldServiceSetting::set('allow_order_for_other', $this->allow_order_for_other, 'frontend');
 

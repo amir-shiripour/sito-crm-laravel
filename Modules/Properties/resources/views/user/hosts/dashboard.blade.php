@@ -31,7 +31,8 @@
 @section('content')
 <div class="space-y-6 pb-12 font-sans"
      x-data="hostDashboardManager({
-         properties: {{ Js::from($propertiesJson) }}
+         properties: {{ Js::from($propertiesJson) }},
+         autoOpenTutorial: {{ (!empty($tutorialVideo) && $properties->isEmpty()) ? 'true' : 'false' }}
      })">
 
     {{-- ۱. بنر پرمیوم سربرگ و اطلاعات میزبان (هماهنگ با صفحه ویرایش پروفایل میزبانی) --}}
@@ -139,6 +140,15 @@
                     <svg class="w-4 h-4 text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                     ویرایش اطلاعات و مدارک
                 </a>
+
+                @if(!empty($tutorialVideo))
+                    <button type="button"
+                            @click="openTutorialModal()"
+                            class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white text-xs font-bold transition flex items-center gap-2 font-sans">
+                        <svg class="w-4 h-4 text-amber-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        آموزش ثبت اقامتگاه
+                    </button>
+                @endif
 
                 @if($canCreateProperty)
                     <a href="{{ route('user.properties.create') }}?type=daily_rental"
@@ -870,6 +880,71 @@
         </div>
     </div>
 
+    @if(!empty($tutorialVideo))
+        {{-- مودال ویدیوی آموزش ایجاد اقامتگاه --}}
+        <div x-show="showTutorialModal"
+             x-cloak
+             @keydown.escape.window="closeTutorialModal()"
+             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/75 backdrop-blur-sm"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0">
+            <div @click.away="closeTutorialModal()"
+                 class="bg-white dark:bg-gray-900 rounded-3xl max-w-2xl w-full p-5 sm:p-6 border border-gray-200 dark:border-gray-800 shadow-2xl space-y-4">
+                <div class="flex items-start justify-between gap-3 border-b border-gray-100 dark:border-gray-800 pb-3.5">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-sm sm:text-base font-black text-gray-900 dark:text-white truncate">
+                                {{ $tutorialTitle }}
+                            </h3>
+                            @if(!empty($tutorialDescription))
+                                <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                                    {{ $tutorialDescription }}
+                                </p>
+                            @endif
+                        </div>
+                    </div>
+                    <button type="button"
+                            @click="closeTutorialModal()"
+                            aria-label="بستن"
+                            class="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-300 flex items-center justify-center transition flex-shrink-0">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <div class="rounded-2xl overflow-hidden bg-black border border-gray-200/50 dark:border-gray-800 shadow-inner">
+                    <video x-ref="tutorialVideoPlayer"
+                           src="{{ asset($tutorialVideo) }}"
+                           controls
+                           playsinline
+                           preload="metadata"
+                           class="w-full max-h-[60vh] block mx-auto"></video>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-1">
+                    <button type="button"
+                            @click="closeTutorialModal()"
+                            class="px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-bold transition">
+                        بستن
+                    </button>
+                    @if($canCreateProperty)
+                        <a href="{{ route('user.properties.create') }}?type=daily_rental"
+                           class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition shadow-sm flex items-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                            <span>ثبت اقامتگاه جدید</span>
+                        </a>
+                    @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
 </div>
 
 <script>
@@ -880,6 +955,20 @@
             searchQuery: '',
             viewMode: 'cards',
             showRestrictionModal: false,
+            showTutorialModal: Boolean(config.autoOpenTutorial),
+
+            openTutorialModal() {
+                this.showTutorialModal = true;
+            },
+
+            closeTutorialModal() {
+                this.showTutorialModal = false;
+                if (this.$refs && this.$refs.tutorialVideoPlayer) {
+                    try {
+                        this.$refs.tutorialVideoPlayer.pause();
+                    } catch (e) {}
+                }
+            },
 
             get filteredCount() {
                 return this.properties.filter(p => this.matchesItem(p)).length;

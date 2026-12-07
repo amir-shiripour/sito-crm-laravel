@@ -243,6 +243,10 @@ class HostController extends Controller
             ];
         }
 
+        $tutorialVideo = PropertySetting::get('rental_host_tutorial_video');
+        $tutorialTitle = PropertySetting::get('rental_host_tutorial_title', 'آموزش گام‌به‌گام ثبت اقامتگاه جدید');
+        $tutorialDescription = PropertySetting::get('rental_host_tutorial_description', 'برای آشنایی سریع با نحوه ثبت اطلاعات، تصاویر، تقویم و قیمت‌گذاری اقامتگاه، ویدیوی آموزشی زیر را مشاهده فرمایید.');
+
         $currencyLabel = PropertySetting::getCurrencyLabel();
 
         return view('properties::user.hosts.dashboard', compact(
@@ -262,6 +266,9 @@ class HostController extends Controller
             'hostTipsEnabled',
             'hostTipsTitle',
             'hostTips',
+            'tutorialVideo',
+            'tutorialTitle',
+            'tutorialDescription',
             'currencyLabel'
         ));
     }
