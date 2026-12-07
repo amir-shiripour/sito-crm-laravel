@@ -5,10 +5,8 @@
     $quickFields   = collect($schema['fields'] ?? [])->filter(fn ($f) => !empty($f['quick_create']))->values();
 @endphp
 
-@if($quickFields->isEmpty())
-    <div class="hidden"></div>
-@else
-<div class="relative inline-block">
+<div class="{{ $quickFields->isEmpty() ? 'hidden' : 'relative inline-block' }}">
+@if($quickFields->isNotEmpty())
     {{-- دکمه ایجاد سریع --}}
     <button x-data @click="$dispatch('client-quick-open')"
             type="button"
@@ -204,5 +202,5 @@
             </div>
         </template>
     </div>
-</div>
 @endif
+</div>
