@@ -19,7 +19,7 @@ class PublicPageController extends Controller
         $data = [
             'technicianPayoutShare'     => 85,
             'landingAnnouncement'       => FieldServiceSetting::get('landing_announcement_text', 'جذب و استخدام سراسری تکنسین و متخصصان فنی در مازندران'),
-            'supportPhone'              => FieldServiceSetting::get('landing_support_phone', '011-32152520'),
+            'supportPhone'              => FieldServiceSetting::getSupportPhone(),
             'companyName'               => FieldServiceSetting::get('landing_company_name', 'شرکت زانیار آزادیار سهند'),
             'companyRegistrationNumber' => FieldServiceSetting::get('landing_company_registration_number', ''),
         ];

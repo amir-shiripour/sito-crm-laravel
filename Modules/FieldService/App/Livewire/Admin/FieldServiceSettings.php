@@ -33,7 +33,7 @@ class FieldServiceSettings extends Component
 
     // Frontend & Landing Settings
     public string $landing_announcement_text = 'پوشش سراسری اعزام تکنسین در کلیه شهرستان‌های مازندران';
-    public string $landing_support_phone = '011-32152520';
+    public string $landing_support_phone = '';
     public string $landing_company_name = 'شرکت زانیار آزادیار سهند';
     public string $landing_company_registration_number = '';
     public bool $landing_show_tech_count = true;
@@ -57,7 +57,7 @@ class FieldServiceSettings extends Component
         $this->default_technician_radius_km = max(1, min(200, (int) FieldServiceSetting::get('default_technician_radius_km', 25)));
 
         $this->landing_announcement_text  = FieldServiceSetting::get('landing_announcement_text', 'پوشش سراسری اعزام تکنسین در کلیه شهرستان‌های مازندران');
-        $this->landing_support_phone      = FieldServiceSetting::get('landing_support_phone', '011-32152520');
+        $this->landing_support_phone      = (string) (FieldServiceSetting::getSupportPhone() ?? '');
         $this->landing_company_name       = FieldServiceSetting::get('landing_company_name', 'شرکت زانیار آزادیار سهند');
         $this->landing_company_registration_number = FieldServiceSetting::get('landing_company_registration_number', '');
         $this->landing_show_tech_count    = (bool) FieldServiceSetting::get('landing_show_tech_count', true);

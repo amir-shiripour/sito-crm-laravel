@@ -35,17 +35,18 @@
          autoOpenTutorial: {{ (!empty($tutorialVideo) && $properties->isEmpty()) ? 'true' : 'false' }}
      })">
 
-    {{-- ۱. بنر پرمیوم سربرگ و اطلاعات میزبان (هماهنگ با صفحه ویرایش پروفایل میزبانی) --}}
-    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-900 via-indigo-800 to-purple-900 text-white p-6 sm:p-8 shadow-xl shadow-indigo-950/20">
+    {{-- ۱. بنر پرمیوم سربرگ و اطلاعات میزبان (فشرده، ریسپانسیو و با اولویت‌بندی بصری) --}}
+    <div class="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-indigo-900 via-indigo-800 to-purple-900 text-white p-4 sm:p-6 shadow-xl shadow-indigo-950/20">
         {{-- افکت‌های نوری ملایم --}}
-        <div class="absolute -top-24 -left-24 w-80 h-80 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
-        <div class="absolute -bottom-24 -right-24 w-80 h-80 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -top-24 -left-24 w-72 h-72 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -right-24 w-72 h-72 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
 
-        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div class="flex items-center gap-3.5 sm:gap-5 min-w-0">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            {{-- هویت میزبان و شاخص‌های کلیدی --}}
+            <div class="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
                 {{-- آواتار میزبان --}}
                 <div class="relative flex-shrink-0">
-                    <div class="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-md border border-white/20 text-white flex items-center justify-center font-black text-xl sm:text-2xl overflow-hidden shadow-2xl">
+                    <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 text-white flex items-center justify-center font-black text-lg sm:text-xl overflow-hidden shadow-lg">
                         @if($host->avatar)
                             <img src="{{ asset('storage/' . $host->avatar) }}" alt="{{ $host->display_name }}" class="w-full h-full object-cover">
                         @else
@@ -54,61 +55,70 @@
                     </div>
 
                     @if($host->status === 'active')
-                        <span class="absolute -bottom-1 -left-1 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500 border-2 border-indigo-900 flex items-center justify-center text-white" title="میزبان فعال و تأیید شده">
-                            <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" /></svg>
+                        <span class="absolute -bottom-1 -left-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-indigo-900 flex items-center justify-center text-white" title="میزبان فعال و تأیید شده">
+                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" /></svg>
                         </span>
                     @elseif($host->status === 'pending')
-                        <span class="absolute -bottom-1 -left-1 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-500 border-2 border-indigo-900 flex items-center justify-center text-white" title="در انتظار تأیید مدیریت">
-                            <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        <span class="absolute -bottom-1 -left-1 w-5 h-5 rounded-full bg-amber-500 border-2 border-indigo-900 flex items-center justify-center text-white" title="در انتظار تأیید مدیریت">
+                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                         </span>
                     @else
-                        <span class="absolute -bottom-1 -left-1 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-red-500 border-2 border-indigo-900 flex items-center justify-center text-white" title="حساب غیرفعال">
-                            <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
+                        <span class="absolute -bottom-1 -left-1 w-5 h-5 rounded-full bg-red-500 border-2 border-indigo-900 flex items-center justify-center text-white" title="حساب غیرفعال">
+                            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
                         </span>
                     @endif
                 </div>
 
-                {{-- مشخصات و بج‌های وضعیت --}}
-                <div class="space-y-2 min-w-0 flex-1">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h1 class="text-lg sm:text-2xl font-black text-white font-sans truncate">{{ $host->display_name }}</h1>
+                {{-- نام، وضعیت و نوار اطلاعات فشرده --}}
+                <div class="space-y-1.5 min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                        <h1 class="text-base sm:text-xl font-black text-white font-sans truncate">{{ $host->display_name }}</h1>
 
                         @if($host->status === 'active')
-                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] sm:text-xs font-bold font-sans">
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-bold font-sans">
                                 میزبان فعال
                             </span>
                         @elseif($host->status === 'pending')
-                            <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[11px] sm:text-xs font-bold font-sans">
-                                در انتظار تأیید مدیریت
+                            <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[11px] font-bold font-sans">
+                                در انتظار تأیید
                             </span>
                         @else
-                            <span class="px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-400/30 text-[11px] sm:text-xs font-bold font-sans">
-                                حساب تعلیق / غیرفعال
+                            <span class="px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-400/30 text-[11px] font-bold font-sans">
+                                غیرفعال
                             </span>
                         @endif
 
                         @if($host->kyc_status === 'approved')
-                            <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/20 text-[11px] sm:text-xs font-bold font-sans flex items-center gap-1">
-                                <svg class="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
-                                هویت احراز شده
+                            <span class="px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-100 border border-indigo-400/20 text-[11px] font-bold font-sans inline-flex items-center gap-1">
+                                <svg class="w-3 h-3 text-emerald-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
+                                احراز شده
                             </span>
                         @elseif($host->kyc_status === 'pending')
-                            <span class="px-2.5 py-0.5 rounded-full bg-amber-500/30 text-amber-200 border border-amber-400/20 text-[11px] sm:text-xs font-bold font-sans">
+                            <span class="px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-200 border border-amber-400/20 text-[11px] font-bold font-sans">
                                 مدارک در حال بررسی
                             </span>
                         @elseif($host->kyc_status === 'rejected')
-                            <span class="px-2.5 py-0.5 rounded-full bg-red-500/30 text-red-200 border border-red-400/20 text-[11px] sm:text-xs font-bold font-sans">
+                            <span class="px-2 py-0.5 rounded-full bg-red-500/30 text-red-200 border border-red-400/20 text-[11px] font-bold font-sans">
                                 مدارک نیازمند اصلاح
                             </span>
                         @endif
                     </div>
 
-                    <div class="flex items-center gap-2 text-[11px] sm:text-xs text-indigo-200/90 font-sans flex-wrap">
-                        <span class="inline-flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg">
-                            <span>تماس:</span>
+                    <div class="flex items-center gap-1.5 text-[11px] text-indigo-100/90 font-sans flex-wrap">
+                        @if(class_exists(\Modules\Wallet\App\Services\WalletService::class) && \Illuminate\Support\Facades\Schema::hasTable('wallets'))
+                            @php
+                                $hostWalletBalance = auth()->user()?->getBalance() ?? 0;
+                            @endphp
+                            <span class="inline-flex items-center gap-1 bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 rounded-lg text-emerald-200 font-bold">
+                                <span>کیف پول:</span>
+                                <strong class="text-white font-black tabular-nums">{{ \Morilog\Jalali\CalendarUtils::convertNumbers(number_format($hostWalletBalance)) }}</strong>
+                                <span class="text-[10px]">{{ $currLabel }}</span>
+                            </span>
+                        @endif
+                        <span class="inline-flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-lg">
                             <strong class="dir-ltr inline-block text-white">{{ $host->phone }}</strong>
                         </span>
-                        <span class="inline-flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg text-amber-300">
+                        <span class="inline-flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-lg text-amber-300">
                             <span>کارمزد:</span>
                             <strong>{{ $host->effective_commission_rate }}٪</strong>
                         </span>
@@ -116,52 +126,43 @@
                 </div>
             </div>
 
-            {{-- دکمه‌های عملیاتی سریع --}}
-            <div class="grid grid-cols-1 sm:flex sm:items-center gap-2.5 sm:flex-wrap w-full lg:w-auto">
-                @if(class_exists(\Modules\Wallet\App\Services\WalletService::class) && \Illuminate\Support\Facades\Schema::hasTable('wallets'))
-                    @php
-                        $hostWalletBalance = auth()->user()?->getBalance() ?? 0;
-                    @endphp
-                    <div class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-2xl bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-white text-xs font-bold flex items-center gap-2 font-sans">
-                        <span class="text-emerald-300">موجودی کیف پول:</span>
-                        <span class="font-black text-sm tabular-nums">{{ \Morilog\Jalali\CalendarUtils::convertNumbers(number_format($hostWalletBalance)) }}</span>
-                        <span class="text-[11px] text-emerald-200">{{ $currLabel }}</span>
-                    </div>
+            {{-- دکمه‌های عملیاتی با اولویت‌بندی واضح (دکمه اصلی + ردیف ابزارهای ثانویه) --}}
+            <div class="grid {{ !empty($tutorialVideo) ? 'grid-cols-3' : 'grid-cols-2' }} sm:flex sm:items-center gap-2 w-full lg:w-auto">
+                {{-- اولویت ۱: دکمه اصلی ثبت اقامتگاه --}}
+                @if($canCreateProperty)
+                    <a href="{{ route('user.properties.create') }}?type=daily_rental"
+                       class="col-span-full sm:order-last sm:w-auto min-h-[42px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition flex items-center justify-center gap-1.5 shadow-lg shadow-amber-400/20 font-sans">
+                        <svg class="w-4 h-4 stroke-[2.5]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+                        <span>ثبت اقامتگاه جدید</span>
+                    </a>
+                @else
+                    <button type="button"
+                            @click="showRestrictionModal = true"
+                            class="col-span-full sm:order-last sm:w-auto min-h-[42px] px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 font-sans">
+                        <svg class="w-4 h-4 text-amber-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                        <span>ثبت اقامتگاه جدید</span>
+                    </button>
                 @endif
 
+                {{-- اولویت ۲: ابزارهای ثانویه در یک ردیف فشرده --}}
                 <a href="{{ route('user.properties.hosts.bookings.index') }}"
-                   class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-2xl bg-white/20 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs font-black transition flex items-center gap-2 font-sans shadow-md shadow-black/10">
-                    <svg class="w-4 h-4 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                    مدیریت رزروها و تقویم
+                   class="min-h-[40px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 font-sans text-center">
+                    <svg class="w-4 h-4 text-emerald-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <span class="truncate">رزروها و تقویم</span>
                 </a>
 
                 <a href="{{ route('user.properties.hosts.profile') }}"
-                   class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/15 text-white text-xs font-bold transition flex items-center gap-2 font-sans">
-                    <svg class="w-4 h-4 text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                    ویرایش اطلاعات و مدارک
+                   class="min-h-[40px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-white text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 font-sans text-center">
+                    <svg class="w-4 h-4 text-indigo-200 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                    <span class="truncate">اطلاعات و مدارک</span>
                 </a>
 
                 @if(!empty($tutorialVideo))
                     <button type="button"
                             @click="openTutorialModal()"
-                            class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white text-xs font-bold transition flex items-center gap-2 font-sans">
-                        <svg class="w-4 h-4 text-amber-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                        آموزش ثبت اقامتگاه
-                    </button>
-                @endif
-
-                @if($canCreateProperty)
-                    <a href="{{ route('user.properties.create') }}?type=daily_rental"
-                       class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs transition flex items-center gap-2 shadow-lg shadow-amber-400/20 font-sans">
-                        <svg class="w-4 h-4 stroke-[2.5]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
-                        ثبت اقامتگاه جدید
-                    </a>
-                @else
-                    <button type="button"
-                            @click="showRestrictionModal = true"
-                            class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/20 border border-white/20 text-white font-bold text-xs transition flex items-center gap-2 font-sans">
-                        <svg class="w-4 h-4 text-amber-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-                        ثبت اقامتگاه جدید
+                            class="min-h-[40px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-white text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 font-sans text-center">
+                        <svg class="w-4 h-4 text-amber-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        <span class="truncate">ویدیو آموزش</span>
                     </button>
                 @endif
             </div>
