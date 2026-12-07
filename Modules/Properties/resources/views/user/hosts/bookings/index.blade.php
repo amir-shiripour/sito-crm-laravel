@@ -34,8 +34,8 @@
             </h1>
         </div>
 
-        <div class="flex items-center gap-3">
-            <a href="{{ route('user.properties.hosts.dashboard') }}" class="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold transition flex items-center gap-2">
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+            <a href="{{ route('user.properties.hosts.dashboard') }}" class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold transition flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                 <span>بازگشت به داشبورد</span>
             </a>
@@ -43,8 +43,8 @@
     </div>
 
     {{-- تب‌های فیلتر وضعیت و جستجو --}}
-    <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 border border-gray-100 dark:border-gray-700 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-        <div class="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-2 md:pb-0">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl p-3 sm:p-4 border border-gray-100 dark:border-gray-700 shadow-xs flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
+        <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <a href="{{ route('user.properties.hosts.bookings.index', array_filter(['search' => request('search')])) }}"
                class="px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap {{ !$status || $status === 'all' ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-400 font-black shadow-xs' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700' }}">
                 همه ({{ CalendarUtils::convertNumbers($counts['all'] ?? 0) }})
@@ -98,7 +98,118 @@
             <p class="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">در حال حاضر هیچ درخواستی در این بخش ثبت نگردیده است.</p>
         </div>
     @else
-        <div class="bg-white dark:bg-gray-800 rounded-3xl border border-gray-100 dark:border-gray-700/80 shadow-xs overflow-hidden">
+        {{-- نمای موبایل و تبلت: کارت‌های ریسپانسیو بدون اسکرول افقی --}}
+        <div class="lg:hidden space-y-3">
+            @foreach($bookings as $booking)
+                @php
+                    $badge = $booking->status_badge;
+                    $payBadge = $booking->payment_status_badge;
+                    $propCover = $booking->property?->primary_image_url ?? $booking->property?->primaryImage?->image_url ?? asset('assets/images/placeholder.jpg');
+                @endphp
+                <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200/80 dark:border-gray-700/80 p-3.5 shadow-xs space-y-3">
+                    {{-- ردیف بالا: تصویر + عنوان + وضعیت --}}
+                    <div class="flex items-start justify-between gap-2.5">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <img src="{{ $propCover }}" alt="" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-gray-200 dark:border-gray-700">
+                            <div class="min-w-0">
+                                <div class="font-black text-indigo-600 dark:text-indigo-400 text-[11px] truncate">{{ $booking->booking_code }}</div>
+                                <div class="text-xs font-black text-gray-900 dark:text-white truncate mt-0.5">
+                                    {{ $booking->property?->title ?? 'اقامتگاه' }}
+                                </div>
+                                <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">کد ملک: {{ $booking->property?->code ?? '---' }}</div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-xl text-[11px] font-black shrink-0 {{ $badge['class'] }}">
+                            {{ $badge['label'] }}
+                        </span>
+                    </div>
+
+                    {{-- اطلاعات مهمان و بازه اقامت --}}
+                    <div class="grid grid-cols-2 gap-2.5 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/60 text-xs">
+                        <div class="space-y-0.5 min-w-0">
+                            <span class="text-[10px] text-gray-500 dark:text-gray-400 block">مهمان</span>
+                            <div class="font-black text-gray-900 dark:text-white truncate">{{ $booking->guest_full_name }}</div>
+                            <div class="text-[11px] text-gray-600 dark:text-gray-300 dir-ltr inline-block">{{ $booking->guest_phone }}</div>
+                            <div class="text-[10px] text-gray-500 dark:text-gray-400">{{ CalendarUtils::convertNumbers($booking->guests_count) }} نفر</div>
+                        </div>
+                        <div class="space-y-0.5">
+                            <span class="text-[10px] text-gray-500 dark:text-gray-400 block">بازه اقامت</span>
+                            <div class="text-[11px] font-bold text-gray-900 dark:text-white">
+                                <span class="text-gray-500 dark:text-gray-400 text-[10px]">ورود:</span> {{ CalendarUtils::convertNumbers($booking->check_in) }}
+                            </div>
+                            <div class="text-[11px] font-bold text-gray-900 dark:text-white">
+                                <span class="text-gray-500 dark:text-gray-400 text-[10px]">خروج:</span> {{ CalendarUtils::convertNumbers($booking->check_out) }}
+                            </div>
+                            <div class="text-indigo-600 dark:text-indigo-400 text-[11px] font-black">
+                                {{ CalendarUtils::convertNumbers($booking->nights_count) }} شب
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- مبلغ، وضعیت پرداخت و دکمه‌های عملیات --}}
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-700/60">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-sm font-black text-gray-900 dark:text-white">
+                                {{ CalendarUtils::convertNumbers(number_format($booking->total_price)) }}
+                                <span class="text-[10px] font-normal text-gray-500 dark:text-gray-400">{{ $booking->currency === 'IRR' ? 'ریال' : 'تومان' }}</span>
+                            </span>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black {{ $payBadge['class'] }}">
+                                {{ $payBadge['label'] }}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 flex-wrap w-full sm:w-auto justify-end">
+                            @if($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_PENDING_HOST)
+                                <form method="POST" action="{{ route('user.properties.hosts.bookings.approve', $booking->id) }}" class="flex-1 sm:flex-none">
+                                    @csrf
+                                    <button type="submit"
+                                            onclick="return confirm('آیا درخواست رزرو {{ $booking->booking_code }} را تأیید می‌کنید؟')"
+                                            class="w-full sm:w-auto px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] transition shadow-sm">
+                                        تأیید درخواست
+                                    </button>
+                                </form>
+                                <button type="button"
+                                        @click="openReject('{{ route('user.properties.hosts.bookings.reject', $booking->id) }}', '{{ $booking->booking_code }}')"
+                                        class="flex-1 sm:flex-none px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-300 font-bold text-[11px] transition">
+                                    رد درخواست
+                                </button>
+                            @endif
+
+                            @if($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CONFIRMED)
+                                <form method="POST" action="{{ route('user.properties.hosts.bookings.check-in', $booking->id) }}" class="w-full sm:w-auto">
+                                    @csrf
+                                    <button type="submit"
+                                            onclick="return confirm('آیا ورود و تحویل کلید به مهمان برای رزرو {{ $booking->booking_code }} انجام شد؟')"
+                                            class="w-full sm:w-auto px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-black text-[11px] transition shadow-sm">
+                                        ثبت ورود مهمان
+                                    </button>
+                                </form>
+                            @endif
+
+                            @if($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CHECKED_IN)
+                                <form method="POST" action="{{ route('user.properties.hosts.bookings.complete', $booking->id) }}" class="w-full sm:w-auto">
+                                    @csrf
+                                    <button type="submit"
+                                            onclick="return confirm('آیا اقامت مهمان در اقامتگاه به اتمام رسیده و تحویل انجام گرفت؟')"
+                                            class="w-full sm:w-auto px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[11px] transition shadow-sm">
+                                        تکمیل اقامت و تحویل
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+
+            @if($bookings->hasPages())
+                <div class="pt-2">
+                    {{ $bookings->links() }}
+                </div>
+            @endif
+        </div>
+
+        {{-- نمای دسکتاپ: جدول کامل --}}
+        <div class="hidden lg:block bg-white dark:bg-gray-800 rounded-3xl border border-gray-100 dark:border-gray-700/80 shadow-xs overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-right text-xs font-bold">
                     <thead class="bg-gray-50/70 dark:bg-gray-900/50 text-gray-400 border-b border-gray-100 dark:border-gray-700/80">

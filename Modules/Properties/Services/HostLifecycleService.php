@@ -52,6 +52,7 @@ class HostLifecycleService
         $autoApprove = (bool) PropertySetting::get('rental_host_auto_approve', 0);
         $initialStatus = $autoApprove ? 'active' : 'pending';
 
+        $isNewHost = false;
         if (!$host) {
             // Generate clean unique slug
             $baseSlug = Str::slug($displayName) ?: 'host';
@@ -72,6 +73,7 @@ class HostLifecycleService
                 'kyc_status'         => !empty($additionalData['national_code']) ? 'pending' : 'not_submitted',
             ]);
 
+            $isNewHost = true;
             Log::info("PropertyHost created automatically for User #{$user->id} with status: {$initialStatus}");
         } else {
             // Update phone or owner if missing
@@ -90,6 +92,14 @@ class HostLifecycleService
         // 4. Ensure role 'property_host' is assigned to the user
         if (!$user->hasRole('property_host')) {
             $user->assignRole('property_host');
+        }
+
+        if ($isNewHost) {
+            PropertyWorkflowDispatcher::dispatch('host_registered', 'PROPERTY_HOST', $host->id, [
+                'host_id'    => $host->id,
+                'status'     => $host->status,
+                'kyc_status' => $host->kyc_status,
+            ]);
         }
 
         return $host;
