@@ -2,9 +2,12 @@
 
 @php
     $labelSingular = config('clients.labels.singular', 'مشتری');
-    $quickFields   = collect($schema['fields'] ?? [])->where('quick_create', true)->values();
+    $quickFields   = collect($schema['fields'] ?? [])->filter(fn ($f) => !empty($f['quick_create']))->values();
 @endphp
 
+@if($quickFields->isEmpty())
+    <div class="hidden"></div>
+@else
 <div class="relative inline-block">
     {{-- دکمه ایجاد سریع --}}
     <button x-data @click="$dispatch('client-quick-open')"
@@ -24,7 +27,7 @@
          x-on:keydown.escape.window="open = false"
          x-show="open"
          style="display: none;"
-         class="fixed inset-0 z-50 overflow-y-auto"
+         class="fixed inset-0 z-[100] overflow-y-auto"
          aria-labelledby="modal-title" role="dialog" aria-modal="true">
 
         {{-- پس‌زمینه تاریک --}}
@@ -38,7 +41,8 @@
              class="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
              @click="open = false"></div>
 
-        <div class="flex min-h-dvh items-center justify-center p-4 text-center sm:p-0">
+        <div class="relative z-10 flex min-h-dvh items-center justify-center p-4 text-center sm:p-0"
+             @click.self="open = false">
             {{-- پنل مودال --}}
             <div x-show="open"
                  x-transition:enter="ease-out duration-300"
@@ -151,12 +155,12 @@
 
                         <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-900/50 rounded-xl px-3 py-2">
                             <span class="text-xs text-gray-500 dark:text-gray-400">نام کاربری</span>
-                            <span class="font-mono text-xs text-gray-900 dark:text-gray-100" x-text="username"></span>
+                            <span class="font-sans text-xs text-gray-900 dark:text-gray-100" x-text="username"></span>
                         </div>
 
                         <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-900/50 rounded-xl px-3 py-2">
                             <span class="text-xs text-gray-500 dark:text-gray-400">رمز عبور</span>
-                            <span class="font-mono text-xs text-rose-600 dark:text-rose-400" x-text="password"></span>
+                            <span class="font-sans text-xs text-rose-600 dark:text-rose-400" x-text="password"></span>
                         </div>
 
                         <button
@@ -201,3 +205,4 @@
         </template>
     </div>
 </div>
+@endif
