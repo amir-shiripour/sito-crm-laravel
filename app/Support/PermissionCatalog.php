@@ -312,6 +312,26 @@ class PermissionCatalog
                 'matchers' => ['status-builder.'],
             ],
 
+            // Warehouse module
+            'warehouse' => [
+                'title' => 'انبارداری: دسترسی‌های عمومی',
+                'matchers' => [
+                    'warehouse.view',
+                    'warehouse.manage',
+                    'warehouse.dashboard.view',
+                    'warehouse.settings.manage',
+                    'warehouse.market_integration.manage',
+                ],
+            ],
+            'warehouse_inventory' => [
+                'title' => 'انبارداری: انبار موجودی و کالاها',
+                'matchers' => ['warehouse.inventory.'],
+            ],
+            'warehouse_assets' => [
+                'title' => 'انبارداری: مدیریت اموال',
+                'matchers' => ['warehouse.assets.'],
+            ],
+
             'other' => [
                 'title' => 'سایر',
                 'matchers' => [''], // fallback
@@ -755,6 +775,23 @@ class PermissionCatalog
 
             // Status Builder
             'status-builder.manage' => 'مدیریت وضعیت‌ساز (Status Builder)',
+
+            // Warehouse
+            'warehouse.view' => 'مشاهده ماژول انبارداری',
+            'warehouse.manage' => 'مدیریت کامل ماژول انبارداری',
+            'warehouse.dashboard.view' => 'مشاهده داشبورد انبارداری',
+            'warehouse.settings.manage' => 'مدیریت تنظیمات انبارداری',
+            'warehouse.inventory.view' => 'مشاهده انبار موجودی، کالاها و اسناد انبار',
+            'warehouse.inventory.create' => 'ایجاد انبار، کالا و اسناد ورود و خروج',
+            'warehouse.inventory.edit' => 'ویرایش انبار، کالا و اسناد انبار',
+            'warehouse.inventory.delete' => 'حذف انبار، کالا و اسناد انبار',
+            'warehouse.inventory.manage' => 'مدیریت کامل عملیات انبار موجودی',
+            'warehouse.assets.view' => 'مشاهده اموال و دارایی‌ها',
+            'warehouse.assets.create' => 'ثبت اموال و دارایی جدید',
+            'warehouse.assets.edit' => 'ویرایش اموال و دارایی‌ها',
+            'warehouse.assets.delete' => 'حذف اموال و دارایی‌ها',
+            'warehouse.assets.manage' => 'مدیریت کامل اموال و دارایی‌ها',
+            'warehouse.market_integration.manage' => 'مدیریت اتصال انبار به فروشگاه',
         ];
 
         if (!isset($map[$name])) {

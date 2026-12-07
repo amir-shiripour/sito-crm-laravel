@@ -405,6 +405,13 @@
                 </div>
 
                 <form x-show="showOpeningForm" x-cloak method="POST" action="{{ route('admin.warehouse.opening-stocks.store') }}"
+                      x-data="{
+                          openingPriceDisplay: '{{ $item->current_price ? number_format((int)$item->current_price) : '' }}',
+                          formatPrice(val) {
+                              const en = String(val || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g, '');
+                              return en ? Number(en).toLocaleString('en-US') : '';
+                          }
+                      }"
                       class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-3 border-t border-gray-200 dark:border-gray-700/80">
                     @csrf
                     <input type="hidden" name="item_id" value="{{ $item->id }}">
@@ -423,12 +430,17 @@
                                class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">فی ارزیابی (ریال)</label>
-                        <input type="text" name="unit_price" dir="ltr" value="{{ $item->current_price ? (int)$item->current_price : '' }}" placeholder="۰"
+                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">قیمت خرید واحد (ریال)</label>
+                        <input type="text"
+                               name="unit_price"
+                               dir="ltr"
+                               x-model="openingPriceDisplay"
+                               @input="openingPriceDisplay = formatPrice($event.target.value)"
+                               placeholder="۰"
                                class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تاریخ انقضا (اختیاری)</label>
+                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تاریخ انقضا</label>
                         <input type="text" name="expiry_date" data-jdp-only-date dir="ltr" placeholder="1406/05/01"
                                class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
@@ -438,10 +450,11 @@
                                class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/70 px-3 py-2 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     </div>
                     <div class="flex items-end justify-between gap-2">
-                        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer py-2">
+                        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer py-2"
+                               title="اگر روشن باشد به‌جای ویرایش پارت قبلی، یک پارت جدید (مثلاً با تاریخ انقضای متفاوت) ثبت می‌شود.">
                             <input type="checkbox" name="allow_multiple_lots" value="1"
                                    class="rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500">
-                            <span>پارت مجزا</span>
+                            <span>ثبت پارت جدید</span>
                         </label>
                         <button type="submit"
                                 class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm">

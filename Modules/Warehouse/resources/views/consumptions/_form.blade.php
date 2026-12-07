@@ -173,7 +173,7 @@
              class="pt-4 border-t border-gray-100 dark:border-gray-700/60 grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="relative">
                 <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                    جستجوی بیمار از پرونده‌های CRM (اختیاری)
+                    جستجوی بیمار از پرونده‌های CRM
                 </label>
                 <input type="hidden" name="client_id" :value="clientId">
                 <input type="text"
@@ -338,7 +338,7 @@
                             <input type="text"
                                    :name="`items[${index}][notes]`"
                                    x-model="line.notes"
-                                   placeholder="اختیاری..."
+                                   placeholder="توضیحات ردیف..."
                                    class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-xs font-sans">
                         </div>
                         <button type="button"
