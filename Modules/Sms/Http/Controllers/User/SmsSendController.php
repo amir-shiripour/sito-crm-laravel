@@ -27,8 +27,9 @@ class SmsSendController extends Controller
             ->get();
 
         $roles = Role::query()
-            ->orderBy('name')
-            ->get();
+            ->get()
+            ->sortBy(fn ($r) => $this->formatRoleLabel($r), SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
 
         // مشتریان (در صورت فعال بودن ماژول Clients و داشتن پرمیژن)
         $clients          = collect();
@@ -58,7 +59,7 @@ class SmsSendController extends Controller
             'phone'         => $sampleUser?->mobile ?? $sampleUser?->phone ?? '09123456789',
             'email'         => $sampleUser?->email ?? 'ali@example.com',
             'role'          => $sampleUser && method_exists($sampleUser, 'roles') && $sampleUser->roles->isNotEmpty()
-                ? $sampleUser->roles->pluck('name')->implode(', ')
+                ? $sampleUser->roles->map(fn ($r) => $this->formatRoleLabel($r))->implode('، ')
                 : 'مدیر سیستم',
         ];
 
@@ -109,16 +110,20 @@ class SmsSendController extends Controller
             'scheduled_at'        => ['nullable', 'string'],
 
             // گیرندگان کاربران
-            'user_role_ids'       => ['array'],
-            'user_role_ids.*'     => ['string'],
-            'user_ids'            => ['array'],
-            'user_ids.*'          => ['integer'],
+            'user_role_ids'         => ['nullable', 'array'],
+            'user_role_ids.*'       => ['string'],
+            'excluded_user_ids'     => ['nullable', 'array'],
+            'excluded_user_ids.*'   => ['integer'],
+            'user_ids'              => ['nullable', 'array'],
+            'user_ids.*'            => ['integer'],
 
             // گیرندگان مشتریان
-            'client_status_ids'   => ['array'],
-            'client_status_ids.*' => ['string'],
-            'client_ids'          => ['array'],
-            'client_ids.*'        => ['integer'],
+            'client_status_ids'     => ['nullable', 'array'],
+            'client_status_ids.*'   => ['string'],
+            'excluded_client_ids'   => ['nullable', 'array'],
+            'excluded_client_ids.*' => ['integer'],
+            'client_ids'            => ['nullable', 'array'],
+            'client_ids.*'          => ['integer'],
 
             // متن / پترن
             'pattern'             => ['nullable', 'string', 'max:191'],
@@ -357,9 +362,10 @@ class SmsSendController extends Controller
 
             $roles = '';
             if (method_exists($target, 'roles')) {
-                $roles = method_exists($target, 'relationLoaded') && $target->relationLoaded('roles')
-                    ? $target->roles->pluck('name')->implode(', ')
-                    : $target->roles()->pluck('name')->implode(', ');
+                $roleCollection = method_exists($target, 'relationLoaded') && $target->relationLoaded('roles')
+                    ? $target->roles
+                    : $target->roles()->get();
+                $roles = $roleCollection->map(fn ($r) => $this->formatRoleLabel($r))->implode('، ');
             }
 
             $map = [
@@ -443,30 +449,59 @@ class SmsSendController extends Controller
 
     /**
      * محاسبه گیرندگان کاربران بر اساس scope:
-     * - filters  → فقط بر اساس نقش‌ها
+     * - filters  → بر اساس نقش‌ها (با پشتیبانی از همه نقش‌ها و کسر کاربران استثنا شده)
      * - selected → فقط بر اساس user_ids
      */
     protected function resolveUserRecipients(array $data, string $scope): Collection
     {
-        $roleIds = collect($data['user_role_ids'] ?? [])
-            ->filter(fn($v) => $v !== '__all__')
-            ->map(fn($v) => (int) $v)
+        $rawRoleIds = collect($data['user_role_ids'] ?? [])
+            ->map(fn ($v) => (string) $v)
+            ->filter()
+            ->values();
+
+        $includeAllRoles = $rawRoleIds->contains('__all__');
+
+        $roleIds = $rawRoleIds
+            ->filter(fn ($v) => $v !== '__all__')
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $excludedUserIds = collect($data['excluded_user_ids'] ?? [])
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
             ->all();
 
         $userIds = collect($data['user_ids'] ?? [])
-            ->map(fn($v) => (int) $v)
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
             ->all();
 
-        $query = User::query()->whereNotNull('mobile');
+        $query = User::query()
+            ->with('roles')
+            ->whereNotNull('mobile')
+            ->where('mobile', '!=', '');
 
         if ($scope === 'filters') {
-            if (empty($roleIds)) {
+            if (! $includeAllRoles && empty($roleIds)) {
                 return collect();
             }
 
-            $query->whereHas('roles', function ($q) use ($roleIds) {
-                $q->whereIn('id', $roleIds);
-            });
+            if (! $includeAllRoles) {
+                $query->whereHas('roles', function ($q) use ($roleIds) {
+                    $q->whereIn('id', $roleIds);
+                });
+            }
+
+            if (! empty($excludedUserIds)) {
+                $query->whereNotIn('id', $excludedUserIds);
+            }
 
             return $query->get();
         }
@@ -481,7 +516,7 @@ class SmsSendController extends Controller
 
     /**
      * محاسبه گیرندگان مشتریان بر اساس scope:
-     * - filters  → فقط بر اساس status‌ها
+     * - filters  → بر اساس status‌ها (با پشتیبانی از همه وضعیت‌ها و کسر مشتریان استثنا شده)
      * - selected → فقط بر اساس client_ids
      */
     protected function resolveClientRecipients(array $data, string $scope, ?User $currentUser): Collection
@@ -490,29 +525,56 @@ class SmsSendController extends Controller
             return collect();
         }
 
-        $statusIds = collect($data['client_status_ids'] ?? [])
-            ->filter(fn($v) => $v !== '__all__')
-            ->map(fn($v) => (int) $v)
+        $rawStatusIds = collect($data['client_status_ids'] ?? [])
+            ->map(fn ($v) => (string) $v)
+            ->filter()
+            ->values();
+
+        $includeAllStatuses = $rawStatusIds->contains('__all__');
+
+        $statusIds = $rawStatusIds
+            ->filter(fn ($v) => $v !== '__all__')
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $excludedClientIds = collect($data['excluded_client_ids'] ?? [])
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
             ->all();
 
         $clientIds = collect($data['client_ids'] ?? [])
-            ->map(fn($v) => (int) $v)
+            ->map(fn ($v) => (int) $v)
+            ->filter(fn ($v) => $v > 0)
+            ->unique()
+            ->values()
             ->all();
 
         $query = Client::query()
             ->with('status')
-            ->whereNotNull('phone');
+            ->whereNotNull('phone')
+            ->where('phone', '!=', '');
 
         if ($currentUser) {
             $query->visibleForUser($currentUser);
         }
 
         if ($scope === 'filters') {
-            if (empty($statusIds)) {
+            if (! $includeAllStatuses && empty($statusIds)) {
                 return collect();
             }
 
-            $query->whereIn('status_id', $statusIds);
+            if (! $includeAllStatuses) {
+                $query->whereIn('status_id', $statusIds);
+            }
+
+            if (! empty($excludedClientIds)) {
+                $query->whereNotIn('id', $excludedClientIds);
+            }
 
             return $query->get();
         }
@@ -523,6 +585,25 @@ class SmsSendController extends Controller
         }
 
         return $query->whereIn('id', $clientIds)->get();
+    }
+
+    /**
+     * دریافت لیبل فارسی نقش کاربری با فال‌بک امن
+     */
+    public function formatRoleLabel($role): string
+    {
+        $displayName = trim((string) ($role->display_name ?? ''));
+        if ($displayName !== '') {
+            return $displayName;
+        }
+
+        return match ($role->name ?? '') {
+            'super-admin' => 'مدیر ارشد',
+            'admin'       => 'مدیر',
+            'sales'       => 'فروش',
+            'support'     => 'پشتیبانی',
+            default       => (string) ($role->name ?? ''),
+        };
     }
 
     /**
@@ -544,7 +625,7 @@ class SmsSendController extends Controller
         $email    = $user->email ?? '';
 
         $roles = method_exists($user, 'roles')
-            ? $user->roles->pluck('name')->implode(', ')
+            ? $user->roles->map(fn ($r) => $this->formatRoleLabel($r))->implode('، ')
             : '';
 
         return [

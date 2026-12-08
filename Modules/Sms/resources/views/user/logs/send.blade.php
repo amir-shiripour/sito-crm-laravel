@@ -33,29 +33,102 @@
             'case_number'   => 'CR-10492',
         ];
 
-        // مپ کردن آپشن‌ها برای سلکت
-        $userSelectOptions = $users->map(function ($u) {
-            $labelParts = [$u->name];
-            if (!empty($u->phone)) $labelParts[] = $u->phone;
-            elseif (!empty($u->email)) $labelParts[] = $u->email;
-            return ['value' => (string) $u->id, 'label' => implode(' - ', $labelParts)];
+        // فرمت‌دهی لیبل فارسی نقش‌ها با فال‌بک امن
+        $formatRoleLabel = function ($r) {
+            $displayName = trim((string) ($r->display_name ?? ''));
+            if ($displayName !== '') {
+                return $displayName;
+            }
+
+            return match ($r->name ?? '') {
+                'super-admin' => 'مدیر ارشد',
+                'admin'       => 'مدیر',
+                'sales'       => 'فروش',
+                'support'     => 'پشتیبانی',
+                default       => (string) ($r->name ?? ''),
+            };
+        };
+
+        // مپ کردن آپشن‌ها برای سلکتور پیشرفته
+        $userDirectory = $users->map(function ($u) use ($formatRoleLabel) {
+            $phone = trim((string) ($u->mobile ?? $u->phone ?? ''));
+            $roleIds = $u->roles
+                ? $u->roles->pluck('id')->map(fn ($id) => (string) $id)->values()->all()
+                : [];
+            $roleLabels = $u->roles
+                ? $u->roles->map($formatRoleLabel)->filter()->implode('، ')
+                : '';
+
+            $subtitle = $phone !== '' ? $phone : (string) ($u->email ?? 'بدون شماره');
+
+            return [
+                'value'      => (string) $u->id,
+                'label'      => (string) $u->name,
+                'subtitle'   => $subtitle,
+                'badge'      => $phone === '' ? 'بدون موبایل' : ($roleLabels !== '' ? $roleLabels : null),
+                'badgeType'  => $phone === '' ? 'warning' : 'default',
+                'hasPhone'   => $phone !== '',
+                'roleIds'    => $roleIds,
+                'searchText' => mb_strtolower(trim(implode(' ', array_filter([
+                    $u->name ?? '',
+                    $phone,
+                    $u->email ?? '',
+                    $u->username ?? '',
+                    $u->national_code ?? '',
+                    $roleLabels,
+                ])))),
+            ];
         })->values()->all();
 
-        $roleOptions = $roles->map(fn($r) => ['value' => (string) $r->id, 'label' => $r->name])->values()->all();
-
-        $clientSelectOptions = $clients->map(function ($c) {
-            $labelParts = [$c->full_name];
-            if (!empty($c->phone)) $labelParts[] = $c->phone;
-            return ['value' => (string) $c->id, 'label' => implode(' - ', $labelParts)];
+        $roleOptions = $roles->map(function ($r) use ($formatRoleLabel) {
+            $label = $formatRoleLabel($r);
+            return [
+                'value'      => (string) $r->id,
+                'label'      => $label,
+                'searchText' => mb_strtolower(trim($label . ' ' . ($r->name ?? ''))),
+            ];
         })->values()->all();
 
-        $clientStatusOptions = $clientStatuses->map(fn($st) => [
-            'value' => (string) $st->id,
-            'label' => $st->label ?? $st->key,
+        $clientDirectory = $clients->map(function ($c) {
+            $phone = trim((string) ($c->phone ?? $c->mobile ?? ''));
+            $statusLabel = '';
+            if ($c->relationLoaded('status') && $c->status) {
+                $statusLabel = (string) ($c->status->label ?? $c->status->key ?? '');
+            }
+
+            $subtitleParts = array_filter([
+                $phone !== '' ? $phone : 'بدون شماره',
+                !empty($c->case_number) ? 'پرونده: ' . $c->case_number : null,
+            ]);
+
+            return [
+                'value'      => (string) $c->id,
+                'label'      => (string) $c->full_name,
+                'subtitle'   => implode(' • ', $subtitleParts),
+                'badge'      => $phone === '' ? 'بدون شماره' : ($statusLabel !== '' ? $statusLabel : null),
+                'badgeType'  => $phone === '' ? 'warning' : 'default',
+                'hasPhone'   => $phone !== '',
+                'statusId'   => $c->status_id ? (string) $c->status_id : null,
+                'searchText' => mb_strtolower(trim(implode(' ', array_filter([
+                    $c->full_name ?? '',
+                    $phone,
+                    $c->email ?? '',
+                    $c->username ?? '',
+                    $c->national_code ?? '',
+                    $c->case_number ?? '',
+                    $statusLabel,
+                ])))),
+            ];
+        })->values()->all();
+
+        $clientStatusOptions = $clientStatuses->map(fn ($st) => [
+            'value'      => (string) $st->id,
+            'label'      => (string) ($st->label ?? $st->key),
+            'searchText' => mb_strtolower(trim(($st->label ?? '') . ' ' . ($st->key ?? ''))),
         ])->values()->all();
 
-        // مقادیر پیش‌فرض
-        $defaultTargetType = old('target_type', $canTargetUsers ? 'users' : ($canTargetClients ? 'clients' : 'users'));
+        // مقادیر پیش‌فرض (پیش‌فرض: مشتریان)
+        $defaultTargetType = old('target_type', $canTargetClients ? 'clients' : ($canTargetUsers ? 'users' : 'clients'));
         $defaultSmsType    = old('type', 'manual');
         $defaultScope      = old('recipient_scope', 'selected');
         $oldPattern        = old('pattern', '');
@@ -67,7 +140,7 @@
         $inputClass = "w-full rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 dark:focus:border-indigo-500 focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/20 px-4 py-2.5 text-sm transition-all";
     @endphp
 
-    {{-- منطق جاوااسکریپت MultiSelect --}}
+    {{-- منطق جاوااسکریپت MultiSelect پیشرفته --}}
     <script>
         function smsMultiSelect(config) {
             return {
@@ -76,29 +149,103 @@
                 selectedValues: [],
                 search: '',
                 open: false,
+                disabled: Boolean(config.disabled),
+                allLabel: config.allLabel || null,
+                placeholder: config.placeholder || 'انتخاب کنید...',
+                disabledMessage: config.disabledMessage || 'ابتدا فیلتر مرتبط را انتخاب کنید',
+                emptyMessage: config.emptyMessage || 'موردی یافت نشد.',
+                variant: config.variant || 'indigo',
 
                 init() {
                     const oldValues = Array.isArray(config.oldValues) ? config.oldValues : [];
-                    this.selectedValues = oldValues.map(String);
+                    this.selectedValues = [...new Set(oldValues.map(String))];
+                    this.notifyParent();
+                },
+
+                notifyParent() {
+                    this.$dispatch('sms-select-change', {
+                        name: this.name,
+                        values: [...this.selectedValues]
+                    });
+                },
+
+                setDynamicOptions(newOptions, isDisabled) {
+                    const nextOptions = Array.isArray(newOptions) ? newOptions : [];
+                    const nextDisabled = Boolean(isDisabled);
+
+                    this.options = nextOptions;
+                    this.disabled = nextDisabled;
+
+                    if (nextDisabled) {
+                        this.open = false;
+                        if (this.selectedValues.length > 0) {
+                            this.selectedValues = [];
+                            this.notifyParent();
+                        }
+                        return;
+                    }
+
+                    const validValues = new Set(nextOptions.map(o => String(o.value)));
+                    const pruned = this.selectedValues.filter(v => validValues.has(String(v)));
+                    if (pruned.length !== this.selectedValues.length) {
+                        this.selectedValues = pruned;
+                        this.notifyParent();
+                    }
                 },
 
                 toggle(value) {
+                    if (this.disabled) return;
                     value = String(value);
-                    if (this.selectedValues.includes(value)) {
-                        this.selectedValues = this.selectedValues.filter(v => v !== value);
+
+                    if (value === '__all__') {
+                        this.selectedValues = this.selectedValues.includes('__all__') ? [] : ['__all__'];
                     } else {
-                        this.selectedValues.push(value);
+                        this.selectedValues = this.selectedValues.filter(v => v !== '__all__');
+                        if (this.selectedValues.includes(value)) {
+                            this.selectedValues = this.selectedValues.filter(v => v !== value);
+                        } else {
+                            this.selectedValues.push(value);
+                        }
                     }
-                    this.search = '';
+
+                    this.notifyParent();
                 },
 
                 remove(value) {
+                    if (this.disabled) return;
                     this.selectedValues = this.selectedValues.filter(v => v !== String(value));
+                    this.notifyParent();
+                },
+
+                selectAllFiltered() {
+                    if (this.disabled || this.allLabel) return;
+                    const current = new Set(this.selectedValues.map(String));
+                    for (const opt of this.filteredOptions) {
+                        current.add(String(opt.value));
+                    }
+                    this.selectedValues = Array.from(current);
+                    this.notifyParent();
+                },
+
+                clearAll() {
+                    if (this.disabled) return;
+                    this.selectedValues = [];
+                    this.search = '';
+                    this.notifyParent();
                 },
 
                 get filteredOptions() {
-                    if (!this.search) return this.options;
-                    return this.options.filter(o => o.label.toLowerCase().includes(this.search.toLowerCase()));
+                    const term = (this.search || '').trim().toLowerCase();
+                    if (!term) return this.options;
+                    return this.options.filter(o => {
+                        const haystack = (o.searchText || o.label || '').toLowerCase();
+                        return haystack.includes(term);
+                    });
+                },
+
+                get allFilteredSelected() {
+                    if (this.filteredOptions.length === 0) return false;
+                    return this.filteredOptions.every(o => this.selectedValues.includes(String(o.value)));
                 },
 
                 get selectedLabels() {
@@ -109,13 +256,19 @@
 
         function smsSendApp(config) {
             return {
-                targetType: config.defaultTargetType || 'users',
+                targetType: config.defaultTargetType || 'clients',
                 smsType: config.defaultSmsType || 'manual',
                 recipientScope: config.defaultScope || 'selected',
                 pattern: config.oldPattern || '',
                 body: config.oldBody || '',
                 sampleUserData: config.sampleUserData || {},
                 sampleClientData: config.sampleClientData || {},
+                userDirectory: config.userDirectory || [],
+                clientDirectory: config.clientDirectory || [],
+                selectedUserRoleIds: (config.oldUserRoleIds || []).map(String),
+                excludedUserIds: (config.oldExcludedUserIds || []).map(String),
+                selectedClientStatusIds: (config.oldClientStatusIds || []).map(String),
+                excludedClientIds: (config.oldExcludedClientIds || []).map(String),
                 activeGuideTab: 'preview',
                 feedbackMessage: '',
 
@@ -151,6 +304,72 @@
                     const hours = String(now.getHours()).padStart(2, '0');
                     const minutes = String(now.getMinutes()).padStart(2, '0');
                     this.currentTime = hours + ':' + minutes;
+                },
+
+                handleSelectChange(detail) {
+                    if (!detail || !detail.name) return;
+                    const vals = Array.isArray(detail.values) ? detail.values.map(String) : [];
+                    if (detail.name === 'user_role_ids[]') {
+                        this.selectedUserRoleIds = vals;
+                    } else if (detail.name === 'excluded_user_ids[]') {
+                        this.excludedUserIds = vals;
+                    } else if (detail.name === 'client_status_ids[]') {
+                        this.selectedClientStatusIds = vals;
+                    } else if (detail.name === 'excluded_client_ids[]') {
+                        this.excludedClientIds = vals;
+                    }
+                },
+
+                get hasSelectedUserRoles() {
+                    return this.selectedUserRoleIds.length > 0;
+                },
+
+                get eligibleExcludedUserOptions() {
+                    if (!this.hasSelectedUserRoles) return [];
+                    const includeAll = this.selectedUserRoleIds.includes('__all__');
+                    const roleSet = new Set(this.selectedUserRoleIds.filter(v => v !== '__all__'));
+                    return this.userDirectory.filter(u => {
+                        if (!u.hasPhone) return false;
+                        if (includeAll) return true;
+                        return Array.isArray(u.roleIds) && u.roleIds.some(rid => roleSet.has(String(rid)));
+                    });
+                },
+
+                get userFilterStats() {
+                    const total = this.eligibleExcludedUserOptions.length;
+                    const excludedSet = new Set(this.excludedUserIds.map(String));
+                    const excluded = this.eligibleExcludedUserOptions.filter(u => excludedSet.has(String(u.value))).length;
+                    return {
+                        total,
+                        excluded,
+                        finalCount: Math.max(0, total - excluded),
+                    };
+                },
+
+                get hasSelectedClientStatuses() {
+                    return this.selectedClientStatusIds.length > 0;
+                },
+
+                get eligibleExcludedClientOptions() {
+                    if (!this.hasSelectedClientStatuses) return [];
+                    const includeAll = this.selectedClientStatusIds.includes('__all__');
+                    const statusSet = new Set(this.selectedClientStatusIds.filter(v => v !== '__all__'));
+                    return this.clientDirectory.filter(c => {
+                        if (!c.hasPhone) return false;
+                        if (includeAll) return true;
+                        return c.statusId !== null && statusSet.has(String(c.statusId));
+                    });
+                },
+
+                get clientFilterStats() {
+                    const total = this.eligibleExcludedClientOptions.length;
+                    const excludedSet = new Set(this.excludedClientIds.map(String));
+                    const excluded = this.eligibleExcludedClientOptions.filter(c => excludedSet.has(String(c.value))).length;
+                    return {
+                        total,
+                        excluded,
+                        finalCount: Math.max(0, total - excluded),
+                    };
                 },
 
                 get currentSample() {
@@ -406,6 +625,7 @@
     </script>
 
     <div class="w-full mx-auto space-y-6 pb-20"
+         @sms-select-change="handleSelectChange($event.detail)"
          x-data="smsSendApp({
             defaultTargetType: {{ Js::from($defaultTargetType) }},
             defaultSmsType: {{ Js::from($defaultSmsType) }},
@@ -414,6 +634,12 @@
             oldBody: {{ Js::from($oldBody) }},
             sampleUserData: {{ Js::from($sampleUserData) }},
             sampleClientData: {{ Js::from($sampleClientData) }},
+            userDirectory: {{ Js::from($userDirectory) }},
+            clientDirectory: {{ Js::from($clientDirectory) }},
+            oldUserRoleIds: {{ Js::from(old('user_role_ids', [])) }},
+            oldExcludedUserIds: {{ Js::from(old('excluded_user_ids', [])) }},
+            oldClientStatusIds: {{ Js::from(old('client_status_ids', [])) }},
+            oldExcludedClientIds: {{ Js::from(old('excluded_client_ids', [])) }},
             templates: {{ Js::from($templates) }},
             accountInfo: {{ Js::from($accountInfo) }}
          })">
@@ -562,8 +788,31 @@
                 </h2>
 
                 <div class="space-y-6">
-                    {{-- نوع مخاطب --}}
+                    {{-- نوع مخاطب (پیش‌فرض: مشتریان) --}}
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        @if($canTargetClients)
+                            <label class="cursor-pointer relative group">
+                                <input type="radio" name="target_type" value="clients" class="peer sr-only" x-model="targetType">
+                                <div class="p-4 rounded-xl border-2 border-gray-100 bg-gray-50 transition-all
+                                            hover:border-gray-300 dark:bg-gray-900 dark:border-gray-700 dark:hover:border-gray-600
+                                            peer-checked:border-indigo-500 peer-checked:bg-indigo-50/50 peer-checked:shadow-sm
+                                            dark:peer-checked:bg-indigo-900/30 dark:peer-checked:border-indigo-500">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center dark:bg-indigo-900/50 dark:text-indigo-300 group-hover:scale-110 transition-transform">
+                                            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                                        </div>
+                                        <div>
+                                            <div class="text-sm font-bold text-gray-900 dark:text-white">مشتریان</div>
+                                            <div class="text-xs text-slate-600 dark:text-slate-300">ارسال به پرونده‌ها و لیست مشتریان</div>
+                                        </div>
+                                        <div class="mr-auto opacity-0 peer-checked:opacity-100 text-indigo-600 dark:text-indigo-400 transition-opacity">
+                                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </label>
+                        @endif
+
                         @if($canTargetUsers)
                             <label class="cursor-pointer relative group">
                                 <input type="radio" name="target_type" value="users" class="peer sr-only" x-model="targetType">
@@ -577,32 +826,9 @@
                                         </div>
                                         <div>
                                             <div class="text-sm font-bold text-gray-900 dark:text-white">کاربران سیستم</div>
-                                            <div class="text-xs text-gray-500 dark:text-gray-400">ارسال به پرسنل، مدیران و همکاران</div>
+                                            <div class="text-xs text-slate-600 dark:text-slate-300">ارسال به پرسنل، مدیران و همکاران</div>
                                         </div>
                                         <div class="mr-auto opacity-0 peer-checked:opacity-100 text-indigo-600 dark:text-indigo-400 transition-opacity">
-                                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
-                                        </div>
-                                    </div>
-                                </div>
-                            </label>
-                        @endif
-
-                        @if($canTargetClients)
-                            <label class="cursor-pointer relative group">
-                                <input type="radio" name="target_type" value="clients" class="peer sr-only" x-model="targetType">
-                                <div class="p-4 rounded-xl border-2 border-gray-100 bg-gray-50 transition-all
-                                            hover:border-gray-300 dark:bg-gray-900 dark:border-gray-700 dark:hover:border-gray-600
-                                            peer-checked:border-emerald-500 peer-checked:bg-emerald-50/50 peer-checked:shadow-sm
-                                            dark:peer-checked:bg-emerald-900/30 dark:peer-checked:border-emerald-500">
-                                    <div class="flex items-center gap-3">
-                                        <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center dark:bg-emerald-900/50 dark:text-emerald-300 group-hover:scale-110 transition-transform">
-                                            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-                                        </div>
-                                        <div>
-                                            <div class="text-sm font-bold text-gray-900 dark:text-white">مشتریان</div>
-                                            <div class="text-xs text-gray-500 dark:text-gray-400">ارسال به پرونده‌ها و لیست مشتریان</div>
-                                        </div>
-                                        <div class="mr-auto opacity-0 peer-checked:opacity-100 text-emerald-600 dark:text-emerald-400 transition-opacity">
                                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
                                         </div>
                                     </div>
@@ -613,7 +839,7 @@
 
                     {{-- نحوه انتخاب (Scope) --}}
                     <div class="bg-gray-50 dark:bg-gray-900/60 rounded-xl p-4 border border-gray-100 dark:border-gray-700/60">
-                        <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-3">نحوه انتخاب گیرندگان</label>
+                        <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-3">نحوه انتخاب گیرندگان</label>
                         <div class="flex flex-col sm:flex-row gap-6">
                             <label class="inline-flex items-center gap-2 cursor-pointer group">
                                 <input type="radio" name="recipient_scope" value="selected" class="peer w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500 dark:bg-gray-800 dark:border-gray-600 dark:checked:bg-indigo-500" x-model="recipientScope">
@@ -630,63 +856,161 @@
                         </div>
 
                         {{-- پیام راهنما --}}
-                        <div class="mt-4 text-[11px] text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800/80 p-2.5 rounded-lg border border-gray-100 dark:border-gray-700/80 flex items-start gap-2">
+                        <div class="mt-4 text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-gray-800/80 p-2.5 rounded-lg border border-gray-100 dark:border-gray-700/80 flex items-start gap-2">
                             <svg class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                             <span>
                                 <span class="font-bold text-gray-800 dark:text-gray-200" x-text="targetType === 'users' ? 'کاربران' : 'مشتریان'"></span>
-                                <span x-text="recipientScope === 'selected' ? 'انتخاب شده در لیست پایین پیام را دریافت می‌کنند.' : 'که دارای شرایط زیر باشند پیام را دریافت می‌کنند.'"></span>
+                                <span x-text="recipientScope === 'selected' ? 'انتخاب شده در لیست پایین پیام را دریافت می‌کنند.' : 'دارای شرایط انتخابی (به جز موارد استثنا شده) پیام را دریافت می‌کنند.'"></span>
                             </span>
                         </div>
                     </div>
 
-                    {{-- انتخابگرها (MultiSelects) --}}
+                    {{-- انتخابگرها (MultiSelects پیشرفته) --}}
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2 relative z-50">
 
-                        {{-- 1. انتخاب نقش (فیلتر کاربران) --}}
-                        <div x-show="targetType === 'users' && recipientScope === 'filters'" class="w-full">
-                            <label class="{{ $labelClass }}">نقش‌های کاربری <span class="text-red-500">*</span></label>
+                        {{-- ۱. انتخاب مشتری (دستی) --}}
+                        <div x-show="targetType === 'clients' && recipientScope === 'selected'" class="w-full md:col-span-2">
+                            <label class="{{ $labelClass }}">انتخاب مشتریان <span class="text-red-500">*</span></label>
                             <div x-data="smsMultiSelect({
-                                name: 'user_role_ids[]',
-                                options: {{ Js::from($roleOptions) }},
-                                oldValues: {{ Js::from(old('user_role_ids', [])) }}
+                                name: 'client_ids[]',
+                                options: {{ Js::from($clientDirectory) }},
+                                oldValues: {{ Js::from(old('client_ids', [])) }},
+                                placeholder: 'جستجو بر اساس نام، موبایل، شماره پرونده یا کد ملی...',
+                                emptyMessage: 'مشتری‌ای با این مشخصات یافت نشد.'
                             })" class="relative">
                                 @include('sms::components.inline-multiselect')
                             </div>
                         </div>
 
-                        {{-- 2. انتخاب کاربر (دستی) --}}
-                        <div x-show="targetType === 'users' && recipientScope === 'selected'" class="w-full">
-                            <label class="{{ $labelClass }}">انتخاب کاربران <span class="text-red-500">*</span></label>
-                            <div x-data="smsMultiSelect({
-                                name: 'user_ids[]',
-                                options: {{ Js::from($userSelectOptions) }},
-                                oldValues: {{ Js::from(old('user_ids', [])) }}
-                            })" class="relative">
-                                @include('sms::components.inline-multiselect')
-                            </div>
-                        </div>
-
-                        {{-- 3. انتخاب وضعیت (فیلتر مشتریان) --}}
+                        {{-- ۲. فیلتر مشتریان بر اساس وضعیت + استثنا کردن --}}
                         <div x-show="targetType === 'clients' && recipientScope === 'filters'" class="w-full">
                             <label class="{{ $labelClass }}">وضعیت‌های مشتری <span class="text-red-500">*</span></label>
                             <div x-data="smsMultiSelect({
                                 name: 'client_status_ids[]',
                                 options: {{ Js::from($clientStatusOptions) }},
-                                oldValues: {{ Js::from(old('client_status_ids', [])) }}
+                                oldValues: {{ Js::from(old('client_status_ids', [])) }},
+                                allLabel: 'همه وضعیت‌ها',
+                                placeholder: 'یک یا چند وضعیت انتخاب کنید...',
+                                emptyMessage: 'وضعیتی یافت نشد.'
                             })" class="relative">
                                 @include('sms::components.inline-multiselect')
                             </div>
                         </div>
 
-                        {{-- 4. انتخاب مشتری (دستی) --}}
-                        <div x-show="targetType === 'clients' && recipientScope === 'selected'" class="w-full">
-                            <label class="{{ $labelClass }}">انتخاب مشتریان <span class="text-red-500">*</span></label>
+                        <div x-show="targetType === 'clients' && recipientScope === 'filters'" class="w-full">
+                            <label class="{{ $labelClass }} flex items-center justify-between gap-2">
+                                <span>استثنا کردن مشتریان <span class="text-slate-600 dark:text-slate-300 font-normal">(اختیاری)</span></span>
+                                <span class="text-[11px] font-normal text-rose-600 dark:text-rose-300" x-show="clientFilterStats.excluded > 0" x-text="clientFilterStats.excluded.toLocaleString('fa-IR') + ' نفر مستثنی شد'"></span>
+                            </label>
                             <div x-data="smsMultiSelect({
-                                name: 'client_ids[]',
-                                options: {{ Js::from($clientSelectOptions) }},
-                                oldValues: {{ Js::from(old('client_ids', [])) }}
+                                name: 'excluded_client_ids[]',
+                                options: [],
+                                oldValues: {{ Js::from(old('excluded_client_ids', [])) }},
+                                placeholder: 'مشتریانی که نباید پیام بگیرند را انتخاب کنید...',
+                                disabledMessage: 'ابتدا حداقل یک وضعیت مشتری انتخاب کنید',
+                                emptyMessage: 'مشتری دارای شماره موبایل معتبر در وضعیت‌های انتخابی یافت نشد.',
+                                variant: 'danger'
+                            })"
+                                 x-effect="setDynamicOptions(eligibleExcludedClientOptions, !hasSelectedClientStatuses)"
+                                 class="relative">
+                                @include('sms::components.inline-multiselect')
+                            </div>
+                        </div>
+
+                        {{-- نوار خلاصه گیرندگان مشتریان در حالت فیلتر --}}
+                        <div x-show="targetType === 'clients' && recipientScope === 'filters' && hasSelectedClientStatuses"
+                             x-transition
+                             class="md:col-span-2 rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                             :class="clientFilterStats.finalCount > 0
+                                ? 'bg-indigo-50/70 border-indigo-200/80 text-slate-700 dark:bg-indigo-500/10 dark:border-indigo-500/30 dark:text-slate-200'
+                                : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300'">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span>
+                                    مشتریان واجد شرایط فیلتر:
+                                    <strong x-text="clientFilterStats.total.toLocaleString('fa-IR')"></strong> نفر
+                                </span>
+                                <template x-if="clientFilterStats.excluded > 0">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 font-medium">
+                                        استثنا شده: <strong x-text="clientFilterStats.excluded.toLocaleString('fa-IR')"></strong> نفر
+                                    </span>
+                                </template>
+                            </div>
+                            <div class="font-bold flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full" :class="clientFilterStats.finalCount > 0 ? 'bg-indigo-600 dark:bg-indigo-400' : 'bg-amber-500'"></span>
+                                <span>گیرندگان نهایی پیامک: <span x-text="clientFilterStats.finalCount.toLocaleString('fa-IR')"></span> نفر</span>
+                            </div>
+                        </div>
+
+                        {{-- ۳. انتخاب کاربر (دستی) --}}
+                        <div x-show="targetType === 'users' && recipientScope === 'selected'" class="w-full md:col-span-2">
+                            <label class="{{ $labelClass }}">انتخاب کاربران <span class="text-red-500">*</span></label>
+                            <div x-data="smsMultiSelect({
+                                name: 'user_ids[]',
+                                options: {{ Js::from($userDirectory) }},
+                                oldValues: {{ Js::from(old('user_ids', [])) }},
+                                placeholder: 'جستجو بر اساس نام، موبایل، ایمیل یا نقش کاربری...',
+                                emptyMessage: 'کاربری با این مشخصات یافت نشد.'
                             })" class="relative">
                                 @include('sms::components.inline-multiselect')
+                            </div>
+                        </div>
+
+                        {{-- ۴. فیلتر کاربران بر اساس نقش + استثنا کردن --}}
+                        <div x-show="targetType === 'users' && recipientScope === 'filters'" class="w-full">
+                            <label class="{{ $labelClass }}">نقش‌های کاربری <span class="text-red-500">*</span></label>
+                            <div x-data="smsMultiSelect({
+                                name: 'user_role_ids[]',
+                                options: {{ Js::from($roleOptions) }},
+                                oldValues: {{ Js::from(old('user_role_ids', [])) }},
+                                allLabel: 'همه نقش‌ها',
+                                placeholder: 'یک یا چند نقش کاربری انتخاب کنید...',
+                                emptyMessage: 'نقشی یافت نشد.'
+                            })" class="relative">
+                                @include('sms::components.inline-multiselect')
+                            </div>
+                        </div>
+
+                        <div x-show="targetType === 'users' && recipientScope === 'filters'" class="w-full">
+                            <label class="{{ $labelClass }} flex items-center justify-between gap-2">
+                                <span>استثنا کردن کاربران <span class="text-slate-600 dark:text-slate-300 font-normal">(اختیاری)</span></span>
+                                <span class="text-[11px] font-normal text-rose-600 dark:text-rose-300" x-show="userFilterStats.excluded > 0" x-text="userFilterStats.excluded.toLocaleString('fa-IR') + ' نفر مستثنی شد'"></span>
+                            </label>
+                            <div x-data="smsMultiSelect({
+                                name: 'excluded_user_ids[]',
+                                options: [],
+                                oldValues: {{ Js::from(old('excluded_user_ids', [])) }},
+                                placeholder: 'کاربرانی که نباید پیام بگیرند را انتخاب کنید...',
+                                disabledMessage: 'ابتدا حداقل یک نقش کاربری انتخاب کنید',
+                                emptyMessage: 'کاربر دارای شماره موبایل معتبر در نقش‌های انتخابی یافت نشد.',
+                                variant: 'danger'
+                            })"
+                                 x-effect="setDynamicOptions(eligibleExcludedUserOptions, !hasSelectedUserRoles)"
+                                 class="relative">
+                                @include('sms::components.inline-multiselect')
+                            </div>
+                        </div>
+
+                        {{-- نوار خلاصه گیرندگان کاربران در حالت فیلتر --}}
+                        <div x-show="targetType === 'users' && recipientScope === 'filters' && hasSelectedUserRoles"
+                             x-transition
+                             class="md:col-span-2 rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                             :class="userFilterStats.finalCount > 0
+                                ? 'bg-indigo-50/70 border-indigo-200/80 text-slate-700 dark:bg-indigo-500/10 dark:border-indigo-500/30 dark:text-slate-200'
+                                : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300'">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span>
+                                    کاربران واجد شرایط فیلتر:
+                                    <strong x-text="userFilterStats.total.toLocaleString('fa-IR')"></strong> نفر
+                                </span>
+                                <template x-if="userFilterStats.excluded > 0">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 font-medium">
+                                        استثنا شده: <strong x-text="userFilterStats.excluded.toLocaleString('fa-IR')"></strong> نفر
+                                    </span>
+                                </template>
+                            </div>
+                            <div class="font-bold flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full" :class="userFilterStats.finalCount > 0 ? 'bg-indigo-600 dark:bg-indigo-400' : 'bg-amber-500'"></span>
+                                <span>گیرندگان نهایی پیامک: <span x-text="userFilterStats.finalCount.toLocaleString('fa-IR')"></span> نفر</span>
                             </div>
                         </div>
                     </div>
