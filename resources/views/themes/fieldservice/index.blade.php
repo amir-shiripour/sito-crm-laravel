@@ -125,11 +125,19 @@
                 <p class="hidden md:block text-sm font-bold text-slate-600 dark:text-slate-300">
                     حساب کاربری شما فعال است
                 </p>
-                <a href="{{ route('fieldservice.technician') }}"
-                   style="background-color: var(--fs-accent);"
-                   class="w-full md:w-auto md:min-w-[220px] h-11 px-6 rounded-xl hover:opacity-90 active:scale-[0.99] text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2">
-                    <span>پنل تکنسین</span>
-                </a>
+                @if(auth()->user()->hasRole('technician'))
+                    <a href="{{ route('fieldservice.technician') }}"
+                       style="background-color: var(--fs-accent);"
+                       class="w-full md:w-auto md:min-w-[220px] h-11 px-6 rounded-xl hover:opacity-90 active:scale-[0.99] text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2">
+                        <span>پنل تکنسین</span>
+                    </a>
+                @else
+                    <a href="{{ url('/user/dashboard') }}"
+                       style="background-color: var(--fs-accent);"
+                       class="w-full md:w-auto md:min-w-[220px] h-11 px-6 rounded-xl hover:opacity-90 active:scale-[0.99] text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2">
+                        <span>پنل مدیریت</span>
+                    </a>
+                @endif
             </div>
         @else
             <div class="flex items-center justify-between gap-4">
