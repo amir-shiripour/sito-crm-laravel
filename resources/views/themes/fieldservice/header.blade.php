@@ -1,27 +1,13 @@
 <header style="--fs-accent: {{ $t['hex'] ?? '#4f46e5' }};" class="sticky top-0 z-50 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 font-sans">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 grid grid-cols-[44px_1fr_44px] items-center gap-2">
 
-        {{-- راست: دکمه منوی همبرگری در موبایل / دکمه تغییر تم در دسکتاپ --}}
+        {{-- راست: دکمه منوی همبرگری (موبایل و دسکتاپ) --}}
         <div class="flex items-center justify-start">
             <button type="button" onclick="toggleMobileMenu()"
-                    class="lg:hidden w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center focus:outline-none cursor-pointer"
+                    class="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center focus:outline-none cursor-pointer"
                     aria-label="منوی سامانه">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-            </button>
-
-            <button type="button" onclick="setAppThemeMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')"
-                    class="hidden lg:flex w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors items-center justify-center focus:outline-none cursor-pointer"
-                    aria-label="تغییر تم روشن و تاریک"
-                    title="تغییر تم روشن و تاریک">
-                {{-- آیکون خورشید در حالت تاریک --}}
-                <svg class="w-5 h-5 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-                {{-- آیکون ماه در حالت روشن --}}
-                <svg class="w-5 h-5 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
                 </svg>
             </button>
         </div>
@@ -72,17 +58,17 @@
             </button>
         </div>
 
-        {{-- گزینه‌های منو: فقط درباره ما و سوالات متداول --}}
+        {{-- گزینه‌های منو: درباره ما و سوالات متداول در صفحات جدا --}}
         <nav class="space-y-1.5 text-sm font-bold text-slate-700 dark:text-slate-200">
-            <a href="{{ url('/') }}#about" onclick="toggleMobileMenu()"
-               class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <a href="{{ route('fieldservice.page.about') }}"
+               class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl transition-colors {{ request()->routeIs('fieldservice.page.about') ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
                 <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>درباره ما</span>
             </a>
-            <a href="{{ url('/') }}#faq" onclick="toggleMobileMenu()"
-               class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <a href="{{ route('fieldservice.page.faq') }}"
+               class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl transition-colors {{ request()->routeIs('fieldservice.page.faq') ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
                 <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>

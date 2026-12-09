@@ -52,13 +52,19 @@ class PropertyController extends Controller
             if ($request->has('show_all') && $request->show_all == '0') {
                 $query->where(function ($q) use ($user) {
                     $q->where('created_by', $user->id)
-                        ->orWhere('agent_id', $user->id);
+                        ->orWhere('agent_id', $user->id)
+                        ->orWhereHas('host', function ($hq) use ($user) {
+                            $hq->where('user_id', $user->id);
+                        });
                 });
             }
         } else {
             $query->where(function ($q) use ($user) {
                 $q->where('created_by', $user->id)
-                    ->orWhere('agent_id', $user->id);
+                    ->orWhere('agent_id', $user->id)
+                    ->orWhereHas('host', function ($hq) use ($user) {
+                        $hq->where('user_id', $user->id);
+                    });
             });
         }
 
@@ -540,14 +546,7 @@ class PropertyController extends Controller
 
     public function pricing(Property $property)
     {
-        $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         // برای اقامتگاه‌ها، مرحله قیمت‌گذاری سنتی اعمال نشده و مستقیماً به تنظیمات اقامتگاه هدایت می‌شود
         if ($property->listing_type === 'daily_rental') {
@@ -562,14 +561,7 @@ class PropertyController extends Controller
 
     public function updatePricing(Request $request, Property $property)
     {
-        $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         if ($property->listing_type === 'daily_rental') {
             return redirect()->route('user.properties.rental.config', $property);
@@ -621,14 +613,7 @@ class PropertyController extends Controller
 
     public function details(Property $property)
     {
-        $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         $propertyAttributes = PropertyAttribute::where('section', 'details')->where('is_active', true)->orderBy('sort_order')->get();
 
@@ -652,14 +637,7 @@ class PropertyController extends Controller
 
     public function updateDetails(Request $request, Property $property)
     {
-        $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         $data = $request->validate([
             'attributes' => 'array',
@@ -716,14 +694,7 @@ class PropertyController extends Controller
 
     public function features(Property $property)
     {
-        $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         $propertyAttributes = PropertyAttribute::where('section', 'features')->where('is_active', true)->orderBy('sort_order')->get();
 
@@ -746,14 +717,7 @@ class PropertyController extends Controller
 
     public function updateFeatures(Request $request, Property $property)
     {
-        $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         $data = $request->validate([
             'attributes' => 'nullable|array',
@@ -815,13 +779,7 @@ class PropertyController extends Controller
     public function edit(Property $property)
     {
         $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         $property->load('building', 'host', 'owner', 'agent');
 
@@ -895,13 +853,7 @@ class PropertyController extends Controller
     public function update(Request $request, Property $property)
     {
         $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         if ($request->has('delivery_date') && !empty($request->delivery_date)) {
             try {
@@ -1261,13 +1213,7 @@ class PropertyController extends Controller
     public function destroy(Property $property)
     {
         $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.delete.all') &&
-            !($user->can('properties.delete') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.delete.all', 'properties.delete');
 
         $property->delete();
 
@@ -1282,14 +1228,7 @@ class PropertyController extends Controller
     public function restore($id)
     {
         $property = Property::withTrashed()->findOrFail($id);
-        $user = auth()->user();
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.delete.all') &&
-            !($user->can('properties.delete') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403, 'شما اجازه بازیابی این ملک را ندارید.');
-        }
+        $this->authorizePropertyAction($property, 'properties.delete.all', 'properties.delete', 'شما اجازه بازیابی این ملک را ندارید.');
 
         $property->restore();
 
@@ -1324,15 +1263,8 @@ class PropertyController extends Controller
 
     public function destroyImage(PropertyImage $image)
     {
-        $user = auth()->user();
         $property = $image->property;
-        $isOwnerOrAgent = $property->created_by === $user->id || $property->agent_id === $user->id;
-
-        if (!$user->hasRole('super-admin') &&
-            !$user->can('properties.edit.all') &&
-            !($user->can('properties.edit') && ($isOwnerOrAgent || $user->can('properties.manage')))) {
-            abort(403);
-        }
+        $this->authorizePropertyAction($property, 'properties.edit.all', 'properties.edit');
 
         Storage::disk('public')->delete($image->path);
         $image->delete();
@@ -1442,5 +1374,39 @@ class PropertyController extends Controller
         }
 
         return $newCode;
+    }
+
+    /**
+     * بررسی اینکه کاربر سازنده، مشاور یا میزبان ملک است یا خیر
+     */
+    protected function isPropertyStakeholder(Property $property, User $user): bool
+    {
+        if ($property->created_by === $user->id || $property->agent_id === $user->id) {
+            return true;
+        }
+
+        if ($property->host_id) {
+            $property->loadMissing('host');
+            if ($property->host && $property->host->user_id === $user->id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * بررسی مجوز دسترسی کاربر برای عملیات روی ملک (ویرایش یا حذف)
+     */
+    protected function authorizePropertyAction(Property $property, string $allPermission, string $ownPermission, string $message = ''): void
+    {
+        $user = auth()->user();
+        $isStakeholder = $this->isPropertyStakeholder($property, $user);
+
+        if (!$user->hasRole('super-admin') &&
+            !$user->can($allPermission) &&
+            !($user->can($ownPermission) && ($isStakeholder || $user->can('properties.manage')))) {
+            abort(403, $message);
+        }
     }
 }
