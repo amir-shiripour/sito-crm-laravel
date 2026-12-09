@@ -49,8 +49,6 @@ Route::middleware(['web'])->prefix('fieldservice')->name('fieldservice.')->group
     Route::get('/technician', [TechnicianPortalController::class, 'index'])->name('technician');
     Route::match(['get', 'post'], '/technician/logout', [TechnicianPortalController::class, 'logout'])->name('technician.logout');
     Route::get('/b2b', [B2BPortalController::class, 'index'])->name('b2b');
-    Route::get('/calculator', [PublicPageController::class, 'show'])->defaults('page', 'calculator')->name('page.calculator');
-    Route::get('/steps', [PublicPageController::class, 'show'])->defaults('page', 'steps')->name('page.steps');
     Route::get('/faq', [PublicPageController::class, 'show'])->defaults('page', 'faq')->name('page.faq');
     Route::get('/about', [PublicPageController::class, 'show'])->defaults('page', 'about')->name('page.about');
     Route::get('/api/reverse-geocode', [ReverseGeocodeController::class, 'reverse'])

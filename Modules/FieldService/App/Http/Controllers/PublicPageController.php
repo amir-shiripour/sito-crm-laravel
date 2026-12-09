@@ -8,7 +8,7 @@ use Modules\FieldService\App\Models\FieldServiceSetting;
 
 class PublicPageController extends Controller
 {
-    private const ALLOWED_PAGES = ['calculator', 'steps', 'faq', 'about'];
+    private const ALLOWED_PAGES = ['faq', 'about'];
 
     public function show(string $page): View
     {
