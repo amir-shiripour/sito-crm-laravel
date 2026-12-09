@@ -93,6 +93,45 @@
         </div>
 
     </div>
+
+    {{-- انتهای منو: پروفایل و دکمه خروج فقط در صورت لاگین بودن کاربر --}}
+    @auth
+        @php
+            $fsUser = auth()->user();
+            $fsLogoutUrl = $fsUser->hasRole('technician')
+                ? route('fieldservice.technician.logout')
+                : (Route::has('logout') ? route('logout') : route('fieldservice.technician.logout'));
+        @endphp
+        <div class="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl flex items-center justify-center text-white text-xs font-black shrink-0" style="background-color: var(--fs-accent);">
+                        {{ mb_substr($fsUser->name ?? 'ک', 0, 1) }}
+                    </div>
+                    <div class="min-w-0 text-right">
+                        <p class="text-xs font-extrabold text-slate-900 dark:text-white truncate">{{ $fsUser->name }}</p>
+                        @if(!empty($fsUser->mobile) || !empty($fsUser->email))
+                            <p class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate" dir="ltr">
+                                {{ $fsUser->mobile ?? $fsUser->email }}
+                            </p>
+                        @endif
+                    </div>
+                </div>
+
+                <form method="POST" action="{{ $fsLogoutUrl }}" class="shrink-0">
+                    @csrf
+                    <button type="submit"
+                            class="px-3 py-2 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                            title="خروج از حساب کاربری">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                        <span>خروج</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    @endauth
 </aside>
 
 <script>

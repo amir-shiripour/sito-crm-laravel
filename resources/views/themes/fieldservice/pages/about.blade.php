@@ -23,7 +23,7 @@
 
         <div class="flex items-center justify-between gap-3">
             <span class="text-slate-600 dark:text-slate-300 font-bold">شماره ثبت شرکت:</span>
-            <span class="font-black text-slate-900 dark:text-white font-sans" dir="ltr">{{ !empty($companyRegistrationNumber) ? $companyRegistrationNumber : '—' }}</span>
+            <span class="font-black text-slate-900 dark:text-white font-sans" dir="ltr">{{ !empty($companyRegistrationNumber) ? $companyRegistrationNumber : '7964' }}</span>
         </div>
 
         @if(!empty($supportPhone))

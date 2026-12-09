@@ -51,6 +51,7 @@ Route::middleware(['web'])->prefix('fieldservice')->name('fieldservice.')->group
     Route::get('/b2b', [B2BPortalController::class, 'index'])->name('b2b');
     Route::get('/faq', [PublicPageController::class, 'show'])->defaults('page', 'faq')->name('page.faq');
     Route::get('/about', [PublicPageController::class, 'show'])->defaults('page', 'about')->name('page.about');
+    Route::get('/rules', [PublicPageController::class, 'show'])->defaults('page', 'rules')->name('page.rules');
     Route::get('/api/reverse-geocode', [ReverseGeocodeController::class, 'reverse'])
         ->withoutMiddleware([
             \Illuminate\Session\Middleware\StartSession::class,

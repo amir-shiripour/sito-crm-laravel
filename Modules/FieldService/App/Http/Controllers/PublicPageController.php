@@ -8,7 +8,7 @@ use Modules\FieldService\App\Models\FieldServiceSetting;
 
 class PublicPageController extends Controller
 {
-    private const ALLOWED_PAGES = ['faq', 'about'];
+    private const ALLOWED_PAGES = ['faq', 'about', 'rules'];
 
     public function show(string $page): View
     {
@@ -21,7 +21,7 @@ class PublicPageController extends Controller
             'landingAnnouncement'       => FieldServiceSetting::get('landing_announcement_text', 'جذب و استخدام سراسری تکنسین و متخصصان فنی در مازندران'),
             'supportPhone'              => FieldServiceSetting::getSupportPhone(),
             'companyName'               => FieldServiceSetting::get('landing_company_name', 'شرکت زانیار آزادیار سهند'),
-            'companyRegistrationNumber' => FieldServiceSetting::get('landing_company_registration_number', ''),
+            'companyRegistrationNumber' => FieldServiceSetting::get('landing_company_registration_number', '7964'),
         ];
 
         return view("themes.fieldservice.pages.{$page}", $data);
