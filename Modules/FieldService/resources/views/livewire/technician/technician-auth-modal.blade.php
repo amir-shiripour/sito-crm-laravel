@@ -59,21 +59,24 @@
             {{-- Header Section --}}
             <div class="px-6 py-5 border-b border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/40">
                 <div class="flex items-center gap-3.5">
-                    <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-600/15 border border-indigo-200 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400 text-2xl shrink-0">
-                        👷‍♂️
+                    <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-600/15 border border-indigo-200 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400 text-2xl shrink-0 overflow-hidden {{ !empty($appLogoUrl) ? 'p-1.5' : '' }}">
+                        @if(!empty($appLogoUrl))
+                            <img src="{{ $appLogoUrl }}" alt="{{ $platformName ?? 'لوگو سامانه' }}" class="w-full h-full object-contain">
+                        @else
+                            👷‍♂️
+                        @endif
                     </div>
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2">
                             <h3 class="text-base font-bold text-slate-800 dark:text-white truncate">
-                                <span x-show="step === 1">ورود به ناوگان {{ $platformName ?? '' }}</span>
+                                <span x-show="step === 1">ورود/ثبت نام به ناوگان {{ $platformName ?? '' }}</span>
                                 <span x-show="step === 2 && authFlow === 'login'">تایید ورود تکنسین</span>
                                 <span x-show="step === 2 && authFlow === 'register'">احراز هویت شماره</span>
                                 <span x-show="step === 3">تکمیل ثبت‌نام تکنسین</span>
                             </h3>
                         </div>
 
-                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
-                            <span x-show="step === 1">جهت ورود یا ثبت‌نام، شماره موبایل خود را وارد نمایید.</span>
+                        <p x-show="step > 1" class="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
                             <span x-show="step === 2">کد تایید ۵ رقمی پیامک‌شده را وارد کنید.</span>
                             <span x-show="step === 3">اطلاعات هویتی و کاری اولیه را وارد کنید.</span>
                         </p>
@@ -180,8 +183,23 @@
                                class="w-full h-12 px-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700/90 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 dark:text-white font-sans text-xl tracking-[0.4em] text-center outline-none transition placeholder:text-slate-400 dark:placeholder:text-slate-700">
                     </div>
 
+                    <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                        <input id="tech-accept-rules"
+                               type="checkbox"
+                               wire:model.live="acceptedRules"
+                               class="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0">
+                        <label for="tech-accept-rules" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed cursor-pointer select-none">
+                            <a href="{{ route('fieldservice.page.rules') }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">قوانین</a>
+                            را خواندم و مطالعه کردم
+                        </label>
+                    </div>
+
                     <button type="button" wire:click="verifyOtp" wire:loading.attr="disabled"
-                            class="w-full h-12 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-75 disabled:cursor-wait text-white font-bold text-sm rounded-2xl shadow-md transition active:scale-98 flex items-center justify-center">
+                            :disabled="!$wire.acceptedRules"
+                            class="w-full h-12 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm rounded-2xl shadow-md transition active:scale-98 flex items-center justify-center">
                         <div wire:loading.remove wire:target="verifyOtp" class="flex items-center justify-center gap-2">
                             <span>تایید کد و ادامه</span>
                             <span class="text-base leading-none">←</span>
@@ -258,13 +276,6 @@
                 </div>
                 @endif
 
-            </div>
-
-            {{-- Footer Branding --}}
-            <div class="px-6 py-3 border-t border-slate-200 dark:border-slate-800/60 bg-slate-50 dark:bg-slate-950/60 text-center">
-                <span class="text-[11px] text-slate-500 font-sans">
-                    ناوگان تخصصی خدمات فنی و اعزام فوری تکنسین
-                </span>
             </div>
 
         </div>
