@@ -83,7 +83,7 @@
                 } catch (\Throwable $e) {}
             }
         @endphp
-        <div class="lg:col-span-7 order-1 lg:order-2 flex flex-row items-center gap-3 sm:gap-5 lg:gap-6">
+        <div class="lg:col-span-7 order-1 lg:order-2 flex flex-row items-center gap-2 sm:gap-4 lg:gap-5">
             {{-- تصویر از لوگوی پنل (سمت راست در RTL با محوشدگی ملایم در پایین) --}}
             <div class="w-36 sm:w-48 lg:w-56 shrink-0">
                 <img src="{{ $panelLogo ?? asset('images/fieldservice/aji-maji-character.jpg') }}"
@@ -92,10 +92,10 @@
                      class="w-full h-auto aspect-square object-contain">
             </div>
 
-            {{-- نقشه خطی و مینیمال استان مازندران (سمت چپ در RTL، کوچک‌تر و متعادل) --}}
+            {{-- نقشه خطی و مینیمال استان مازندران (سمت چپ در RTL، هم‌اندازه و متعادل) --}}
             <div class="flex-1 min-w-0 flex items-center justify-center">
                 <svg viewBox="0 0 760 340" fill="none" xmlns="http://www.w3.org/2000/svg"
-                     class="w-full max-w-[185px] sm:max-w-[240px] lg:max-w-[270px] h-auto"
+                     class="w-full h-auto"
                      role="img" aria-label="نقشه خطی استان مازندران">
                 {{-- کانتور اصلی نرم و دقیق مازندران همراه با شبه‌جزیره میانکاله --}}
                 <path d="M58 68
