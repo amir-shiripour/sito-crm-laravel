@@ -183,23 +183,8 @@
                                class="w-full h-12 px-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700/90 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 dark:text-white font-sans text-xl tracking-[0.4em] text-center outline-none transition placeholder:text-slate-400 dark:placeholder:text-slate-700">
                     </div>
 
-                    <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-                        <input id="tech-accept-rules"
-                               type="checkbox"
-                               wire:model.live="acceptedRules"
-                               class="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0">
-                        <label for="tech-accept-rules" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed cursor-pointer select-none">
-                            <a href="{{ route('fieldservice.page.rules') }}"
-                               target="_blank"
-                               rel="noopener noreferrer"
-                               class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">قوانین</a>
-                            را خواندم و مطالعه کردم
-                        </label>
-                    </div>
-
                     <button type="button" wire:click="verifyOtp" wire:loading.attr="disabled"
-                            :disabled="!$wire.acceptedRules"
-                            class="w-full h-12 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm rounded-2xl shadow-md transition active:scale-98 flex items-center justify-center">
+                            class="w-full h-12 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-75 disabled:cursor-wait text-white font-bold text-sm rounded-2xl shadow-md transition active:scale-98 flex items-center justify-center">
                         <div wire:loading.remove wire:target="verifyOtp" class="flex items-center justify-center gap-2">
                             <span>تایید کد و ادامه</span>
                             <span class="text-base leading-none">←</span>

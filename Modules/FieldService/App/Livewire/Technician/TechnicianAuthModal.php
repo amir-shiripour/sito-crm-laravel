@@ -39,7 +39,6 @@ class TechnicianAuthModal extends Component
     public bool $otpSent = false;
     public int $otpResendIn = 60;
     public bool $isPhoneVerified = false;
-    public bool $acceptedRules = false;
 
     // Step 3: Registration details (harmonized with /admin/custom-fields show_in_register)
     public string $firstName = '';
@@ -215,7 +214,6 @@ class TechnicianAuthModal extends Component
         $this->otpSent = false;
         $this->otpCode = '';
         $this->isPhoneVerified = false;
-        $this->acceptedRules = false;
         $this->clearMessages();
     }
 
@@ -232,12 +230,6 @@ class TechnicianAuthModal extends Component
     public function verifyOtp()
     {
         $this->clearMessages();
-
-        if (!$this->acceptedRules) {
-            $this->errorMessage = 'لطفاً ابتدا قوانین را مطالعه کرده و گزینه «قوانین را خواندم و مطالعه کردم» را تیک بزنید.';
-            return;
-        }
-
         $code = trim(self::normalizePhoneNumber($this->otpCode));
 
         if (empty($code) || strlen($code) < 4) {
