@@ -1770,48 +1770,24 @@
                  class="transition-all duration-200">
                 <div class="p-4 sm:p-5 custom-scrollbar flex-1 overflow-y-auto max-h-[72vh] lg:max-h-[75vh] space-y-3">
 
-                    {{-- Offline Simple Status Notice (Clean, Minimal & Informative) --}}
+                    {{-- Offline Simple Status Notice (Clean & Minimal) --}}
                     <div x-show="isOffline && !hasActiveMission" x-cloak class="p-4 sm:p-5 rounded-3xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3 font-sans">
+                        <img src="{{ asset('images/fieldservice/technician-character.png') }}"
+                             alt="{{ $platformName ?? 'تکنسین' }}"
+                             class="w-24 h-24 sm:w-28 sm:h-28 mx-auto object-contain drop-shadow-md">
+
                         @if($technician && ($isPendingApproval ?? false))
-                            <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                                    <path d="m9 12 2 2 4-4"></path>
-                                </svg>
-                            </div>
-                            <div class="space-y-1">
-                                <h4 class="text-sm font-bold text-slate-800 dark:text-white">
-                                    {{ ($verificationSubmitted ?? false) ? 'مدارک شما در حال بررسی ناظران است' : 'تکمیل احراز هویت و مدارک الزامی است' }}
-                                </h4>
-                                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-sm mx-auto">
-                                    تا زمان تکمیل و تایید احراز هویت، وضعیت شما آفلاین می‌ماند. برای مشاهده یا تکمیل مدارک به صفحه پروفایل بروید.
-                                </p>
-                            </div>
+                            <h4 class="text-sm font-bold text-slate-800 dark:text-white">
+                                {{ ($verificationSubmitted ?? false) ? 'مدارک شما در حال بررسی ناظران است' : 'تکمیل احراز هویت و مدارک الزامی است' }}
+                            </h4>
                             <div class="pt-1">
                                 <a href="{{ url('/user/profile') }}"
                                    class="w-full py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2">
-                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
-                                        <circle cx="12" cy="7" r="4"></circle>
-                                    </svg>
                                     <span>{{ ($verificationSubmitted ?? false) ? 'مشاهده وضعیت احراز هویت' : 'انتقال به صفحه احراز هویت و مدارک' }}</span>
                                 </a>
                             </div>
                         @elseif($technician && ($hasPendingContract ?? false))
-                            <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-100 dark:bg-indigo-500/15 border border-indigo-300 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                    <polyline points="14 2 14 8 20 8"></polyline>
-                                    <line x1="16" y1="13" x2="8" y2="13"></line>
-                                    <line x1="16" y1="17" x2="8" y2="17"></line>
-                                </svg>
-                            </div>
-                            <div class="space-y-1">
-                                <h4 class="text-sm font-bold text-slate-800 dark:text-white">قرارداد همکاری در انتظار امضا</h4>
-                                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-sm mx-auto">
-                                    برای امکان آنلاین شدن و شروع دریافت سفارش‌ها، ابتدا قرارداد همکاری خود را مطالعه و تایید کنید.
-                                </p>
-                            </div>
+                            <h4 class="text-sm font-bold text-slate-800 dark:text-white">قرارداد همکاری در انتظار امضا</h4>
                             <div class="pt-1">
                                 <a href="{{ url('/user/profile?tab=contracts') }}"
                                    class="w-full py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2">
@@ -1819,26 +1795,10 @@
                                 </a>
                             </div>
                         @else
-                            <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="12" y1="8" x2="12" y2="12"></line>
-                                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                                </svg>
-                            </div>
-                            <div class="space-y-1">
-                                <h4 class="text-sm font-bold text-slate-800 dark:text-white">وضعیت شما: استراحت (آفلاین)</h4>
-                                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-sm mx-auto">
-                                    برای دریافت و مشاهده سفارش‌های جدید، وضعیت خود را آنلاین کنید.
-                                </p>
-                            </div>
+                            <h4 class="text-sm font-bold text-slate-800 dark:text-white">وضعیت شما: استراحت (آفلاین)</h4>
                             <div class="pt-1">
                                 <button type="button" @click="promptGoOnline()"
                                         class="w-full py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2">
-                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
-                                        <line x1="12" y1="2" x2="12" y2="12"></line>
-                                    </svg>
                                     <span>روشن کردن وضعیت (آنلاین)</span>
                                 </button>
                             </div>
