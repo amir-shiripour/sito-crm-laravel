@@ -64,11 +64,10 @@
                 @endif
 
                 <div class="pt-1 flex items-center justify-center">
-                    <button type="button" wire:click="checkApprovalStatus" wire:loading.attr="disabled"
-                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition no-underline disabled:opacity-70">
-                        <span wire:loading.remove wire:target="checkApprovalStatus">بررسی وضعیت تایید</span>
-                        <span wire:loading wire:target="checkApprovalStatus">در حال بررسی...</span>
-                    </button>
+                    <a href="{{ route('fieldservice.technician') }}"
+                       class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition no-underline">
+                        <span>بازگشت به نقشه</span>
+                    </a>
                 </div>
             </div>
         @else
