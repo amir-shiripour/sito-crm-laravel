@@ -38,6 +38,7 @@ class FieldServiceSettings extends Component
     public string $landing_company_registration_number = '';
     public bool $landing_show_tech_count = true;
     public bool $allow_order_for_other = false;
+    public bool $allow_technician_specialty_selection = true;
 
     public function mount()
     {
@@ -62,6 +63,7 @@ class FieldServiceSettings extends Component
         $this->landing_company_registration_number = FieldServiceSetting::get('landing_company_registration_number', '');
         $this->landing_show_tech_count    = (bool) FieldServiceSetting::get('landing_show_tech_count', true);
         $this->allow_order_for_other      = (bool) FieldServiceSetting::get('allow_order_for_other', false);
+        $this->allow_technician_specialty_selection = (bool) FieldServiceSetting::get('allow_technician_specialty_selection', true);
 
         // Coverage initialization
         $this->covered_provinces = FieldServiceSetting::getCoveredProvinces();
@@ -150,6 +152,7 @@ class FieldServiceSettings extends Component
         FieldServiceSetting::set('landing_company_registration_number', $this->landing_company_registration_number, 'frontend');
         FieldServiceSetting::set('landing_show_tech_count', $this->landing_show_tech_count, 'frontend');
         FieldServiceSetting::set('allow_order_for_other', $this->allow_order_for_other, 'frontend');
+        FieldServiceSetting::set('allow_technician_specialty_selection', $this->allow_technician_specialty_selection, 'dispatch');
 
         $this->dispatch('notify', [
             'type' => 'success',

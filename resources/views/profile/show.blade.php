@@ -254,7 +254,7 @@
                     @livewire('profile.update-profile-information-form')
                 @endif
 
-                @if($fieldServiceActive && auth()->user()->hasRole('technician') && !$showInitialVerificationTab)
+                @if($fieldServiceActive && auth()->user()->hasRole('technician') && !$showInitialVerificationTab && \Modules\FieldService\App\Models\FieldServiceSetting::get('allow_technician_specialty_selection', true))
                     @livewire('fieldservice::technician-verification-form', ['isInitial' => false])
                 @endif
             </div>

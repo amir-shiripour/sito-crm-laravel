@@ -7,6 +7,7 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 use Modules\FieldService\App\Enums\TechnicianStatus;
 use Modules\FieldService\App\Models\Category;
+use Modules\FieldService\App\Models\FieldServiceSetting;
 use Modules\FieldService\App\Models\Section;
 use Modules\FieldService\App\Models\ServiceGroup;
 use Modules\FieldService\App\Models\Technician;
@@ -185,6 +186,7 @@ class TechnicianVerificationForm extends Component
             return;
         }
 
+        $allowSpecialtySelection = (bool) FieldServiceSetting::get('allow_technician_specialty_selection', true);
         $profileFields = TechnicianCustomFieldsHelper::getFields('profile');
         $hasAnySelection = !empty($this->selectedCategories) || !empty($this->selectedStandaloneGroups);
 
@@ -193,7 +195,7 @@ class TechnicianVerificationForm extends Component
 
             $rules = $dynamic['rules'];
             $messages = $dynamic['messages'];
-            if (!$hasAnySelection) {
+            if ($allowSpecialtySelection && !$hasAnySelection) {
                 $rules['selectedCategories'] = 'required|array|min:1';
                 $messages['selectedCategories.required'] = 'انتخاب حداقل یک تخصص یا حوزه کاری الزامی است.';
                 $messages['selectedCategories.min'] = 'انتخاب حداقل یک تخصص یا حوزه کاری الزامی است.';
@@ -235,39 +237,46 @@ class TechnicianVerificationForm extends Component
             $saved = TechnicianCustomFieldsHelper::syncValues($user, $technician, $profileFields, $existingValues, []);
         }
 
-        // Convert any selected standalone groups (categories without sub-services) into active Category records
-        $selectedIds = array_values(array_unique(array_filter(array_map('intval', $this->selectedCategories))));
-        foreach (array_unique(array_filter(array_map('intval', $this->selectedStandaloneGroups))) as $grpId) {
-            $grp = ServiceGroup::find($grpId);
-            if ($grp && $grp->is_active) {
-                $autoCat = Category::firstOrCreate(
-                    ['group_id' => $grp->id, 'name' => $grp->name],
-                    [
-                        'section_id' => $grp->section_id,
-                        'slug'       => \Illuminate\Support\Str::slug($grp->name, '-', null) ?: ('group-' . $grp->id . '-' . uniqid()),
-                        'is_active'  => true,
-                        'sort_order' => $grp->sort_order ?? 0,
-                    ]
-                );
-                $selectedIds[] = (int) $autoCat->id;
+        if ($allowSpecialtySelection) {
+            // Convert any selected standalone groups (categories without sub-services) into active Category records
+            $selectedIds = array_values(array_unique(array_filter(array_map('intval', $this->selectedCategories))));
+            foreach (array_unique(array_filter(array_map('intval', $this->selectedStandaloneGroups))) as $grpId) {
+                $grp = ServiceGroup::find($grpId);
+                if ($grp && $grp->is_active) {
+                    $autoCat = Category::firstOrCreate(
+                        ['group_id' => $grp->id, 'name' => $grp->name],
+                        [
+                            'section_id' => $grp->section_id,
+                            'slug'       => \Illuminate\Support\Str::slug($grp->name, '-', null) ?: ('group-' . $grp->id . '-' . uniqid()),
+                            'is_active'  => true,
+                            'sort_order' => $grp->sort_order ?? 0,
+                        ]
+                    );
+                    $selectedIds[] = (int) $autoCat->id;
+                }
             }
-        }
-        $selectedIds = array_values(array_unique($selectedIds));
-        $this->selectedCategories = $selectedIds;
-        $this->selectedStandaloneGroups = [];
+            $selectedIds = array_values(array_unique($selectedIds));
+            $this->selectedCategories = $selectedIds;
+            $this->selectedStandaloneGroups = [];
 
-        // Sync categories / skills
-        $technician->skills()->whereNotIn('category_id', $selectedIds)->delete();
-        foreach ($selectedIds as $catId) {
-            if (Category::where('id', $catId)->exists()) {
-                TechnicianSkill::firstOrCreate([
-                    'technician_id' => $technician->id,
-                    'category_id'   => $catId,
-                ], [
-                    'is_verified'      => ($technician->status === TechnicianStatus::ACTIVE),
-                    'experience_years' => 1,
-                ]);
+            // Sync categories / skills
+            $technician->skills()->whereNotIn('category_id', $selectedIds)->delete();
+            foreach ($selectedIds as $catId) {
+                if (Category::where('id', $catId)->exists()) {
+                    TechnicianSkill::firstOrCreate([
+                        'technician_id' => $technician->id,
+                        'category_id'   => $catId,
+                    ], [
+                        'is_verified'      => ($technician->status === TechnicianStatus::ACTIVE),
+                        'experience_years' => 1,
+                    ]);
+                }
             }
+        } else {
+            $selectedIds = $technician->categories()
+                ->pluck('field_service_categories.id')
+                ->map(fn ($id) => (int) $id)
+                ->toArray();
         }
 
         // Transition verification status based on /settings#registration approval type
@@ -392,15 +401,18 @@ class TechnicianVerificationForm extends Component
             ? \App\Models\RegistrationRequest::where('mobile', $mobile)->latest('id')->first()
             : null;
 
+        $allowSpecialtySelection = (bool) FieldServiceSetting::get('allow_technician_specialty_selection', true);
+
         return view('fieldservice::livewire.technician.technician-verification-form', [
-            'technician'          => $technician,
-            'profileFields'       => $profileFields,
-            'sections'            => $sections,
-            'groups'              => $groups,
-            'ungroupedCategories' => $ungroupedCategories,
-            'categories'          => $categories,
-            'needsVerification'   => $needsVerification,
-            'latestRegRequest'    => $latestRegRequest,
+            'technician'              => $technician,
+            'profileFields'           => $profileFields,
+            'sections'                => $sections,
+            'groups'                  => $groups,
+            'ungroupedCategories'     => $ungroupedCategories,
+            'categories'              => $categories,
+            'needsVerification'       => $needsVerification,
+            'latestRegRequest'        => $latestRegRequest,
+            'allowSpecialtySelection' => $allowSpecialtySelection,
         ]);
     }
 }
