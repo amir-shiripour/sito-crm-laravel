@@ -310,7 +310,7 @@
             @endif
 
             {{-- Specialties / Categories (Section -> Group -> Service) --}}
-            @if($categories->isNotEmpty())
+            @if(($allowSpecialtySelection ?? true) && $categories->isNotEmpty())
                 @php
                     $selectedIntIds = array_map('intval', $selectedCategories);
                     $selectedGroupIntIds = array_map('intval', $selectedStandaloneGroups ?? []);
