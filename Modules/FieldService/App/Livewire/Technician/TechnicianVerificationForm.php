@@ -191,7 +191,7 @@ class TechnicianVerificationForm extends Component
         $hasAnySelection = !empty($this->selectedCategories) || !empty($this->selectedStandaloneGroups);
 
         if ($this->isInitial) {
-            $dynamic = TechnicianCustomFieldsHelper::buildValidation($profileFields, $this->existingFiles, false);
+            $dynamic = TechnicianCustomFieldsHelper::buildValidation($profileFields, $this->existingFiles, false, $technician->id);
 
             $rules = $dynamic['rules'];
             $messages = $dynamic['messages'];

@@ -173,7 +173,8 @@ class TechnicianCustomFieldsHelper
     public static function buildValidation(
         Collection $fields,
         array $existingFiles = [],
-        bool $onlyNonFile = false
+        bool $onlyNonFile = false,
+        ?int $ignoreTechnicianId = null
     ): array {
         $rules = [];
         $messages = [];
@@ -207,7 +208,10 @@ class TechnicianCustomFieldsHelper
             if ($name === 'national_code') {
                 $fieldRules[] = 'string';
                 $fieldRules[] = 'size:10';
+                $fieldRules[] = \Illuminate\Validation\Rule::unique('field_service_technicians', 'national_code')
+                    ->ignore($ignoreTechnicianId);
                 $messages["{$key}.size"] = "فیلد «{$label}» باید دقیقاً ۱۰ رقم باشد.";
+                $messages["{$key}.unique"] = "این «{$label}» قبلاً در سامانه ثبت شده است.";
             } elseif ($name === 'shaba_number') {
                 $fieldRules[] = 'string';
                 $fieldRules[] = 'max:34';
