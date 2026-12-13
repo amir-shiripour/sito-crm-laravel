@@ -135,7 +135,7 @@ class TechnicianProfileModal extends Component
         }
 
         $profileFields = TechnicianCustomFieldsHelper::getFields('profile');
-        $dynamic = TechnicianCustomFieldsHelper::buildValidation($profileFields, $this->existingFiles, false);
+        $dynamic = TechnicianCustomFieldsHelper::buildValidation($profileFields, $this->existingFiles, false, $technician->id);
 
         $rules = array_merge([
             'firstName' => 'required|string|max:100',
