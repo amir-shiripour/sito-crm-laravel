@@ -46,6 +46,9 @@ Route::middleware([
     // روت صفحه اصلی سایت
     Route::get('/', [PageController::class, 'home'])->name('home');
 
+    // صفحه قوانین و مقررات
+    Route::get('/terms', [PageController::class, 'terms'])->name('terms');
+
     Route::get('/debug-attributes', function() {
         $details = PropertyAttribute::where('section', 'details')->get(['id', 'name']);
         $features = PropertyAttribute::where('section', 'features')->get(['id', 'name']);

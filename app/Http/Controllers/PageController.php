@@ -273,6 +273,36 @@ class PageController extends Controller
     }
 
     /**
+     * نمایش صفحه قوانین و مقررات سایت.
+     */
+    public function terms()
+    {
+        $globalSettings = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+                $globalSettings = Setting::pluck('value', 'key')->toArray();
+            }
+        } catch (\Throwable $e) {
+            $globalSettings = [];
+        }
+
+        $appName = $globalSettings['app_name'] ?? $globalSettings['site_title'] ?? config('app.name', 'مستر ویلا لفور');
+        $contactPhone = $globalSettings['contact_phone'] ?? $globalSettings['company_phone'] ?? $globalSettings['phone'] ?? null;
+        $contactEmail = $globalSettings['contact_email'] ?? null;
+        $address = $globalSettings['address'] ?? $globalSettings['identity_full_address'] ?? null;
+
+        $themeManager = app(\App\Services\ThemeManager::class);
+        $viewPath = $themeManager->resolveView('pages.terms', 'themes.mrvilalafoor.pages.terms');
+
+        return view($viewPath, [
+            'appName' => $appName,
+            'contactPhone' => $contactPhone,
+            'contactEmail' => $contactEmail,
+            'address' => $address,
+        ]);
+    }
+
+    /**
      * هدایت کاربر به داشبورد مربوطه بر اساس نقش کاربر
      */
     protected function redirectToDashboard()

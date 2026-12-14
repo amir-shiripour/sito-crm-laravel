@@ -695,8 +695,10 @@
                                             </svg>
                                         </div>
                                     </div>
-                                    <p class="mt-2 text-[10px] text-gray-400 dark:text-gray-500">
-                                        کد به شماره موبایل ثبت‌شده ارسال می‌شود.
+                                    <p class="mt-2 text-[11px] leading-relaxed text-gray-500 dark:text-gray-400 font-sans">
+                                        ورود و ثبت‌نام در {{ $siteName }} به منزله‌ پذیرفتن
+                                        <a href="{{ route('terms') }}" class="text-theme-primary font-bold hover:underline">قوانین و مقررات</a>
+                                        می‌باشد.
                                     </p>
                                 </div>
 
