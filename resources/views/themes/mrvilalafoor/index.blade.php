@@ -1567,6 +1567,19 @@
         return res;
     }
 
+    function normalizeSearchText(str) {
+        if (str === null || str === undefined) return '';
+        return normalizePersianDigits(str)
+            .replace(/[\u064A\u0649]/g, 'ی')
+            .replace(/\u0643/g, 'ک')
+            .replace(/\u0629/g, 'ه')
+            .replace(/[\u0622\u0623\u0625]/g, 'ا')
+            .replace(/[\u200C\u200B\u00A0]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+    }
+
     function formatToman(amount) {
         if (!amount) return '';
         const withCommas = amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -1740,7 +1753,39 @@
         }
     @endphp
 
+    @php
+        $listingsById = collect($dbListings ?? [])->keyBy('id');
+        $searchPropertiesList = [];
+        if (!empty($allSearchProperties) && count($allSearchProperties) > 0) {
+            foreach ($allSearchProperties as $sp) {
+                $existingListing = $listingsById->get($sp->id);
+                if ($existingListing) {
+                    $searchPropertiesList[] = $existingListing;
+                    continue;
+                }
+                $spSlugOrId = $sp->slug ?: $sp->id;
+                $spCoverUrl = !empty($sp->cover_image)
+                    ? (str_starts_with($sp->cover_image, 'http') ? $sp->cover_image : asset('storage/' . $sp->cover_image))
+                    : asset('images/property-placeholder.svg');
+                $searchPropertiesList[] = [
+                    'id' => $sp->id,
+                    'code' => $sp->code,
+                    'title' => $sp->title,
+                    'province' => !empty($sp->province) ? $sp->province : 'مازندران',
+                    'city' => !empty($sp->city) ? $sp->city : 'لفور',
+                    'price' => null,
+                    'instant' => false,
+                    'image' => $spCoverUrl,
+                    'url' => route('properties.show', $spSlugOrId),
+                ];
+            }
+        } else {
+            $searchPropertiesList = $dbListings ?? [];
+        }
+    @endphp
+
     const LISTINGS_DATA = @json($dbListings ?? []);
+    const SEARCH_PROPERTIES_DATA = @json($searchPropertiesList);
     const AVAILABLE_DEST_CITIES = @json($allDestCities ?? []);
     const CALENDAR_MONTHS = @json($calendarMonths ?? []);
     let activeCalendarMonthIndex = 0;
@@ -2713,16 +2758,17 @@
 
         const filtered = LISTINGS_DATA.filter(item => {
             if (state.keyword) {
-                const normKeyword = normalizePersianDigits(state.keyword).toLowerCase().trim();
-                const normItemCode = normalizePersianDigits(item.code || '').toLowerCase().trim();
-                const normItemId = normalizePersianDigits(item.id || '').toLowerCase().trim();
-                const titleLower = (item.title || '').toLowerCase();
-                const cityLower = (item.city || '').toLowerCase();
-                const provLower = (item.province || '').toLowerCase();
+                const normKeyword = normalizeSearchText(state.keyword);
+                const normItemCode = normalizeSearchText(item.code || '');
+                const normItemId = normalizeSearchText(item.id || '');
+                const normTitle = normalizeSearchText(item.title || '');
+                const normCity = normalizeSearchText(item.city || '');
+                const normProv = normalizeSearchText(item.province || '');
 
+                const tokens = normKeyword.split(' ').filter(Boolean);
                 const matchCode = (normItemCode && normItemCode.includes(normKeyword)) || (normItemId && normItemId === normKeyword);
-                const matchTitle = titleLower.includes(normKeyword) || titleLower.includes(state.keyword.toLowerCase().trim());
-                const matchLocation = cityLower.includes(state.keyword.toLowerCase().trim()) || provLower.includes(state.keyword.toLowerCase().trim());
+                const matchTitle = normTitle.includes(normKeyword) || (tokens.length > 1 && tokens.every(t => normTitle.includes(t)));
+                const matchLocation = normCity.includes(normKeyword) || normProv.includes(normKeyword);
 
                 if (!matchCode && !matchTitle && !matchLocation) return false;
             } else {
@@ -3047,8 +3093,8 @@
 
     function filterDestinationsLive(query, context) {
         const rawQ = (query || '').trim();
-        const q = rawQ.toLowerCase();
-        const normQ = normalizePersianDigits(rawQ).toLowerCase();
+        const normQ = normalizeSearchText(rawQ);
+        const qTokens = normQ.split(' ').filter(Boolean);
 
         const clearBtn = document.getElementById(context === 'desktop' ? 'dest-search-clear' : 'mobile-dest-search-clear');
         const tabsBar = document.getElementById(context === 'desktop' ? 'desktop-dest-tabs' : 'mobile-dest-tabs');
@@ -3083,17 +3129,23 @@
 
         // 1. Destination Matches (City / Province)
         const cityMatches = (typeof AVAILABLE_DEST_CITIES !== 'undefined' ? AVAILABLE_DEST_CITIES : []).filter(item => {
-            return item.city.toLowerCase().includes(q) || item.province.toLowerCase().includes(q);
+            const normCity = normalizeSearchText(item.city);
+            const normProv = normalizeSearchText(item.province);
+            return normCity.includes(normQ) || normProv.includes(normQ);
         });
 
         // 2. Property Matches (by title or code)
-        const propertyMatches = (typeof LISTINGS_DATA !== 'undefined' ? LISTINGS_DATA : []).filter(item => {
-            const normCode = normalizePersianDigits(item.code || '').toLowerCase();
-            const normId = normalizePersianDigits(item.id || '').toLowerCase();
-            const titleLower = (item.title || '').toLowerCase();
+        const searchPool = (typeof SEARCH_PROPERTIES_DATA !== 'undefined' && Array.isArray(SEARCH_PROPERTIES_DATA) && SEARCH_PROPERTIES_DATA.length > 0)
+            ? SEARCH_PROPERTIES_DATA
+            : (typeof LISTINGS_DATA !== 'undefined' ? LISTINGS_DATA : []);
+
+        const propertyMatches = searchPool.filter(item => {
+            const normCode = normalizeSearchText(item.code || '');
+            const normId = normalizeSearchText(item.id || '');
+            const normTitle = normalizeSearchText(item.title || '');
 
             const matchCode = (normCode && normCode.includes(normQ)) || (normId && normId === normQ);
-            const matchTitle = titleLower.includes(q) || titleLower.includes(normQ);
+            const matchTitle = normTitle.includes(normQ) || (qTokens.length > 1 && qTokens.every(t => normTitle.includes(t)));
 
             return matchCode || matchTitle;
         }).slice(0, 8);

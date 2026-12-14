@@ -158,6 +158,12 @@ class PageController extends Controller
                     ->values();
                 $data['properties'] = $data['latestProperties'];
 
+                if ($appThemeLower === 'mrvilalafoor') {
+                    $data['allSearchProperties'] = (clone $propertiesQuery)
+                        ->latest()
+                        ->get(['id', 'title', 'code', 'slug', 'city', 'province', 'cover_image']);
+                }
+
                 // واکشی امن تنظیمات دسترسی برای جلوگیری از ارور در View
                 $getSetting = function($key) {
                     $val = \Modules\Properties\Entities\PropertySetting::get($key);
