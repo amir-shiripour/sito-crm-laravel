@@ -140,7 +140,22 @@ class PageController extends Controller
                     ->latest()
                     ->get();
 
-                $data['latestProperties'] = $latestProperties->merge($discountedProperties)->unique('id')->values();
+                // واکشی جداگانه اقامتگاه‌های ویژه تا در صورت قدیمی‌تر بودن از لیست محدودشده جا نمانند
+                $specialProperties = (clone $propertiesQuery)
+                    ->where(function ($q) {
+                        $q->where('meta->is_special', true)
+                          ->orWhere('meta->is_special', 1)
+                          ->orWhere('meta->is_special', '1');
+                    })
+                    ->with($withRelations)
+                    ->latest()
+                    ->get();
+
+                $data['latestProperties'] = $latestProperties
+                    ->merge($discountedProperties)
+                    ->merge($specialProperties)
+                    ->unique('id')
+                    ->values();
                 $data['properties'] = $data['latestProperties'];
 
                 // واکشی امن تنظیمات دسترسی برای جلوگیری از ارور در View
