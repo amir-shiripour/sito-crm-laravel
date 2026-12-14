@@ -232,9 +232,9 @@
                         </li>
                     @endif
                     <li>
-                        <a href="#trust-guarantees-section" class="group inline-flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300 hover-text-theme-primary transition-colors">
+                        <a href="{{ route('terms') }}" class="group inline-flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300 hover-text-theme-primary transition-colors">
                             <span class="text-zinc-300 dark:text-zinc-600 group-hover-text-theme-primary transition-colors text-[10px]">‹</span>
-                            <span>ضمانت تحویل و تسویه</span>
+                            <span>قوانین و مقررات</span>
                         </a>
                     </li>
                 </ul>
