@@ -58,7 +58,7 @@
             </button>
         </div>
 
-        {{-- گزینه‌های منو: درباره ما و سوالات متداول در صفحات جدا --}}
+        {{-- گزینه‌های منو --}}
         <nav class="space-y-1.5 text-sm font-bold text-slate-700 dark:text-slate-200">
             <a href="{{ route('fieldservice.page.about') }}"
                class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl transition-colors {{ request()->routeIs('fieldservice.page.about') ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
@@ -73,6 +73,27 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>سوالات متداول</span>
+            </a>
+            <a href="{{ route('fieldservice.page.invite') }}"
+               class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl transition-colors {{ request()->routeIs('fieldservice.page.invite') ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                </svg>
+                <span>دعوت از دوستان و همکاران</span>
+            </a>
+            <a href="{{ route('fieldservice.page.feedback') }}"
+               class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl transition-colors {{ request()->routeIs('fieldservice.page.feedback') ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                </svg>
+                <span>انتقادات و پیشنهادات</span>
+            </a>
+            <a href="{{ route('fieldservice.page.rules') }}"
+               class="flex items-center gap-2.5 w-full text-right p-3 rounded-xl transition-colors {{ request()->routeIs('fieldservice.page.rules') ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>شرایط و مقررات</span>
             </a>
         </nav>
 
