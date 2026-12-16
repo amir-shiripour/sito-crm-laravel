@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Modules\Sms\Entities\SmsGatewaySetting;
 use Modules\Sms\Entities\SmsMessage;
+use Modules\Sms\Jobs\SendSmsMessageJob;
 use Modules\Sms\Services\Contracts\SmsSender;
 use Modules\Sms\Services\Drivers\DriverInterface;
 use Illuminate\Support\Str;
@@ -164,12 +165,12 @@ class SmsManager implements SmsSender
     public function sendText(string $to, string $message, array $options = []): SmsMessage
     {
         $driverName = $options['driver'] ?? $this->getActiveDriverName();
-        $driver     = $this->driver($driverName);
+        $this->driver($driverName);
 
         $sms = $this->createMessageModel($driverName, $to, $message, $options);
 
         if (empty($sms->scheduled_at) || $sms->scheduled_at <= now()) {
-            $driver->sendText($sms);
+            $this->dispatchOrDeliver($sms, !empty($options['async']));
         }
 
         return $sms;
@@ -233,7 +234,7 @@ class SmsManager implements SmsSender
     public function sendPattern(string $to, string $patternKey, array $params = [], array $options = []): SmsMessage
     {
         $driverName = $options['driver'] ?? $this->getActiveDriverName();
-        $driver     = $this->driver($driverName);
+        $this->driver($driverName);
 
         $options['template_key'] = $patternKey;
         $options['params']       = $params;
@@ -241,10 +242,60 @@ class SmsManager implements SmsSender
         $sms = $this->createMessageModel($driverName, $to, null, $options);
 
         if (empty($sms->scheduled_at) || $sms->scheduled_at <= now()) {
-            $driver->sendPattern($sms, $params);
+            $this->dispatchOrDeliver($sms, !empty($options['async']));
         }
 
         return $sms;
+    }
+
+    /**
+     * اجرای تحویل پیامک (فوری یا پس از ارسال پاسخ HTTP)
+     */
+    protected function dispatchOrDeliver(SmsMessage $sms, bool $async = false): void
+    {
+        if (! $async) {
+            $this->deliverMessage($sms);
+            return;
+        }
+
+        if (config('sms.otp.use_queue', false) && config('queue.default', 'sync') !== 'sync') {
+            SendSmsMessageJob::dispatch($sms->id);
+            return;
+        }
+
+        SendSmsMessageJob::dispatchAfterResponse($sms->id);
+    }
+
+    /**
+     * ارسال واقعی پیامک ثبت‌شده از طریق درایور
+     */
+    public function deliverMessage(SmsMessage $sms): void
+    {
+        $driverName = $sms->driver ?: $this->getActiveDriverName();
+        $driver     = $this->driver($driverName);
+
+        try {
+            if (!empty($sms->template_key)) {
+                $driver->sendPattern($sms, is_array($sms->params) ? $sms->params : []);
+                return;
+            }
+
+            if ($sms->type === SmsMessage::TYPE_OTP) {
+                $driver->sendOtp($sms);
+                return;
+            }
+
+            $driver->sendText($sms);
+        } catch (\Throwable $e) {
+            Log::error('[SmsManager] deliverMessage exception: ' . $e->getMessage(), [
+                'sms_id' => $sms->id,
+                'driver' => $driverName,
+            ]);
+
+            if ($sms->status === SmsMessage::STATUS_PENDING) {
+                $sms->markAsFailed($driverName, $e->getMessage(), ['exception' => get_class($e)]);
+            }
+        }
     }
 
 
@@ -291,12 +342,9 @@ class SmsManager implements SmsSender
             $sms->template_key = (string) $otpPatternId;
             $sms->params = [$code];
             $sms->save();
-
-            $driver->sendPattern($sms, [$code]);
-            return $sms;
         }
 
-        $driver->sendOtp($sms);
+        $this->dispatchOrDeliver($sms, !empty($options['async']));
         return $sms;
     }
 

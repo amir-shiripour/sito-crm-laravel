@@ -11,6 +11,10 @@ class LimoSmsDriver implements DriverInterface
     protected ?string $apiKey;
     protected ?string $sender;
     protected string $baseUrl;
+    protected int $connectTimeout;
+    protected int $timeout;
+    protected int $bulkTimeout;
+    protected bool $forceIpv4;
 
     public function __construct(array $config = [])
     {
@@ -22,16 +26,164 @@ class LimoSmsDriver implements DriverInterface
 
         $this->baseUrl = rtrim($config['base_url'] ?? 'https://api.limosms.com/api', '/');
 
-        // اگر کاربر فقط دامین را داده بود، خودمان /api را اضافه می‌کنیم
-        if (! str_contains($this->baseUrl, '/api')) {
+        // اگر کاربر فقط دامین را داده بود (بدون مسیر /api)، خودمان /api را اضافه می‌کنیم
+        $path = trim((string) parse_url($this->baseUrl, PHP_URL_PATH), '/');
+        if ($path === '' || ! str_ends_with($path, 'api')) {
             $this->baseUrl .= '/api';
         }
 
+        $this->connectTimeout = max(2, (int) ($config['connect_timeout'] ?? config('sms.driver_config.limosms.connect_timeout', 5)));
+        $this->timeout        = max(5, (int) ($config['timeout'] ?? config('sms.driver_config.limosms.timeout', 30)));
+        $this->bulkTimeout    = max(10, (int) ($config['bulk_timeout'] ?? config('sms.driver_config.limosms.bulk_timeout', 45)));
+        $this->forceIpv4      = array_key_exists('force_ipv4', $config)
+            ? (bool) $config['force_ipv4']
+            : (bool) config('sms.driver_config.limosms.force_ipv4', true);
+
         Log::debug('[LimoSms] driver initialized', [
-            'base_url' => $this->baseUrl,
-            'sender'   => $this->sender,
-            'has_key'  => ! empty($this->apiKey),
+            'base_url'   => $this->baseUrl,
+            'sender'     => $this->sender,
+            'has_key'    => ! empty($this->apiKey),
+            'force_ipv4' => $this->forceIpv4,
         ]);
+    }
+
+    /**
+     * ساخت کلاینت HTTP با تنظیمات تایم‌اوت و IPv4
+     */
+    protected function httpClient(?int $timeout = null)
+    {
+        $client = Http::withHeaders([
+            'ApiKey'       => $this->apiKey,
+            'Content-Type' => 'application/json',
+            'Accept'       => 'application/json',
+        ])
+            ->connectTimeout($this->connectTimeout)
+            ->timeout($timeout ?? $this->timeout);
+
+        if ($this->forceIpv4 && defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $client = $client->withOptions([
+                'curl' => [
+                    CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                ],
+            ]);
+        }
+
+        return $client;
+    }
+
+    /**
+     * تشخیص خطاهای پیش از اتصال کامل به وب‌سرویس (مثل DNS یا Connect Timeout)
+     */
+    protected function isPreConnectFailure(\Throwable $e): bool
+    {
+        $msg = $e->getMessage();
+
+        return str_contains($msg, 'cURL error 6:')
+            || str_contains($msg, 'cURL error 7:')
+            || str_contains($msg, 'Could not resolve host')
+            || str_contains($msg, 'Resolving timed out')
+            || str_contains($msg, 'Connection timed out');
+    }
+
+    /**
+     * تشخیص تایم‌اوت دریافت پاسخ پس از ارسال درخواست (برای جلوگیری از ارسال تکراری)
+     */
+    protected function isReadTimeout(\Throwable $e): bool
+    {
+        $msg = $e->getMessage();
+
+        return (str_contains($msg, 'cURL error 28:') || str_contains($msg, 'Operation timed out'))
+            && ! $this->isPreConnectFailure($e);
+    }
+
+    /**
+     * ارسال POST با ۱ بار تلاش مجدد صرفاً در خطاهای پیش از اتصال (DNS/Connect)
+     */
+    protected function postWithConnectRetry(string $url, array $payload, int $timeout)
+    {
+        try {
+            return $this->httpClient($timeout)->post($url, $payload);
+        } catch (\Throwable $e) {
+            if ($this->isPreConnectFailure($e)) {
+                Log::warning('[LimoSms] Pre-connect failure, retrying once: ' . $e->getMessage(), [
+                    'url' => $url,
+                ]);
+                usleep(200000);
+                return $this->httpClient($timeout)->post($url, $payload);
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * استخراج خطا از پاسخ وب‌سرویس لیمو اس‌ام‌اس
+     */
+    protected function extractGatewayError($response, $body): ?string
+    {
+        if (! $response->successful()) {
+            $apiMsg = is_array($body) ? ($body['Message'] ?? $body['message'] ?? null) : null;
+            return 'HTTP ' . $response->status() . ($apiMsg ? ' - ' . $apiMsg : '');
+        }
+
+        if (is_array($body)) {
+            $isSuccess = $body['Success'] ?? $body['success'] ?? null;
+            if ($isSuccess === false) {
+                return $body['Message'] ?? $body['message'] ?? 'LimoSms rejected request';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * ثبت نتیجه مشترک روی یک یا چند SmsMessage
+     *
+     * @param  SmsMessage[]  $messages
+     */
+    protected function handleGatewayResponse(array $messages, $response, string $context): void
+    {
+        $body = $response->json();
+
+        Log::info("[LimoSms] {$context} response", [
+            'status' => $response->status(),
+            'body'   => $body,
+            'count'  => count($messages),
+        ]);
+
+        $error = $this->extractGatewayError($response, $body);
+        if ($error !== null) {
+            foreach ($messages as $msg) {
+                $msg->markAsFailed('limosms', $error, ['response' => $body]);
+            }
+            return;
+        }
+
+        foreach ($messages as $msg) {
+            $msg->markAsSent('limosms', is_array($body) ? $body : []);
+        }
+    }
+
+    /**
+     * ثبت استثنای ارتباط با وب‌سرویس روی یک یا چند SmsMessage
+     *
+     * @param  SmsMessage[]  $messages
+     */
+    protected function handleGatewayException(array $messages, \Throwable $e, string $context): void
+    {
+        $isReadTimeout = $this->isReadTimeout($e);
+
+        Log::error("[LimoSms] {$context} exception: " . $e->getMessage(), [
+            'read_timeout' => $isReadTimeout,
+            'sms_ids'      => array_map(fn (SmsMessage $m) => $m->id, $messages),
+            'trace'        => $e->getTraceAsString(),
+        ]);
+
+        $meta = $isReadTimeout ? ['timeout_type' => 'read_timeout'] : null;
+
+        foreach ($messages as $msg) {
+            $msg->markAsFailed('limosms', $e->getMessage(), $meta);
+        }
     }
 
 
@@ -71,40 +223,10 @@ class LimoSmsDriver implements DriverInterface
                 'sms_id'  => $message->id,
             ]);
 
-            $response = Http::withHeaders([
-                'ApiKey'       => $this->apiKey,
-                'Content-Type' => 'application/json',
-            ])
-                ->timeout(30)
-                ->post($url, $payload);
-
-            $body = $response->json();
-
-            Log::info('[LimoSms] sendText response', [
-                'status'  => $response->status(),
-                'body'    => $body,
-                'sms_id'  => $message->id,
-            ]);
-
-            if (! $response->successful()) {
-                $message->markAsFailed(
-                    'limosms',
-                    'HTTP ' . $response->status(),
-                    ['response' => $body]
-                );
-                return;
-            }
-
-            // اگر در آینده ساختار پاسخ لیمو مشخص شد، اینجا میشه دقیق‌تر چک کرد
-            $message->markAsSent('limosms', $body ?? []);
-
+            $response = $this->postWithConnectRetry($url, $payload, $this->timeout);
+            $this->handleGatewayResponse([$message], $response, 'sendText');
         } catch (\Throwable $e) {
-            Log::error('[LimoSms] sendText exception: ' . $e->getMessage(), [
-                'sms_id' => $message->id,
-                'trace'  => $e->getTraceAsString(),
-            ]);
-
-            $message->markAsFailed('limosms', $e->getMessage());
+            $this->handleGatewayException([$message], $e, 'sendText');
         }
     }
 
@@ -156,49 +278,10 @@ class LimoSmsDriver implements DriverInterface
                 'sender' => $senderNumber,
             ]);
 
-            $response = Http::withHeaders([
-                'ApiKey'       => $this->apiKey,
-                'Content-Type' => 'application/json',
-            ])
-                ->timeout(45)
-                ->post($url, $payload);
-
-            $body = $response->json();
-
-            Log::info('[LimoSms] sendBulkText response', [
-                'status' => $response->status(),
-                'body'   => $body,
-            ]);
-
-            if (! $response->successful()) {
-                $err = 'HTTP ' . $response->status();
-                foreach ($messages as $msg) {
-                    $msg->markAsFailed('limosms', $err, ['response' => $body]);
-                }
-                return;
-            }
-
-            $isSuccess = $body['Success'] ?? $body['success'] ?? true;
-            if ($isSuccess === false) {
-                $err = $body['Message'] ?? $body['message'] ?? 'LimoSms rejected bulk request';
-                foreach ($messages as $msg) {
-                    $msg->markAsFailed('limosms', $err, ['response' => $body]);
-                }
-                return;
-            }
-
-            foreach ($messages as $msg) {
-                $msg->markAsSent('limosms', $body ?? []);
-            }
-
+            $response = $this->postWithConnectRetry($url, $payload, $this->bulkTimeout);
+            $this->handleGatewayResponse($messages, $response, 'sendBulkText');
         } catch (\Throwable $e) {
-            Log::error('[LimoSms] sendBulkText exception: ' . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            foreach ($messages as $msg) {
-                $msg->markAsFailed('limosms', $e->getMessage());
-            }
+            $this->handleGatewayException($messages, $e, 'sendBulkText');
         }
     }
 
@@ -250,49 +333,10 @@ class LimoSmsDriver implements DriverInterface
                 'sender' => $senderNumber,
             ]);
 
-            $response = Http::withHeaders([
-                'ApiKey'       => $this->apiKey,
-                'Content-Type' => 'application/json',
-            ])
-                ->timeout(45)
-                ->post($url, $payload);
-
-            $body = $response->json();
-
-            Log::info('[LimoSms] sendPeerToPeer response', [
-                'status' => $response->status(),
-                'body'   => $body,
-            ]);
-
-            if (! $response->successful()) {
-                $err = 'HTTP ' . $response->status();
-                foreach ($messages as $msg) {
-                    $msg->markAsFailed('limosms', $err, ['response' => $body]);
-                }
-                return;
-            }
-
-            $isSuccess = $body['Success'] ?? $body['success'] ?? true;
-            if ($isSuccess === false) {
-                $err = $body['Message'] ?? $body['message'] ?? 'LimoSms rejected peer-to-peer request';
-                foreach ($messages as $msg) {
-                    $msg->markAsFailed('limosms', $err, ['response' => $body]);
-                }
-                return;
-            }
-
-            foreach ($messages as $msg) {
-                $msg->markAsSent('limosms', $body ?? []);
-            }
-
+            $response = $this->postWithConnectRetry($url, $payload, $this->bulkTimeout);
+            $this->handleGatewayResponse($messages, $response, 'sendPeerToPeer');
         } catch (\Throwable $e) {
-            Log::error('[LimoSms] sendPeerToPeer exception: ' . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            foreach ($messages as $msg) {
-                $msg->markAsFailed('limosms', $e->getMessage());
-            }
+            $this->handleGatewayException($messages, $e, 'sendPeerToPeer');
         }
     }
 
@@ -340,40 +384,10 @@ class LimoSmsDriver implements DriverInterface
                 'sms_id'  => $message->id,
             ]);
 
-            $response = Http::withHeaders([
-                'ApiKey'       => $this->apiKey,
-                'Content-Type' => 'application/json',
-            ])
-                ->timeout(30)
-                ->post($url, $payload);
-
-            $body = $response->json();
-
-            Log::info('[LimoSms] sendPattern response', [
-                'status' => $response->status(),
-                'body'   => $body,
-                'sms_id' => $message->id,
-            ]);
-
-            if (! $response->successful()) {
-                $message->markAsFailed(
-                    'limosms',
-                    'HTTP ' . $response->status(),
-                    ['response' => $body]
-                );
-                return;
-            }
-
-            // اگر جواب استاندارد Success / Message داشته باشد، می‌تونی در آینده چک دقیق‌تری بزاری
-            $message->markAsSent('limosms', $body ?? []);
-
+            $response = $this->postWithConnectRetry($url, $payload, $this->timeout);
+            $this->handleGatewayResponse([$message], $response, 'sendPattern');
         } catch (\Throwable $e) {
-            Log::error('[LimoSms] sendPattern exception: ' . $e->getMessage(), [
-                'sms_id' => $message->id,
-                'trace'  => $e->getTraceAsString(),
-            ]);
-
-            $message->markAsFailed('limosms', $e->getMessage());
+            $this->handleGatewayException([$message], $e, 'sendPattern');
         }
     }
 
@@ -402,10 +416,7 @@ class LimoSmsDriver implements DriverInterface
         try {
             $url = $this->baseUrl . '/getcurrentcredit';
 
-            $response = Http::withHeaders([
-                'ApiKey'       => $this->apiKey,
-                'Content-Type' => 'application/json',
-            ])->timeout(8)->post($url, []);
+            $response = $this->httpClient(8)->post($url, []);
 
             if (! $response->successful()) {
                 Log::warning('[LimoSms] fetchBalance failed with HTTP status: ' . $response->status(), [

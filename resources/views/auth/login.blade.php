@@ -386,6 +386,16 @@
                     }, 1000);
                 },
 
+                async fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+                    const controller = new AbortController();
+                    const timerId = setTimeout(() => controller.abort(), timeoutMs);
+                    try {
+                        return await fetch(url, { ...options, signal: controller.signal });
+                    } finally {
+                        clearTimeout(timerId);
+                    }
+                },
+
                 async submitIdentity() {
                     this.clearAlert();
                     const cleanIdentifier = this.toEnglishDigits(this.identifier).trim();
@@ -396,7 +406,7 @@
 
                     this.loading = true;
                     try {
-                        const res = await fetch(config.checkUrl, {
+                        const res = await this.fetchWithTimeout(config.checkUrl, {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',
@@ -471,7 +481,7 @@
                 async sendOtpRequest() {
                     this.loading = true;
                     try {
-                        const res = await fetch(config.sendOtpUrl, {
+                        const res = await this.fetchWithTimeout(config.sendOtpUrl, {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',

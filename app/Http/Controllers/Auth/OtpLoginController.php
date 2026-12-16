@@ -246,10 +246,22 @@ class OtpLoginController extends Controller
             ];
         }
 
-        // ۲. تولید کد ایمن
+        // ۲. تولید کد ایمن و ثبت فوری در جدول sms_otps پیش از ارسال
         $code = (string) random_int(10 ** ($otpLength - 1), (10 ** $otpLength) - 1);
 
-        // ۳. ارسال از طریق SmsManager
+        SmsOtp::create([
+            'phone' => $phone,
+            'code' => $code,
+            'context' => self::CONTEXT,
+            'user_id' => $user->id,
+            'expires_at' => now()->addMinutes($otpTtl),
+            'meta' => [
+                'ip' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ],
+        ]);
+
+        // ۳. ارسال از طریق SmsManager (غیرمسدودکننده و بدون افشای خطاهای درگاه به کاربر)
         $smsManager = app()->bound(SmsManager::class) ? app(SmsManager::class) : null;
         if ($smsManager) {
             try {
@@ -265,6 +277,7 @@ class OtpLoginController extends Controller
                     'type' => SmsMessage::TYPE_OTP,
                     'related_type' => 'USER',
                     'related_id' => $user->id,
+                    'async' => (bool) config('sms.otp.async', true),
                     'meta' => [
                         'context' => self::CONTEXT,
                         'otp' => $code,
@@ -284,19 +297,6 @@ class OtpLoginController extends Controller
                 ]);
             }
         }
-
-        // ۴. ثبت در جدول sms_otps
-        SmsOtp::create([
-            'phone' => $phone,
-            'code' => $code,
-            'context' => self::CONTEXT,
-            'user_id' => $user->id,
-            'expires_at' => now()->addMinutes($otpTtl),
-            'meta' => [
-                'ip' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-            ],
-        ]);
 
         return [
             'success' => true,

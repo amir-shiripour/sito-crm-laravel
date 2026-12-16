@@ -195,10 +195,17 @@
                                             ارسال شد
                                         </span>
                                     @elseif($msg->status === 'failed')
-                                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-100 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800" title="{{ $msg->error_message ?? '' }}">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
-                                            ناموفق
-                                        </span>
+                                        <div class="inline-flex flex-col items-center gap-1">
+                                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-100 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800" title="{{ $msg->error ?? '' }}">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
+                                                ناموفق
+                                            </span>
+                                            @if(!empty($msg->error))
+                                                <span class="max-w-[180px] truncate text-[11px] font-sans text-red-600 dark:text-red-300" title="{{ $msg->error }}">
+                                                    {{ \Illuminate\Support\Str::limit($msg->error, 45) }}
+                                                </span>
+                                            @endif
+                                        </div>
                                     @else
                                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200 dark:bg-gray-700/50 dark:text-gray-300 dark:border-gray-600">
                                             <span class="w-1.5 h-1.5 rounded-full bg-gray-400 animate-pulse"></span>

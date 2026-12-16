@@ -79,10 +79,20 @@ class RegistrationOtpService
             ];
         }
 
-        // 2. Generate secure numeric code
+        // 2. Generate secure numeric code & persist before dispatching SMS
         $code = (string) random_int(10 ** ($otpLength - 1), (10 ** $otpLength) - 1);
 
-        // 3. Dispatch via SmsManager
+        SmsOtp::create([
+            'phone'      => $phone,
+            'code'       => $code,
+            'context'    => self::CONTEXT,
+            'expires_at' => now()->addMinutes($otpTtl),
+            'meta'       => [
+                'purpose' => 'user_registration',
+            ],
+        ]);
+
+        // 3. Dispatch via SmsManager (non-blocking)
         if (!$smsManager && app()->bound(SmsManager::class)) {
             $smsManager = app(SmsManager::class);
         }
@@ -98,9 +108,10 @@ class RegistrationOtpService
                 $patternId = data_get($setting, 'config.client_otp_pattern');
 
                 $options = [
-                    'type'        => SmsMessage::TYPE_OTP,
-                    'related_type'=> 'USER_REGISTRATION',
-                    'meta'        => [
+                    'type'         => SmsMessage::TYPE_OTP,
+                    'related_type' => 'USER_REGISTRATION',
+                    'async'        => (bool) config('sms.otp.async', true),
+                    'meta'         => [
                         'context' => self::CONTEXT,
                         'otp'     => $code,
                     ],
@@ -117,17 +128,6 @@ class RegistrationOtpService
                 ]);
             }
         }
-
-        // 4. Save to sms_otps
-        SmsOtp::create([
-            'phone'      => $phone,
-            'code'       => $code,
-            'context'    => self::CONTEXT,
-            'expires_at' => now()->addMinutes($otpTtl),
-            'meta'       => [
-                'purpose' => 'user_registration',
-            ],
-        ]);
 
         return [
             'success'   => true,
