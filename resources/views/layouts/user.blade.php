@@ -8,9 +8,10 @@
 <html lang="fa" dir="rtl" class="antialiased">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 
     <title>@yield('title', $title ?? config('app.name', 'Laravel')) - {{ config('app.name', 'Laravel') }}</title>
+    @include('partials.pwa-head')
 
     <script>
         (() => {
@@ -423,6 +424,7 @@
         });
     }
 </script>
+@include('partials.pwa-install-prompt')
 @livewireScripts
 @livewireScriptConfig
 @includeIf('partials.jalali-date-picker')

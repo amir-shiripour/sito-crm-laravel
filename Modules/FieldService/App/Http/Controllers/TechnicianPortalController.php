@@ -195,6 +195,13 @@ class TechnicianPortalController extends Controller
 
         $technicianDisplayAvatarUrl = $technicianAvatarUrl ?: $appLogoUrl;
 
+        $countdownEndAtMs = \Morilog\Jalali\Jalalian::fromFormat(
+            'Y-m-d H:i:s',
+            '1405-12-01 00:00:00',
+            new \DateTimeZone('Asia/Tehran')
+        )->toCarbon()->getTimestampMs();
+        $serverNowMs = now('Asia/Tehran')->getTimestampMs();
+
         return view('fieldservice::technician.index', compact(
             'mapConfig',
             'technician',
@@ -208,7 +215,9 @@ class TechnicianPortalController extends Controller
             'verificationSubmitted',
             'technicianAvatarUrl',
             'technicianDisplayAvatarUrl',
-            'realOfflineOpenOrdersCount'
+            'realOfflineOpenOrdersCount',
+            'countdownEndAtMs',
+            'serverNowMs'
         ));
     }
 

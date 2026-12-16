@@ -2,9 +2,10 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $platformName ?? 'سامانه هوشمند خدمات فنی' }} | اعزام تکنسین</title>
+    @include('partials.pwa-head')
     
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
@@ -1493,6 +1494,7 @@
         });
     </script>
 
+    @include('partials.pwa-install-prompt')
     @livewireScripts
 </body>
 </html>
