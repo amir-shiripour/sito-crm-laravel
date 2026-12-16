@@ -625,8 +625,13 @@
     </div>
 
     {{-- Bottom Action Buttons --}}
+    @php
+        $cancelUrl = ($item->exists && old('return_to', request('return_to')) === 'show')
+            ? route('admin.warehouse.items.show', $item)
+            : route('admin.warehouse.items.index');
+    @endphp
     <div class="flex items-center justify-between gap-3 pt-2">
-        <a href="{{ route('admin.warehouse.items.index') }}"
+        <a href="{{ $cancelUrl }}"
            class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-sm font-bold transition-all">
             انصراف
         </a>

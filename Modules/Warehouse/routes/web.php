@@ -95,8 +95,12 @@ Route::get('consumptions/import', [ConsumptionController::class, 'importForm'])-
 Route::post('consumptions/import', [ConsumptionController::class, 'importSubmit'])->name('consumptions.import.submit');
 Route::resource('consumptions', ConsumptionController::class)->except(['edit', 'update']);
 
-// Categories & Subcategories
+// Categories & Subcategories (Tree, Analytics, Management & Official PDF Exports)
+Route::get('categories/pdf', [CategoryController::class, 'exportOverviewPdf'])->name('categories.pdf');
 Route::resource('categories', CategoryController::class)->except(['create', 'show', 'edit']);
+Route::get('categories/{category}', [CategoryController::class, 'show'])->name('categories.show');
+Route::get('categories/{category}/pdf', [CategoryController::class, 'showPdf'])->name('categories.show-pdf');
+Route::post('categories/{category}/bulk-action', [CategoryController::class, 'bulkAction'])->name('categories.bulk-action');
 
 // Settings
 Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');

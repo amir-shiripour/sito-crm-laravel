@@ -2,7 +2,9 @@
 
 @php
     $docTitle = 'گزارش جامع موجودی و ارزش‌گذاری کالاهای انبار';
-    $docSubtitle = 'فهرست کالاها، موجودی کل، بهای تمام‌شده، نرخ روز و کاربر ثبت‌کننده';
+    $docSubtitle = !empty($activeFilterLabels)
+        ? ('فیلترهای فعال: ' . implode(' | ', $activeFilterLabels))
+        : 'فهرست کالاها، موجودی کل، بهای تمام‌شده، نرخ روز و کاربر ثبت‌کننده';
     $docCode = count($items) . ' قلم کالا';
 @endphp
 

@@ -2,6 +2,7 @@
 
 namespace Modules\Warehouse\App\Http\Controllers;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Routing\Controller;
 use Illuminate\Http\Request;
 use Modules\Warehouse\Entities\Warehouse;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\DB;
 
 class ItemController extends Controller
 {
+    public const ITEMS_FILTER_SESSION_KEY = 'warehouse.items.filters';
+
     protected WarehouseCodeService $codeService;
     protected WarehouseValuationService $valuationService;
     protected WarehouseExcelImportService $importService;
@@ -33,51 +36,63 @@ class ItemController extends Controller
     }
 
     /**
-     * Display a listing of warehouse items with filters and metrics.
+     * Display a listing of warehouse items with persistent filters, pagination, and metrics.
      */
     public function index(Request $request)
     {
-        $search = $request->input('search');
-        $categoryId = $request->input('category_id');
-        $subcategoryId = $request->input('subcategory_id');
-        $brand = $request->input('brand');
-        $status = $request->input('status'); // all, critical, reorder, adequate
-        $warehouseId = $request->input('warehouse_id');
-
-        $query = WarehouseItem::with(['category', 'subcategory', 'creator', 'activeBatches.warehouse', 'activeBatches.creator'])
-            ->when($search, function ($q) use ($search) {
-                $q->where(function ($sub) use ($search) {
-                    $sub->where('name', 'like', "%{$search}%")
-                        ->orWhere('code', 'like', "%{$search}%")
-                        ->orWhere('system_code', 'like', "%{$search}%")
-                        ->orWhere('barcode', 'like', "%{$search}%")
-                        ->orWhere('brand', 'like', "%{$search}%")
-                        ->orWhere('item_type', 'like', "%{$search}%");
-                });
-            })
-            ->when($categoryId, fn($q) => $q->where('category_id', $categoryId))
-            ->when($subcategoryId, fn($q) => $q->where('subcategory_id', $subcategoryId))
-            ->when($brand, fn($q) => $q->where('brand', $brand))
-            ->when($warehouseId, function ($q) use ($warehouseId) {
-                $q->whereHas('activeBatches', fn($b) => $b->where('warehouse_id', $warehouseId));
-            });
-
-        // Filter by stock status if requested
-        if ($status === 'critical') {
-            // where remaining <= min_stock
-            $query->whereHas('activeBatches', function ($b) {
-                // filter items below min stock
-            });
+        if ($request->boolean('reset')) {
+            $request->session()->forget(self::ITEMS_FILTER_SESSION_KEY);
+            return redirect()->route('admin.warehouse.items.index');
         }
 
-        $items = $query->latest('id')->paginate(15)->withQueryString();
+        $stateKeys = ['filtered', 'search', 'category_id', 'subcategory_id', 'brand', 'status', 'warehouse_id', 'page'];
+        if ($request->hasAny($stateKeys)) {
+            $stateToSave = $this->buildPersistedState($request);
+            if (empty($stateToSave)) {
+                $request->session()->forget(self::ITEMS_FILTER_SESSION_KEY);
+            } else {
+                $request->session()->put(self::ITEMS_FILTER_SESSION_KEY, $stateToSave);
+            }
+        } else {
+            $savedState = $request->session()->get(self::ITEMS_FILTER_SESSION_KEY, []);
+            if (!empty($savedState)) {
+                return redirect()->route('admin.warehouse.items.index', $savedState);
+            }
+        }
 
-        // Valuation and alerts metrics
-        $metrics = $this->valuationService->getValuationMetrics($warehouseId ? (int)$warehouseId : null);
+        $filters = $this->extractFilterInputs($request);
+        $search = $filters['search'];
+        $categoryId = $filters['category_id'];
+        $subcategoryId = $filters['subcategory_id'];
+        $brand = $filters['brand'];
+        $status = $filters['status'];
+        $warehouseId = $filters['warehouse_id'];
 
-        $categories = WarehouseCategory::roots()->active()->with('children')->get();
+        $query = $this->buildFilteredItemsQuery($filters);
+        $items = (clone $query)->latest('id')->paginate(15)->withQueryString();
+
+        if ($items->currentPage() > $items->lastPage() && $items->lastPage() >= 1) {
+            $correctedParams = $this->buildPersistedState($request, $items->lastPage());
+            if (empty($correctedParams)) {
+                $request->session()->forget(self::ITEMS_FILTER_SESSION_KEY);
+            } else {
+                $request->session()->put(self::ITEMS_FILTER_SESSION_KEY, $correctedParams);
+            }
+            return redirect()->route('admin.warehouse.items.index', $correctedParams);
+        }
+
+        $hasActiveFilter = $search !== '' || $categoryId || $subcategoryId || $brand !== '' || $status !== '' || $warehouseId;
+        $metrics = $hasActiveFilter
+            ? $this->valuationService->getFilteredItemsMetrics($query, $warehouseId)
+            : $this->valuationService->getValuationMetrics($warehouseId);
+
+        $selectedCategoryModel = $categoryId
+            ? WarehouseCategory::with('parent')->find($categoryId)
+            : ($subcategoryId ? WarehouseCategory::with('parent')->find($subcategoryId) : null);
+
+        $categories = WarehouseCategory::roots()->active()->with('children')->orderBy('order')->orderBy('name')->get();
         $warehouses = Warehouse::inventory()->active()->orderBy('is_main', 'desc')->orderBy('name')->get();
-        $distinctBrands = WarehouseItem::whereNotNull('brand')->where('brand', '!=', '')->distinct()->pluck('brand');
+        $distinctBrands = WarehouseItem::whereNotNull('brand')->where('brand', '!=', '')->distinct()->orderBy('brand')->pluck('brand');
 
         return view('warehouse::items.index', compact(
             'items',
@@ -90,24 +105,39 @@ class ItemController extends Controller
             'subcategoryId',
             'brand',
             'status',
-            'warehouseId'
+            'warehouseId',
+            'hasActiveFilter',
+            'selectedCategoryModel'
         ));
     }
 
     /**
      * Show form to create a new item.
      */
-    public function create()
+    public function create(Request $request)
     {
+        $prefillCategoryId = $request->filled('category_id') ? (int)$request->input('category_id') : null;
+        $prefillSubcategoryId = $request->filled('subcategory_id') ? (int)$request->input('subcategory_id') : null;
+
+        if ($prefillCategoryId && !$prefillSubcategoryId) {
+            $cat = WarehouseCategory::find($prefillCategoryId);
+            if ($cat && $cat->parent_id !== null) {
+                $prefillSubcategoryId = $cat->id;
+                $prefillCategoryId = $cat->parent_id;
+            }
+        }
+
         $item = new WarehouseItem([
             'unit' => 'عدد',
             'is_active' => true,
             'min_stock' => 0,
             'reorder_point' => 0,
+            'category_id' => $prefillCategoryId,
+            'subcategory_id' => $prefillSubcategoryId,
         ]);
 
         $systemCode = $this->codeService->generateSystemCode();
-        $categories = WarehouseCategory::roots()->active()->with('children')->get();
+        $categories = WarehouseCategory::roots()->active()->with('children')->orderBy('order')->orderBy('name')->get();
         $warehouses = Warehouse::inventory()->active()->orderBy('is_main', 'desc')->orderBy('name')->get();
         $mainWarehouse = Warehouse::inventory()->main()->first();
 
@@ -216,6 +246,8 @@ class ItemController extends Controller
             return $item;
         });
 
+        $request->session()->forget(self::ITEMS_FILTER_SESSION_KEY);
+
         return redirect()->route('admin.warehouse.items.index')
             ->with('success', "کالای «{$item->name}» با موفقیت تعریف شد.");
     }
@@ -228,42 +260,20 @@ class ItemController extends Controller
         @set_time_limit(300);
         @ini_set('memory_limit', '1024M');
 
-        $search = $request->input('search');
-        $categoryId = $request->input('category_id');
-        $subcategoryId = $request->input('subcategory_id');
-        $brand = $request->input('brand');
-        $warehouseId = $request->input('warehouse_id');
+        $filters = $this->extractFilterInputs($request);
+        $query = $this->buildFilteredItemsQuery($filters);
+        $items = (clone $query)->latest('id')->get();
 
-        $items = WarehouseItem::with([
-            'category:id,name',
-            'subcategory:id,name',
-            'creator:id,name',
-            'activeBatches:id,item_id,warehouse_id,remaining_quantity,unit_purchase_price',
-        ])
-            ->when($search, function ($q) use ($search) {
-                $q->where(function ($sub) use ($search) {
-                    $sub->where('name', 'like', "%{$search}%")
-                        ->orWhere('code', 'like', "%{$search}%")
-                        ->orWhere('system_code', 'like', "%{$search}%")
-                        ->orWhere('barcode', 'like', "%{$search}%")
-                        ->orWhere('brand', 'like', "%{$search}%")
-                        ->orWhere('item_type', 'like', "%{$search}%");
-                });
-            })
-            ->when($categoryId, fn($q) => $q->where('category_id', $categoryId))
-            ->when($subcategoryId, fn($q) => $q->where('subcategory_id', $subcategoryId))
-            ->when($brand, fn($q) => $q->where('brand', $brand))
-            ->when($warehouseId, function ($q) use ($warehouseId) {
-                $q->whereHas('activeBatches', fn($b) => $b->where('warehouse_id', $warehouseId));
-            })
-            ->latest('id')
-            ->get();
+        $hasActiveFilter = $filters['search'] !== '' || $filters['category_id'] || $filters['subcategory_id'] || $filters['brand'] !== '' || $filters['status'] !== '' || $filters['warehouse_id'];
+        $metrics = $hasActiveFilter
+            ? $this->valuationService->getFilteredItemsMetrics($query, $filters['warehouse_id'])
+            : $this->valuationService->getValuationMetrics($filters['warehouse_id']);
 
-        $metrics = $this->valuationService->getValuationMetrics($warehouseId ? (int)$warehouseId : null);
+        $activeFilterLabels = $this->buildActiveFilterLabels($filters);
 
         return app(WarehousePdfService::class)->downloadInline(
             'warehouse::pdf.items_list',
-            compact('items', 'metrics'),
+            compact('items', 'metrics', 'activeFilterLabels'),
             'warehouse-items-' . date('Y-m-d') . '.pdf',
             ['landscape' => true, 'timeout' => 240]
         );
@@ -462,6 +472,13 @@ class ItemController extends Controller
 
         $item->update($validated);
 
+        $returnTo = $request->input('return_to');
+        if ($returnTo === 'index') {
+            $savedFilters = $request->session()->get(self::ITEMS_FILTER_SESSION_KEY, []);
+            return redirect()->route('admin.warehouse.items.index', $savedFilters)
+                ->with('success', "اطلاعات کالای «{$item->name}» با موفقیت به‌روزرسانی شد.");
+        }
+
         return redirect()->route('admin.warehouse.items.show', $item)
             ->with('success', "اطلاعات کالای «{$item->name}» با موفقیت به‌روزرسانی شد.");
     }
@@ -469,12 +486,14 @@ class ItemController extends Controller
     /**
      * Delete an item (soft delete).
      */
-    public function destroy(WarehouseItem $item)
+    public function destroy(Request $request, WarehouseItem $item)
     {
         $name = $item->name;
         $item->delete();
 
-        return redirect()->route('admin.warehouse.items.index')
+        $savedFilters = $request->session()->get(self::ITEMS_FILTER_SESSION_KEY, []);
+
+        return redirect()->route('admin.warehouse.items.index', $savedFilters)
             ->with('success', "کالای «{$name}» با موفقیت حذف شد.");
     }
 
@@ -697,5 +716,204 @@ class ItemController extends Controller
         $defaults = ['عدد', 'بسته', 'جعبه', 'ست', 'ویال', 'سرنگ', 'تیوب', 'کیلوگرم', 'لیتر', 'متر'];
 
         return array_values(array_unique(array_merge($defaults, $dbUnits)));
+    }
+
+    /**
+     * Extract normalized filter inputs from request.
+     */
+    protected function extractFilterInputs(Request $request): array
+    {
+        return [
+            'search' => trim((string)$request->input('search', '')),
+            'category_id' => $request->filled('category_id') ? (int)$request->input('category_id') : null,
+            'subcategory_id' => $request->filled('subcategory_id') ? (int)$request->input('subcategory_id') : null,
+            'brand' => trim((string)$request->input('brand', '')),
+            'status' => trim((string)$request->input('status', '')),
+            'warehouse_id' => $request->filled('warehouse_id') ? (int)$request->input('warehouse_id') : null,
+        ];
+    }
+
+    /**
+     * Build clean session state array for filter and pagination persistence.
+     */
+    protected function buildPersistedState(Request $request, ?int $overridePage = null): array
+    {
+        $filters = $this->extractFilterInputs($request);
+        $state = [];
+
+        foreach (['search', 'category_id', 'subcategory_id', 'brand', 'status', 'warehouse_id'] as $key) {
+            if ($filters[$key] !== null && $filters[$key] !== '') {
+                $state[$key] = $filters[$key];
+            }
+        }
+
+        $page = $overridePage ?? (int)$request->input('page', 1);
+        if ($page > 1) {
+            $state['page'] = $page;
+        }
+
+        return $state;
+    }
+
+    /**
+     * Normalize Persian/Arabic characters and digits for reliable search matching.
+     */
+    protected function normalizeSearchString(string $text): string
+    {
+        return strtr(trim($text), [
+            'ي' => 'ی',
+            'ك' => 'ک',
+            'ة' => 'ه',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ]);
+    }
+
+    /**
+     * Build unified filtered WarehouseItem query for listing and PDF exports.
+     */
+    protected function buildFilteredItemsQuery(array $filters): Builder
+    {
+        $search = $filters['search'];
+        $categoryId = $filters['category_id'];
+        $subcategoryId = $filters['subcategory_id'];
+        $brand = $filters['brand'];
+        $status = $filters['status'];
+        $warehouseId = $filters['warehouse_id'];
+
+        $selectedCategory = $categoryId
+            ? WarehouseCategory::with('children:id,parent_id')->find($categoryId)
+            : null;
+
+        $query = WarehouseItem::with([
+            'category',
+            'subcategory',
+            'creator',
+            'activeBatches' => function ($q) use ($warehouseId) {
+                if ($warehouseId) {
+                    $q->where('warehouse_id', $warehouseId);
+                }
+                $q->with(['warehouse', 'creator'])->orderBy('purchase_date')->orderBy('id');
+            },
+        ]);
+
+        if ($search !== '') {
+            $normalized = $this->normalizeSearchString($search);
+            $terms = array_values(array_unique(array_filter([$search, $normalized], fn($v) => $v !== '')));
+
+            $query->where(function ($sub) use ($terms) {
+                foreach ($terms as $term) {
+                    $like = "%{$term}%";
+                    $sub->orWhere('name', 'like', $like)
+                        ->orWhere('code', 'like', $like)
+                        ->orWhere('system_code', 'like', $like)
+                        ->orWhere('barcode', 'like', $like)
+                        ->orWhere('brand', 'like', $like)
+                        ->orWhere('item_type', 'like', $like)
+                        ->orWhere('model_spec', 'like', $like)
+                        ->orWhereHas('category', fn($c) => $c->where('name', 'like', $like))
+                        ->orWhereHas('subcategory', fn($sc) => $sc->where('name', 'like', $like));
+                }
+            });
+        }
+
+        if ($categoryId) {
+            if ($selectedCategory) {
+                if ($selectedCategory->parent_id !== null) {
+                    $query->where(function ($q) use ($selectedCategory) {
+                        $q->where('subcategory_id', $selectedCategory->id)
+                            ->orWhere('category_id', $selectedCategory->id);
+                    });
+                } else {
+                    $childIds = $selectedCategory->children->pluck('id')->map(fn($id) => (int)$id)->all();
+                    $query->where(function ($q) use ($selectedCategory, $childIds) {
+                        $q->where('category_id', $selectedCategory->id);
+                        if (!empty($childIds)) {
+                            $q->orWhereIn('subcategory_id', $childIds);
+                        }
+                    });
+                }
+            } else {
+                $query->where('category_id', $categoryId);
+            }
+        }
+
+        if ($subcategoryId) {
+            $query->where(function ($q) use ($subcategoryId) {
+                $q->where('subcategory_id', $subcategoryId)
+                    ->orWhere('category_id', $subcategoryId);
+            });
+        }
+
+        if ($brand !== '') {
+            $query->where('brand', $brand);
+        }
+
+        if ($warehouseId) {
+            $query->whereHas('activeBatches', fn($b) => $b->where('warehouse_id', $warehouseId));
+        }
+
+        if ($status !== '') {
+            $whCondition = $warehouseId ? ' AND b.warehouse_id = ' . (int)$warehouseId : '';
+            $stockExpr = "(SELECT COALESCE(SUM(b.remaining_quantity), 0) FROM warehouse_item_batches b WHERE b.item_id = warehouse_items.id AND b.remaining_quantity > 0{$whCondition})";
+
+            if ($status === 'critical') {
+                $query->whereRaw("warehouse_items.min_stock > 0 AND {$stockExpr} <= warehouse_items.min_stock");
+            } elseif ($status === 'reorder') {
+                $query->whereRaw("warehouse_items.reorder_point > 0 AND {$stockExpr} <= warehouse_items.reorder_point AND NOT (warehouse_items.min_stock > 0 AND {$stockExpr} <= warehouse_items.min_stock)");
+            } elseif ($status === 'adequate') {
+                $query->whereRaw("NOT (warehouse_items.min_stock > 0 AND {$stockExpr} <= warehouse_items.min_stock) AND NOT (warehouse_items.reorder_point > 0 AND {$stockExpr} <= warehouse_items.reorder_point)");
+            } elseif ($status === 'zero') {
+                $query->whereRaw("{$stockExpr} <= 0");
+            }
+        }
+
+        return $query;
+    }
+
+    /**
+     * Build human-readable Persian labels for active filters (used in PDF reports).
+     */
+    protected function buildActiveFilterLabels(array $filters): array
+    {
+        $labels = [];
+
+        if ($filters['search'] !== '') {
+            $labels[] = 'جستجو: «' . $filters['search'] . '»';
+        }
+
+        $catId = $filters['subcategory_id'] ?: $filters['category_id'];
+        if ($catId) {
+            $cat = WarehouseCategory::with('parent')->find($catId);
+            if ($cat) {
+                $labels[] = 'دسته‌بندی: ' . $cat->full_name;
+            }
+        }
+
+        if ($filters['brand'] !== '') {
+            $labels[] = 'برند: ' . $filters['brand'];
+        }
+
+        if ($filters['warehouse_id']) {
+            $whName = Warehouse::where('id', $filters['warehouse_id'])->value('name');
+            if ($whName) {
+                $labels[] = 'انبار: ' . $whName;
+            }
+        }
+
+        if ($filters['status'] !== '') {
+            $statusLabel = match ($filters['status']) {
+                'critical' => 'کسری بحرانی',
+                'reorder' => 'نیاز به سفارش',
+                'adequate' => 'موجودی مطلوب',
+                'zero' => 'ناموجود (صفر)',
+                default => $filters['status'],
+            };
+            $labels[] = 'وضعیت موجودی: ' . $statusLabel;
+        }
+
+        return $labels;
     }
 }

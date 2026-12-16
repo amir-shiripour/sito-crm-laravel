@@ -42,6 +42,7 @@
 
     <form action="{{ route('admin.warehouse.items.update', $item) }}" method="POST">
         @method('PUT')
+        <input type="hidden" name="return_to" value="{{ old('return_to', request('return_to', 'show')) }}">
         @include('warehouse::items._form')
     </form>
 
