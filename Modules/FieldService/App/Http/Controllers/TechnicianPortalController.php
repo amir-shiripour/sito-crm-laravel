@@ -108,6 +108,21 @@ class TechnicianPortalController extends Controller
                 $availableMissions = collect();
             }
 
+            // Real count of open searching/dispatched orders for offline status banner
+            $realOpenQuery = ServiceOrder::whereIn('status', [OrderStatus::SEARCHING, OrderStatus::DISPATCHED])
+                ->whereNull('technician_id');
+            $techCategoryIds = $technician->categories()->pluck('field_service_categories.id')->toArray();
+            if (!empty($techCategoryIds)) {
+                $realOpenQuery->whereIn('category_id', $techCategoryIds);
+            }
+            if (!empty($technician->city)) {
+                $realOpenQuery->where(function ($q) use ($technician) {
+                    $q->where('city', $technician->city)
+                      ->orWhereNull('city');
+                });
+            }
+            $realOfflineOpenOrdersCount = $realOpenQuery->count();
+
             // 3. Today's stats
             $todayOrders = ServiceOrder::where('technician_id', $technician->id)
                 ->whereDate('completed_at', today())
@@ -126,6 +141,12 @@ class TechnicianPortalController extends Controller
                 'rating'          => $technician->rating_avg ?? 0.0,
                 'acceptance_rate' => $technician->acceptance_rate ?: 100,
             ];
+        }
+
+        if (!isset($realOfflineOpenOrdersCount)) {
+            $realOfflineOpenOrdersCount = ServiceOrder::whereIn('status', [OrderStatus::SEARCHING, OrderStatus::DISPATCHED])
+                ->whereNull('technician_id')
+                ->count();
         }
 
         // Active database categories matching /user/fieldservice/categories
@@ -186,7 +207,8 @@ class TechnicianPortalController extends Controller
             'hasPendingContract',
             'verificationSubmitted',
             'technicianAvatarUrl',
-            'technicianDisplayAvatarUrl'
+            'technicianDisplayAvatarUrl',
+            'realOfflineOpenOrdersCount'
         ));
     }
 

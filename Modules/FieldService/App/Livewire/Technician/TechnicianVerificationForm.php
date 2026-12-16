@@ -20,6 +20,7 @@ class TechnicianVerificationForm extends Component
     use WithFileUploads;
 
     public bool $isInitial = false;
+    public string $fullName = '';
     public array $customFields = [];
     public array $customFiles = [];
     public array $existingFiles = [];
@@ -55,6 +56,9 @@ class TechnicianVerificationForm extends Component
             ->toArray();
 
         if ($this->isInitial) {
+            $rawName = trim((string) ($user->name ?: $technician->full_name));
+            $this->fullName = ($rawName === 'کاربر' || $rawName === 'تکنسین فنی') ? '' : $rawName;
+
             $profileFields = TechnicianCustomFieldsHelper::getFields('profile');
             $loaded = TechnicianCustomFieldsHelper::loadExistingValues($user, $technician, $profileFields);
 
@@ -193,8 +197,12 @@ class TechnicianVerificationForm extends Component
         if ($this->isInitial) {
             $dynamic = TechnicianCustomFieldsHelper::buildValidation($profileFields, $this->existingFiles, false, $technician->id);
 
-            $rules = $dynamic['rules'];
-            $messages = $dynamic['messages'];
+            $rules = array_merge([
+                'fullName' => 'required|string|max:120',
+            ], $dynamic['rules']);
+            $messages = array_merge([
+                'fullName.required' => 'وارد کردن نام و نام خانوادگی الزامی است.',
+            ], $dynamic['messages']);
             if ($allowSpecialtySelection && !$hasAnySelection) {
                 $rules['selectedCategories'] = 'required|array|min:1';
                 $messages['selectedCategories.required'] = 'انتخاب حداقل یک تخصص یا حوزه کاری الزامی است.';
@@ -205,9 +213,15 @@ class TechnicianVerificationForm extends Component
                 $this->validate($rules, $messages);
             }
 
-            $nameParts = explode(' ', trim((string) $user->name), 2);
+            $cleanFullName = trim((string) preg_replace('/\s+/u', ' ', $this->fullName));
+            if ($cleanFullName !== '' && $user->name !== $cleanFullName) {
+                $user->name = $cleanFullName;
+                $user->save();
+            }
+
+            $nameParts = explode(' ', $cleanFullName, 2);
             $technician->first_name = $nameParts[0] ?: $technician->first_name;
-            $technician->last_name = $nameParts[1] ?? $technician->last_name;
+            $technician->last_name = $nameParts[1] ?? '';
 
             $saved = TechnicianCustomFieldsHelper::syncValues(
                 $user,

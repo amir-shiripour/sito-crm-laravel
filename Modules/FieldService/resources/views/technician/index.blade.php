@@ -49,33 +49,6 @@
             pointer-events: none;
         }
 
-        /* Demand Radar Pulse Animation for Dynamic Simulated Demands */
-        @keyframes demand-radar-pulse {
-            0% {
-                transform: scale(0.3);
-                opacity: 0.95;
-            }
-            70% {
-                opacity: 0.25;
-            }
-            100% {
-                transform: scale(2.5);
-                opacity: 0;
-            }
-        }
-        .demand-radar-ring {
-            position: absolute;
-            border-radius: 50%;
-            border: 2px solid #6366f1;
-            background: rgba(99, 102, 241, 0.2);
-            animation: demand-radar-pulse 2.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
-            pointer-events: none;
-        }
-        .demand-radar-ring-emergency {
-            border-color: #f59e0b !important;
-            background: rgba(245, 158, 11, 0.22) !important;
-        }
-
         /* Custom Leaflet Popup Overrides for IRANYekanX */
         .leaflet-popup-content-wrapper {
             background: rgba(255, 255, 255, 0.97) !important;
@@ -147,25 +120,6 @@
             font-family: inherit !important;
         }
 
-        .offline-demand-popup .leaflet-popup-content-wrapper {
-            background: rgba(255, 255, 255, 0.98) !important;
-            border-radius: 18px !important;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
-            padding: 0 !important;
-            border: 1px solid rgba(226, 232, 240, 0.9) !important;
-        }
-        .dark .offline-demand-popup .leaflet-popup-content-wrapper {
-            background: rgba(15, 23, 42, 0.98) !important;
-            border: 1px solid rgba(255, 255, 255, 0.12) !important;
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.6) !important;
-        }
-        .offline-demand-popup .leaflet-popup-tip {
-            background: white !important;
-        }
-        .dark .offline-demand-popup .leaflet-popup-tip {
-            background: #0f172a !important;
-        }
-
         /* Instant Touch & GPU Hardware Acceleration */
         #technicianMap {
             touch-action: none !important;
@@ -208,8 +162,6 @@
         let rawFocusRingLayer = null;
         let rawMissionsLayer = null;
         let rawMissionMarkersMap = {};
-        let rawOfflineDemandLayer = null;
-        let rawOfflineMarkersMap = {};
 
         // Global trigger for map popups to activate duty online or sign-in
         window.triggerPromptGoOnline = function() {
@@ -279,10 +231,8 @@
                     }, 5000);
                 },
 
-                // Offline State & Procedural Dynamic Demand Engine
+                // Offline State
                 isOffline: (!technician || !technician.is_online),
-                offlineDemands: [],
-                simulatedRefreshTimer: null,
 
                 // Reactive Active Mission State
                 hasActiveMission: !!activeMission,
@@ -403,7 +353,7 @@
                         }
                     });
 
-                    // Render active mission, available radar missions, or dynamic offline simulated demands
+                    // Render active mission or available real radar missions
                     if (this.activeMission && this.activeMission.lat && this.activeMission.lng) {
                         this.renderActiveMissionRoute(
                             this.activeMission.lat,
@@ -413,8 +363,6 @@
                         );
                     } else if (this.technician && this.technician.is_online && this.availableMissions && this.availableMissions.length > 0) {
                         this.renderAvailableMissionsMarkers();
-                    } else if (this.isOffline && !this.hasActiveMission) {
-                        this.renderSimulatedOfflineDemand();
                     }
 
                     // Window Events from Livewire
@@ -443,9 +391,7 @@
                         this.hasActiveMission = false;
                         this.clearActiveMissionRoute();
                         this.clearMissionFocus();
-                        if (this.isOffline) {
-                            this.renderSimulatedOfflineDemand();
-                        } else {
+                        if (!this.isOffline) {
                             this.renderAvailableMissionsMarkers();
                         }
                     });
@@ -485,9 +431,7 @@
                                 this.clearActiveMissionRoute();
                                 this.clearMissionFocus();
                             }
-                            if (this.isOffline) {
-                                this.renderSimulatedOfflineDemand();
-                            } else {
+                            if (!this.isOffline) {
                                 this.renderAvailableMissionsMarkers();
                             }
                         }
@@ -500,9 +444,7 @@
                         this.activeMissionCity = '';
                         this.clearActiveMissionRoute();
                         this.clearMissionFocus();
-                        if (this.isOffline) {
-                            this.renderSimulatedOfflineDemand();
-                        } else {
+                        if (!this.isOffline) {
                             this.renderAvailableMissionsMarkers();
                         }
                     });
@@ -604,12 +546,10 @@
                             const tLng = (this.technician && this.technician.lng) ? this.technician.lng : 52.6780;
                             this.renderTechnicianMarker(tLat, tLng);
                             if (isOnline) {
-                                this.clearSimulatedOfflineDemand();
                                 this.renderAvailableMissionsMarkers();
                             } else {
                                 if (rawMissionsLayer) rawMissionsLayer.clearLayers();
                                 this.clearMissionFocus();
-                                this.renderSimulatedOfflineDemand();
                             }
                         }
                     });
@@ -800,10 +740,6 @@
                             lng: lng,
                             areaName: this.currentAreaName || this.currentCityName || null
                         });
-                    }
-
-                    if (this.isOffline && !this.hasActiveMission && forceSync) {
-                        this.renderSimulatedOfflineDemand();
                     }
                 },
 
@@ -1159,277 +1095,6 @@
                         window.Livewire.dispatch('toggle-technician-online');
                     }
                 },
-
-                // Generate Dynamic Demands Strictly from Real Database Categories
-                generateDynamicOfflineDemands(centerLat, centerLng) {
-                    const categoriesPool = (Array.isArray(this.activeCategories) && this.activeCategories.length > 0)
-                        ? this.activeCategories
-                        : [];
-
-                    if (categoriesPool.length === 0) {
-                        return [];
-                    }
-
-                    // Realistic specialized maintenance tasks mapped to category keywords
-                    const categoryTemplates = {
-                        'پکیج': [
-                            'سرویس دوره‌ای، رسوب‌زدایی و هواگیری پکیج',
-                            'عیب‌یابی افت فشار و رفع خطای سنسور پکیج دیواری',
-                            'تعمیر پمپ سیرکولاتور و تعویض سنسور NTC',
-                            'شستشوی مبدل ثانویه و تست نشتی مدار گرمایش'
-                        ],
-                        'کولر': [
-                            'شستشو، سرویس فصلی و شارژ گاز کولر گازی',
-                            'عیب‌یابی خازن و روشن نشدن کمپرسور اسپلیت',
-                            'رفع نشتی لوله مسی و اصلاح آب‌ریزی پنل داخلی',
-                            'تست آمپر مصرفی و سرویس جامع کندانسور'
-                        ],
-                        'اسپلیت': [
-                            'سرویس تخصصی و تست نشت مبرد اسپلیت',
-                            'تعویض کنتاکتور و خازن راه‌انداز موتور اسپلیت',
-                            'بررسی ارور فن کندانسور و برد اینورتر'
-                        ],
-                        'یخچال': [
-                            'بررسی فن اواپراتور و رفع مشکل افت سرما',
-                            'تعویض سنسور دیفراست و شارژ گاز تخصصی یخچال',
-                            'عیب‌یابی رله استارت و کمپرسور اینورتر',
-                            'تنظیم دمای دیجیتال و تعویض نوار درب'
-                        ],
-                        'لباسشویی': [
-                            'رفع خطای عدم تخلیه و تعویض پمپ تخلیه لباسشویی',
-                            'تعویض کمک‌فنرها و رفع لرزش شدید در دور خشک‌کن',
-                            'سرویس هیدروستات و رفع مشکل آبگیری مکرر',
-                            'تعویض بلبرینگ و کاسه‌نمد دیگ ماشین لباسشویی'
-                        ],
-                        'ظرفشویی': [
-                            'سرویس جت‌پمپ و جرم‌گیری تخصصی ماشین ظرفشویی',
-                            'رفع نشتی سنسور آکوا استاپ و عدم آبگیری',
-                            'عیب‌یابی برد فرمان و المنت گرمکن آب'
-                        ],
-                        'موتورخانه': [
-                            'تنظیم رله و سرویس مشعل گازی موتورخانه',
-                            'سرویس پمپ سیرکولاتور و عیب‌یابی دیگ آب‌گرم',
-                            'هواگیری کلکتورها و تنظیم ترموستات جداره',
-                            'رسوب‌زدایی منبع کویل‌دار و رفع نشتی فلنج‌ها'
-                        ],
-                        'مشعل': [
-                            'سرویس و تنظیم الکترود جرقه و یون مشعل',
-                            'تعویض نازل سوخت و تست شیر برقی گاز'
-                        ],
-                        'چیلر': [
-                            'چکاپ دوره‌ای فشار روغن و گاز چیلر تراکمی',
-                            'سرویس تابلو برق و کنترلرهای فن کویل',
-                            'اسیدشویی کندانسور آبی و بازدید برج خنک‌کن'
-                        ],
-                        'پمپ': [
-                            'تنظیم کلید اتوماتیک مکانیکی و شارژ منبع تحت فشار',
-                            'تعویض تیوب مخزن تحت فشار و سرویس پروانه پمپ',
-                            'عیب‌یابی افت فشار آب طبقات بالا و هواگیری'
-                        ],
-                        'آسانسور': [
-                            'سرویس ماهانه ترمز ایمنی (پاراشوت) و تعلیق',
-                            'روغن‌کاری ریل‌ها و تنظیم سنسورهای توقف طبقات',
-                            'عیب‌یابی درب اتوماتیک کابین و تابلو فرمان'
-                        ],
-                        'برق': [
-                            'رفع اتصالی مدار روشنایی و تعویض کلید مینیاتوری',
-                            'نصب و تنظیم تایمر و فتوسل مشاعات ساختمان',
-                            'تست و عیب‌یابی خطوط تابلو برق اصلی'
-                        ],
-                        'لوله‌کشی': [
-                            'نشت‌یابی لوله‌کشی با دستگاه و تعمیر موضعی',
-                            'تعویض شیرآلات توکار و اصلاح مسیر لوله‌کشی آب',
-                            'رفع انسداد و لوله‌بازکنی مسیر فاضلاب'
-                        ]
-                    };
-
-                    // Prioritize categories matching technician skills if available
-                    let candidateCategories = [];
-                    if (Array.isArray(this.techSkills) && this.techSkills.length > 0) {
-                        const matched = categoriesPool.filter(c => this.techSkills.includes(Number(c.id)));
-                        if (matched.length > 0) {
-                            candidateCategories = matched;
-                        }
-                    }
-                    if (candidateCategories.length === 0) {
-                        candidateCategories = [...categoriesPool];
-                    }
-
-                    // Confidential general area labels to ensure user privacy
-                    const areaPrefixes = [
-                        'محدوده مسکونی',
-                        'محدوده تجاری / اداری',
-                        'حوالی خیابان اصلی',
-                        'حوالی میدان مرکزی',
-                        'محدوده شهرک مسکونی',
-                        'حوالی بلوار اصلی',
-                        'منطقه غربی',
-                        'منطقه شرقی',
-                        'حوالی مرکز شهر'
-                    ];
-
-                    const currentCity = this.currentCityName || 'محدوده شما';
-                    const count = Math.min(candidateCategories.length >= 3 ? 4 + Math.floor(Math.random() * 2) : 3, 6);
-                    const demands = [];
-                    const nowTime = Date.now();
-
-                    // Shuffle candidates
-                    const shuffledCategories = [...candidateCategories].sort(() => 0.5 - Math.random());
-
-                    for (let i = 0; i < count; i++) {
-                        const cat = shuffledCategories[i % shuffledCategories.length];
-                        
-                        let titleOptions = null;
-                        for (const [key, templates] of Object.entries(categoryTemplates)) {
-                            if (cat.name.includes(key)) {
-                                titleOptions = templates;
-                                break;
-                            }
-                        }
-                        if (!titleOptions || titleOptions.length === 0) {
-                            titleOptions = [
-                                `سرویس تخصصی و بررسی دوره‌ای ${cat.name}`,
-                                `عیب‌یابی و رفع نقص فنی ${cat.name}`,
-                                `تعمیر و تعویض قطعات ${cat.name}`
-                            ];
-                        }
-
-                        const chosenTitle = titleOptions[Math.floor(Math.random() * titleOptions.length)];
-                        const distKm = +(0.6 + Math.random() * 2.6).toFixed(1); // 0.6 to 3.2 km
-                        
-                        // Scatter around technician GPS with random angle
-                        const angle = Math.random() * Math.PI * 2;
-                        const latOffset = (distKm / 111) * Math.sin(angle);
-                        const lngOffset = (distKm / (111 * Math.cos(centerLat * Math.PI / 180))) * Math.cos(angle);
-                        
-                        const lat = +(centerLat + latOffset).toFixed(6);
-                        const lng = +(centerLng + lngOffset).toFixed(6);
-
-                        const minsAgo = 1 + Math.floor(Math.random() * 9);
-                        const timeAgoText = minsAgo <= 1 ? 'لحظاتی پیش' : `${new Intl.NumberFormat('fa-IR').format(minsAgo)} دقیقه قبل`;
-                        const isEmergency = (i === 0 || Math.random() < 0.25);
-
-                        const areaLabel = `${areaPrefixes[i % areaPrefixes.length]} (${currentCity})`;
-
-                        demands.push({
-                            id: `sim-${nowTime}-${i}-${Math.random().toString(36).substring(2, 6)}`,
-                            category_id: cat.id,
-                            category: cat.name,
-                            title: chosenTitle,
-                            location_approx: areaLabel,
-                            distance_km: new Intl.NumberFormat('fa-IR').format(distKm),
-                            raw_distance: distKm,
-                            time_ago: timeAgoText,
-                            is_emergency: isEmergency,
-                            lat: lat,
-                            lng: lng
-                        });
-                    }
-
-                    return demands;
-                },
-
-                renderSimulatedOfflineDemand(overrideLat = null, overrideLng = null) {
-                    if (!rawTechMap) return;
-
-                    if (!rawOfflineDemandLayer) {
-                        rawOfflineDemandLayer = L.layerGroup().addTo(rawTechMap);
-                    }
-                    rawOfflineDemandLayer.clearLayers();
-                    rawOfflineMarkersMap = {};
-
-                    const techLat = overrideLat !== null ? overrideLat : ((this.technician && this.technician.lat) ? parseFloat(this.technician.lat) : 36.5444);
-                    const techLng = overrideLng !== null ? overrideLng : ((this.technician && this.technician.lng) ? parseFloat(this.technician.lng) : 52.6780);
-
-                    this.offlineDemands = this.generateDynamicOfflineDemands(techLat, techLng);
-
-                    this.offlineDemands.forEach((d) => {
-                        const isEmergency = d.is_emergency;
-                        const demandIcon = L.divIcon({
-                            className: 'offline-demand-radar-pin',
-                            html: `
-                                <div style="position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer;">
-                                    <div class="demand-radar-ring ${isEmergency ? 'demand-radar-ring-emergency' : ''}" style="width: 44px; height: 44px;"></div>
-                                    <div style="background: ${isEmergency ? '#d97706' : '#4f46e5'}; width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 4px 14px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: white; position: relative; z-index: 2; transition: transform 0.2s;" class="hover:scale-110 active:scale-95">
-                                        <svg style="width: 15px; height: 15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                                            ${isEmergency ? '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>' : '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>'}
-                                        </svg>
-                                    </div>
-                                </div>
-                            `,
-                            iconSize: [44, 44],
-                            iconAnchor: [22, 22]
-                        });
-
-                        const mark = L.marker([d.lat, d.lng], { icon: demandIcon }).addTo(rawOfflineDemandLayer);
-
-                        const popupHtml = `
-                            <div style="padding: 12px 14px; font-family: IRANYekanX, sans-serif; direction: rtl; text-align: right; min-width: 210px; max-width: 260px;">
-                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
-                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${isEmergency ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'}">
-                                        ${isEmergency ? 'تقاضای فوری' : d.category}
-                                    </span>
-                                    <span class="text-[10px] text-slate-500 dark:text-slate-400">${d.time_ago}</span>
-                                </div>
-                                <div class="font-extrabold text-xs text-slate-900 dark:text-white mb-1.5 leading-snug">
-                                    ${d.title}
-                                </div>
-                                <div class="text-[11px] text-slate-600 dark:text-slate-300 mb-2.5 flex items-center gap-1">
-                                    <span>📍</span>
-                                    <span>${d.location_approx} (${d.distance_km} کیلومتر)</span>
-                                </div>
-                                <button type="button" onclick="window.triggerPromptGoOnline()"
-                                        class="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-[11px] font-bold cursor-pointer flex items-center justify-center gap-1.5 transition">
-                                    <span>روشن کردن وضعیت و دریافت</span>
-                                    <span class="text-xs">←</span>
-                                </button>
-                            </div>
-                        `;
-
-                        mark.bindPopup(popupHtml, {
-                            offset: [0, -20],
-                            closeButton: false,
-                            autoPan: true,
-                            autoPanPadding: [30, 30],
-                            className: 'offline-demand-popup'
-                        });
-
-                        rawOfflineMarkersMap[d.id] = mark;
-                    });
-
-                    // Setup calm periodic refresh (every 150 seconds / 2.5 minutes to stay stable without jumping)
-                    if (this.simulatedRefreshTimer) {
-                        clearInterval(this.simulatedRefreshTimer);
-                    }
-                    this.simulatedRefreshTimer = setInterval(() => {
-                        if (this.isOffline && !this.hasActiveMission) {
-                            this.renderSimulatedOfflineDemand();
-                        }
-                    }, 150000);
-                },
-
-                clearSimulatedOfflineDemand() {
-                    if (this.simulatedRefreshTimer) {
-                        clearInterval(this.simulatedRefreshTimer);
-                        this.simulatedRefreshTimer = null;
-                    }
-                    if (rawOfflineDemandLayer) {
-                        rawOfflineDemandLayer.clearLayers();
-                    }
-                    rawOfflineMarkersMap = {};
-                    this.offlineDemands = [];
-                },
-
-                focusOnOfflineDemand(d) {
-                    if (!rawTechMap || !d) return;
-                    rawTechMap.flyTo([d.lat, d.lng], 15, { duration: 0.8 });
-                    const mark = rawOfflineMarkersMap[d.id];
-                    if (mark) {
-                        setTimeout(() => {
-                            mark.openPopup();
-                        }, 500);
-                    }
-                },
             };
         };
 
@@ -1618,11 +1283,26 @@
                     <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
                 </span>
                 <div class="min-w-0 text-right">
-                    <div class="text-xs font-bold truncate flex items-center gap-1.5">
-                        <span>تقاضای فعال در منطقه شما:</span>
-                        <span class="text-amber-600 dark:text-amber-400 font-extrabold" x-text="offlineDemands.length + ' سفارش'"></span>
-                    </div>
-                    <div class="text-[10px] text-slate-600 dark:text-slate-300 truncate">برای دریافت و تخصیص مستقیم، آنلاین شوید</div>
+                    @if(($realOfflineOpenOrdersCount ?? 0) > 0)
+                        <div class="text-xs font-bold truncate flex items-center gap-1.5">
+                            <span>تقاضای فعال در منطقه شما:</span>
+                            <span class="text-amber-600 dark:text-amber-400 font-extrabold">{{ $realOfflineOpenOrdersCount }} سفارش</span>
+                        </div>
+                        <div class="text-[10px] text-slate-600 dark:text-slate-300 truncate">برای دریافت و تخصیص مستقیم، آنلاین شوید</div>
+                    @elseif($technician && ($isPendingApproval ?? false))
+                        <div class="text-xs font-bold truncate">
+                            {{ ($verificationSubmitted ?? false) ? 'مدارک شما در حال بررسی است' : 'احراز هویت شما تکمیل نشده است' }}
+                        </div>
+                        <div class="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                            {{ ($verificationSubmitted ?? false) ? 'پس از تایید ناظران، امکان آنلاین شدن فعال می‌شود' : 'برای فعال‌سازی حساب و دریافت سفارش، مدارک را تکمیل کنید' }}
+                        </div>
+                    @elseif($technician && ($hasPendingContract ?? false))
+                        <div class="text-xs font-bold truncate">قرارداد همکاری در انتظار امضا</div>
+                        <div class="text-[10px] text-slate-600 dark:text-slate-300 truncate">برای آنلاین شدن، قرارداد خود را تایید و امضا کنید</div>
+                    @else
+                        <div class="text-xs font-bold truncate">وضعیت شما آفلاین است</div>
+                        <div class="text-[10px] text-slate-600 dark:text-slate-300 truncate">برای دریافت سفارش‌های جدید، وضعیت خود را آنلاین کنید</div>
+                    @endif
                 </div>
             </div>
             @if($technician && ($isPendingApproval ?? false))

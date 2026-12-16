@@ -93,9 +93,23 @@
                 </div>
             @endif
 
-            {{-- All Profile / Verification Custom Fields (only in initial verification tab) --}}
-            @if($isInitial && $profileFields->isNotEmpty())
+            {{-- Full Name + All Profile / Verification Custom Fields (only in initial verification tab) --}}
+            @if($isInitial)
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="md:col-span-2">
+                        <label for="init_ver_full_name" class="{{ $labelClass }}">
+                            نام و نام خانوادگی
+                            <span class="text-rose-500">*</span>
+                        </label>
+                        <input id="init_ver_full_name"
+                               type="text"
+                               wire:model="fullName"
+                               autocomplete="name"
+                               placeholder="مثلاً: علی احمدی"
+                               class="{{ $inputClass }}">
+                        @error('fullName') <span class="text-xs text-rose-500 font-bold mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+
                     @foreach($profileFields as $field)
                         @php
                             $fieldName = $field->field_name;

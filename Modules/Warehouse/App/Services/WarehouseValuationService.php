@@ -2,10 +2,14 @@
 
 namespace Modules\Warehouse\App\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Warehouse\Entities\Warehouse;
+use Modules\Warehouse\Entities\WarehouseCategory;
+use Modules\Warehouse\Entities\WarehouseIssueItem;
 use Modules\Warehouse\Entities\WarehouseItem;
 use Modules\Warehouse\Entities\WarehouseItemBatch;
 use Modules\Warehouse\Entities\WarehouseItemStock;
+use Modules\Warehouse\Entities\WarehousePurchaseReceiptItem;
 use Illuminate\Support\Facades\DB;
 
 class WarehouseValuationService
@@ -713,6 +717,294 @@ class WarehouseValuationService
             'main_warehouse' => $mainWarehouse,
             'summary' => $summary,
             'rows' => collect($rows),
+        ];
+    }
+
+    /**
+     * Compute aggregate valuation and alert metrics for an arbitrary filtered items query.
+     */
+    public function getFilteredItemsMetrics(Builder $itemsQuery, ?int $warehouseId = null): array
+    {
+        $items = (clone $itemsQuery)
+            ->with(['activeBatches' => function ($q) use ($warehouseId) {
+                if ($warehouseId) {
+                    $q->where('warehouse_id', $warehouseId);
+                }
+            }])
+            ->get();
+
+        return $this->computeItemsCollectionMetrics($items);
+    }
+
+    /**
+     * Compute live stock, valuation, and alert summary for every category and subcategory.
+     */
+    public function getCategoriesSummaryMetrics(?int $warehouseId = null): array
+    {
+        $categories = WarehouseCategory::orderBy('order')->orderBy('name')->get();
+        $childrenByParent = $categories->whereNotNull('parent_id')->groupBy('parent_id');
+
+        $items = WarehouseItem::with(['activeBatches' => function ($q) use ($warehouseId) {
+            if ($warehouseId) {
+                $q->where('warehouse_id', $warehouseId);
+            }
+        }])->get();
+
+        $perCategory = [];
+        foreach ($categories as $cat) {
+            $isRoot = $cat->parent_id === null;
+            $childIds = $isRoot
+                ? $childrenByParent->get($cat->id, collect())->pluck('id')->map(fn($id) => (int)$id)->all()
+                : [];
+
+            $matchedItems = $items->filter(function ($item) use ($cat, $isRoot, $childIds) {
+                if ($isRoot) {
+                    return (int)$item->category_id === (int)$cat->id
+                        || (!empty($childIds) && in_array((int)$item->subcategory_id, $childIds, true));
+                }
+
+                return (int)$item->subcategory_id === (int)$cat->id
+                    || (int)$item->category_id === (int)$cat->id;
+            });
+
+            $perCategory[(int)$cat->id] = $this->computeItemsCollectionMetrics($matchedItems);
+        }
+
+        $uncategorizedItems = $items->filter(fn($item) => empty($item->category_id) && empty($item->subcategory_id));
+        $uncategorizedStats = $this->computeItemsCollectionMetrics($uncategorizedItems);
+
+        $grandTotals = $this->computeItemsCollectionMetrics($items);
+        $totalBaseValue = $grandTotals['total_cost_value'] > 0
+            ? $grandTotals['total_cost_value']
+            : $grandTotals['total_market_value'];
+
+        foreach ($perCategory as $catId => $stats) {
+            $catValue = $grandTotals['total_cost_value'] > 0
+                ? $stats['total_cost_value']
+                : $stats['total_market_value'];
+            $perCategory[$catId]['value_share_percent'] = $totalBaseValue > 0
+                ? round(($catValue / $totalBaseValue) * 100, 1)
+                : 0.0;
+        }
+
+        return [
+            'per_category' => $perCategory,
+            'uncategorized' => $uncategorizedStats,
+            'grand_totals' => $grandTotals,
+        ];
+    }
+
+    /**
+     * Build a detailed analytics report for a single category or subcategory.
+     */
+    public function getCategoryDetailedReport(WarehouseCategory $category, ?int $warehouseId = null): array
+    {
+        $category->loadMissing(['parent', 'children']);
+        $isRoot = $category->parent_id === null;
+        $childIds = $isRoot
+            ? $category->children->pluck('id')->map(fn($id) => (int)$id)->all()
+            : [];
+
+        $itemsQuery = WarehouseItem::query()->where(function ($q) use ($category, $isRoot, $childIds) {
+            if ($isRoot) {
+                $q->where('category_id', $category->id);
+                if (!empty($childIds)) {
+                    $q->orWhereIn('subcategory_id', $childIds);
+                }
+            } else {
+                $q->where('subcategory_id', $category->id)
+                    ->orWhere('category_id', $category->id);
+            }
+        });
+
+        $items = $itemsQuery->with([
+            'category',
+            'subcategory',
+            'activeBatches' => function ($q) use ($warehouseId) {
+                if ($warehouseId) {
+                    $q->where('warehouse_id', $warehouseId);
+                }
+                $q->with('warehouse');
+            },
+        ])->get();
+
+        $metrics = $this->computeItemsCollectionMetrics($items);
+        $itemIds = $items->pluck('id')->all();
+
+        // Warehouse distribution
+        $warehouseRows = [];
+        foreach ($items as $item) {
+            $unitMarket = (float)($item->current_price ?? 0);
+            foreach ($item->activeBatches as $batch) {
+                $whId = (int)$batch->warehouse_id;
+                if (!isset($warehouseRows[$whId])) {
+                    $warehouseRows[$whId] = [
+                        'warehouse_id' => $whId,
+                        'warehouse' => $batch->warehouse,
+                        'distinct_item_ids' => [],
+                        'total_units' => 0.0,
+                        'total_cost_value' => 0.0,
+                        'total_market_value' => 0.0,
+                    ];
+                }
+                $rem = (float)$batch->remaining_quantity;
+                $unitBuy = (float)$batch->unit_purchase_price;
+                $effMarket = $unitMarket > 0 ? $unitMarket : $unitBuy;
+
+                $warehouseRows[$whId]['distinct_item_ids'][$item->id] = true;
+                $warehouseRows[$whId]['total_units'] += $rem;
+                $warehouseRows[$whId]['total_cost_value'] += ($rem * $unitBuy);
+                $warehouseRows[$whId]['total_market_value'] += ($rem * $effMarket);
+            }
+        }
+
+        $totalUnitsAllWh = $metrics['total_units_in_stock'];
+        $warehouseDistribution = collect($warehouseRows)->map(function ($row) use ($totalUnitsAllWh) {
+            return [
+                'warehouse_id' => $row['warehouse_id'],
+                'warehouse' => $row['warehouse'],
+                'items_count' => count($row['distinct_item_ids']),
+                'total_units' => $row['total_units'],
+                'total_cost_value' => $row['total_cost_value'],
+                'total_market_value' => $row['total_market_value'],
+                'share_percent' => $totalUnitsAllWh > 0 ? round(($row['total_units'] / $totalUnitsAllWh) * 100, 1) : 0.0,
+            ];
+        })->sortByDesc(fn($r) => ($r['warehouse']?->is_main ? 100000000 : 0) + $r['total_units'])->values();
+
+        // Brand breakdown
+        $brandBreakdown = $items->groupBy(fn($item) => trim((string)$item->brand) !== '' ? trim((string)$item->brand) : 'بدون برند')
+            ->map(function ($group, $brandName) {
+                $m = $this->computeItemsCollectionMetrics($group);
+                return array_merge($m, ['brand' => $brandName]);
+            })
+            ->sortByDesc('total_cost_value')
+            ->values();
+
+        // Subcategory breakdown (only for root categories with children)
+        $subcategoryBreakdown = collect();
+        if ($isRoot && $category->children->isNotEmpty()) {
+            $subcategoryBreakdown = $category->children->map(function ($sub) use ($items) {
+                $subItems = $items->filter(fn($i) => (int)$i->subcategory_id === (int)$sub->id);
+                $m = $this->computeItemsCollectionMetrics($subItems);
+                return array_merge($m, ['subcategory' => $sub]);
+            })->values();
+        }
+
+        // 30-day movement (purchases & consumptions)
+        $sinceDate = now()->subDays(30)->toDateString();
+        $purchasedUnits = 0.0;
+        $purchasedAmount = 0.0;
+        $consumedUnits = 0.0;
+        $consumedCost = 0.0;
+
+        if (!empty($itemIds)) {
+            $purchaseStats = WarehousePurchaseReceiptItem::query()
+                ->whereIn('item_id', $itemIds)
+                ->when($warehouseId, fn($q) => $q->where('warehouse_id', $warehouseId))
+                ->whereHas('purchaseReceipt', fn($q) => $q->where('status', 'registered')->whereDate('purchase_date', '>=', $sinceDate))
+                ->selectRaw('COALESCE(SUM(quantity), 0) as units, COALESCE(SUM(total_price), 0) as amount')
+                ->first();
+
+            $purchasedUnits = (float)($purchaseStats->units ?? 0);
+            $purchasedAmount = (float)($purchaseStats->amount ?? 0);
+
+            $issueStats = WarehouseIssueItem::query()
+                ->whereIn('item_id', $itemIds)
+                ->when($warehouseId, fn($q) => $q->where('warehouse_id', $warehouseId))
+                ->whereHas('document', fn($q) => $q->where('status', 'registered')->whereDate('issue_date', '>=', $sinceDate))
+                ->selectRaw('COALESCE(SUM(quantity), 0) as units, COALESCE(SUM(total_cost), 0) as amount')
+                ->first();
+
+            $consumedUnits = (float)($issueStats->units ?? 0);
+            $consumedCost = (float)($issueStats->amount ?? 0);
+        }
+
+        return [
+            'metrics' => $metrics,
+            'warehouse_distribution' => $warehouseDistribution,
+            'brand_breakdown' => $brandBreakdown,
+            'subcategory_breakdown' => $subcategoryBreakdown,
+            'movement_30d' => [
+                'purchased_units' => $purchasedUnits,
+                'purchased_amount' => $purchasedAmount,
+                'consumed_units' => $consumedUnits,
+                'consumed_cost' => $consumedCost,
+            ],
+        ];
+    }
+
+    /**
+     * Compute aggregate valuation and alert counters from an item collection with loaded activeBatches.
+     */
+    protected function computeItemsCollectionMetrics(iterable $items): array
+    {
+        $totalItems = 0;
+        $activeItems = 0;
+        $inStockItems = 0;
+        $zeroStockItems = 0;
+        $totalUnits = 0.0;
+        $totalCost = 0.0;
+        $totalMarket = 0.0;
+        $criticalCount = 0;
+        $reorderCount = 0;
+
+        foreach ($items as $item) {
+            $totalItems++;
+            if ($item->is_active) {
+                $activeItems++;
+            }
+
+            $batches = $item->activeBatches;
+            $itemStock = 0.0;
+            $itemCost = 0.0;
+
+            foreach ($batches as $batch) {
+                $rem = (float)$batch->remaining_quantity;
+                if ($rem <= 0) {
+                    continue;
+                }
+                $unitBuy = (float)$batch->unit_purchase_price;
+                $itemStock += $rem;
+                $itemCost += ($rem * $unitBuy);
+            }
+
+            if ($itemStock > 0) {
+                $inStockItems++;
+            } else {
+                $zeroStockItems++;
+            }
+
+            $avgBuy = $itemStock > 0 ? ($itemCost / $itemStock) : (float)($item->last_purchase_price ?? 0);
+            $unitMarket = (float)($item->current_price ?? 0) > 0 ? (float)$item->current_price : $avgBuy;
+            $itemMarket = $itemStock * $unitMarket;
+
+            $totalUnits += $itemStock;
+            $totalCost += $itemCost;
+            $totalMarket += $itemMarket;
+
+            $minStock = (float)($item->min_stock ?? 0);
+            $reorderPoint = (float)($item->reorder_point ?? 0);
+            if ($minStock > 0 && $itemStock <= $minStock) {
+                $criticalCount++;
+            } elseif ($reorderPoint > 0 && $itemStock <= $reorderPoint) {
+                $reorderCount++;
+            }
+        }
+
+        $unrealizedProfit = $totalMarket - $totalCost;
+
+        return [
+            'total_items_count' => $totalItems,
+            'active_items_count' => $activeItems,
+            'in_stock_items_count' => $inStockItems,
+            'zero_stock_items_count' => $zeroStockItems,
+            'total_units_in_stock' => $totalUnits,
+            'total_cost_value' => $totalCost,
+            'total_market_value' => $totalMarket,
+            'unrealized_profit' => $unrealizedProfit,
+            'profit_margin_percent' => $totalCost > 0 ? round(($unrealizedProfit / $totalCost) * 100, 1) : 0.0,
+            'critical_stock_count' => $criticalCount,
+            'reorder_stock_count' => $reorderCount,
         ];
     }
 }

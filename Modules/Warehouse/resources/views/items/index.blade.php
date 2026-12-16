@@ -77,7 +77,12 @@
         {{-- Total Items --}}
         <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 sm:p-5 border border-gray-200 dark:border-gray-700/80 flex items-center justify-between shadow-xs">
             <div>
-                <p class="text-[11px] font-bold text-gray-500 dark:text-gray-400">تنوع کالاها</p>
+                <p class="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    تنوع کالاها
+                    @if(!empty($hasActiveFilter))
+                        <span class="text-indigo-600 dark:text-indigo-400">(فیلترشده)</span>
+                    @endif
+                </p>
                 <h3 class="text-lg font-bold text-gray-900 dark:text-white mt-1 font-sans">
                     {{ number_format($metrics['total_items_count']) }} <span class="text-xs font-normal text-gray-400">قلم</span>
                 </h3>
@@ -156,14 +161,16 @@
     </div>
 
     {{-- Filters & Search Toolbar --}}
-    <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700/80 p-4 shadow-xs">
-        <form action="{{ route('admin.warehouse.items.index') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700/80 p-4 shadow-xs space-y-3">
+        <form action="{{ route('admin.warehouse.items.index') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-center gap-2.5">
+            <input type="hidden" name="filtered" value="1">
+
             {{-- Search Text --}}
-            <div class="lg:col-span-2 relative">
+            <div class="sm:col-span-2 lg:flex-1 lg:min-w-[220px] relative">
                 <input type="text"
                        name="search"
                        value="{{ $search }}"
-                       placeholder="جستجو با نام کالا، کد، کد سیستمی، برند، بارکد یا تیپ..."
+                       placeholder="جستجو با نام، کد، کد سیستمی، برند، سایز/مدل یا بارکد..."
                        class="w-full pr-9 pl-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-xs placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-sans">
                 <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -172,17 +179,17 @@
                 </div>
             </div>
 
-            {{-- Category Filter --}}
-            <div>
+            {{-- Category & Subcategory Filter --}}
+            <div class="lg:w-44 shrink-0">
                 <select name="category_id"
                         class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2.5 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     <option value="" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white">همه دسته‌بندی‌ها</option>
                     @foreach($categories as $cat)
-                        <option value="{{ $cat->id }}" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-bold" {{ (string)$categoryId === (string)$cat->id ? 'selected' : '' }}>
+                        <option value="{{ $cat->id }}" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-bold" @selected((string)$categoryId === (string)$cat->id)>
                             {{ $cat->name }}
                         </option>
                         @foreach($cat->children as $sub)
-                            <option value="{{ $sub->id }}" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white" {{ (string)$subcategoryId === (string)$sub->id ? 'selected' : '' }}>
+                            <option value="{{ $sub->id }}" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white" @selected((string)$categoryId === (string)$sub->id || (string)$subcategoryId === (string)$sub->id)>
                                 ↳ {{ $sub->name }}
                             </option>
                         @endforeach
@@ -190,13 +197,26 @@
                 </select>
             </div>
 
+            {{-- Warehouse Filter --}}
+            <div class="lg:w-40 shrink-0">
+                <select name="warehouse_id"
+                        class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2.5 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
+                    <option value="" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white">همه انبارها</option>
+                    @foreach($warehouses as $wh)
+                        <option value="{{ $wh->id }}" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white" @selected((string)$warehouseId === (string)$wh->id)>
+                            {{ $wh->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
             {{-- Brand Filter --}}
-            <div>
+            <div class="lg:w-36 shrink-0">
                 <select name="brand"
                         class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2.5 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                     <option value="" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white">همه برندها</option>
                     @foreach($distinctBrands as $b)
-                        <option value="{{ $b }}" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white" {{ $brand === $b ? 'selected' : '' }}>
+                        <option value="{{ $b }}" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white" @selected($brand === $b)>
                             {{ $b }}
                         </option>
                     @endforeach
@@ -204,31 +224,56 @@
             </div>
 
             {{-- Status Filter --}}
-            <div>
+            <div class="lg:w-40 shrink-0">
                 <select name="status"
                         class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2.5 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
-                    <option value="" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white">همه وضعیت‌های موجودی</option>
-                    <option value="critical" {{ $status === 'critical' ? 'selected' : '' }}>کسری بحرانی</option>
-                    <option value="reorder" {{ $status === 'reorder' ? 'selected' : '' }}>نیاز به سفارش</option>
-                    <option value="adequate" {{ $status === 'adequate' ? 'selected' : '' }}>موجودی مطلوب</option>
+                    <option value="" class="bg-white dark:bg-gray-800 text-gray-900 dark:text-white">همه وضعیت‌ها</option>
+                    <option value="critical" @selected($status === 'critical')>کسری بحرانی</option>
+                    <option value="reorder" @selected($status === 'reorder')>نیاز به سفارش</option>
+                    <option value="adequate" @selected($status === 'adequate')>موجودی مطلوب</option>
+                    <option value="zero" @selected($status === 'zero')>ناموجود (صفر)</option>
                 </select>
             </div>
 
             {{-- Actions --}}
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
                 <button type="submit"
-                        class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-xs">
+                        class="flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-xs whitespace-nowrap">
                     اعمال فیلتر
                 </button>
-                @if($search || $categoryId || $subcategoryId || $brand || $status || $warehouseId)
-                    <a href="{{ route('admin.warehouse.items.index') }}"
-                       class="px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700/80 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300 font-bold text-xs transition-colors shrink-0"
-                       title="حذف فیلترها">
+                @if(!empty($hasActiveFilter) || request()->filled('page'))
+                    <a href="{{ route('admin.warehouse.items.index', ['reset' => 1]) }}"
+                       class="px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700/80 dark:hover:bg-gray-600 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors shrink-0"
+                       title="پاک‌سازی فیلترها و بازگشت به صفحه اول">
                         ✕
                     </a>
                 @endif
             </div>
         </form>
+
+        @if(!empty($selectedCategoryModel))
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-gray-100 dark:border-gray-700/80 text-xs">
+                <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                    <span>دسته فعال:</span>
+                    <strong class="text-gray-900 dark:text-white">{{ $selectedCategoryModel->full_name }}</strong>
+                    @if($selectedCategoryModel->code)
+                        <span class="text-[11px] text-slate-600 dark:text-slate-300 dir-ltr">({{ $selectedCategoryModel->code }})</span>
+                    @endif
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <a href="{{ route('admin.warehouse.categories.show', $selectedCategoryModel) }}"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 font-bold transition-colors">
+                        آمار و مدیریت کامل این دسته
+                    </a>
+                    <a href="{{ route('admin.warehouse.categories.show-pdf', array_filter(['category' => $selectedCategoryModel->id, 'warehouse_id' => $warehouseId, 'brand' => $brand, 'status' => $status, 'search' => $search])) }}"
+                       target="_blank"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-slate-700 dark:text-slate-200 font-bold transition-colors">
+                        خروجی رسمی PDF این دسته
+                    </a>
+                </div>
+            </div>
+        @endif
     </div>
 
     {{-- Items Table Card --}}
@@ -368,7 +413,7 @@
                                             </svg>
                                         </a>
 
-                                        <a href="{{ route('admin.warehouse.items.edit', $item) }}"
+                                        <a href="{{ route('admin.warehouse.items.edit', ['item' => $item, 'return_to' => 'index']) }}"
                                            class="p-2 rounded-xl text-gray-400 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 hover:bg-indigo-50/60 dark:hover:bg-indigo-500/15 transition-colors"
                                            title="ویرایش کالا">
                                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -662,28 +707,41 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                     </svg>
                 </div>
-                <h3 class="text-sm font-bold text-gray-900 dark:text-white">هنوز کالایی در انبار تعریف نشده است</h3>
-                <p class="text-xs text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
-                    می‌توانید کالاها را به‌صورت دستی تعریف کنید یا فایل اکسل را درون‌ریزی نمایید.
-                </p>
-                <div class="flex items-center justify-center gap-2 pt-2">
-                    <a href="{{ route('admin.warehouse.opening-stocks.index') }}"
-               class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-bold text-xs transition-all shadow-xs no-underline">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
-                </svg>
-                موجودی اول دوره
-            </a>
+                @if(!empty($hasActiveFilter))
+                    <h3 class="text-sm font-bold text-gray-900 dark:text-white">هیچ کالایی مطابق فیلترهای انتخابی یافت نشد</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 max-w-sm mx-auto">
+                        می‌توانید فیلترها را تغییر دهید یا با پاک‌سازی فیلترها تمام کالاها را مشاهده کنید.
+                    </p>
+                    <div class="flex items-center justify-center gap-2 pt-2">
+                        <a href="{{ route('admin.warehouse.items.index', ['reset' => 1]) }}"
+                           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm">
+                            حذف فیلترها و نمایش همه کالاها
+                        </a>
+                    </div>
+                @else
+                    <h3 class="text-sm font-bold text-gray-900 dark:text-white">هنوز کالایی در انبار تعریف نشده است</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 max-w-sm mx-auto">
+                        می‌توانید کالاها را به‌صورت دستی تعریف کنید یا فایل اکسل را درون‌ریزی نمایید.
+                    </p>
+                    <div class="flex items-center justify-center gap-2 pt-2">
+                        <a href="{{ route('admin.warehouse.opening-stocks.index') }}"
+                           class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-bold text-xs transition-all shadow-xs no-underline">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
+                            </svg>
+                            موجودی اول دوره
+                        </a>
 
-            <a href="{{ route('admin.warehouse.items.import.form') }}"
-                       class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-200 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-xs transition-colors">
-                        درون‌ریزی فایل اکسل
-                    </a>
-                    <a href="{{ route('admin.warehouse.items.create') }}"
-                       class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm">
-                        + تعریف اولین کالا
-                    </a>
-                </div>
+                        <a href="{{ route('admin.warehouse.items.import.form') }}"
+                           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-200 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-xs transition-colors">
+                            درون‌ریزی فایل اکسل
+                        </a>
+                        <a href="{{ route('admin.warehouse.items.create') }}"
+                           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm">
+                            + تعریف اولین کالا
+                        </a>
+                    </div>
+                @endif
             </div>
         @endif
     </div>

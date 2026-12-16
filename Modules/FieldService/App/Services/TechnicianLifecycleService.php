@@ -24,8 +24,8 @@ class TechnicianLifecycleService
     {
         // 1. Resolve names
         $nameParts = explode(' ', trim($user->name ?? ''), 2);
-        $firstName = !empty($data['first_name']) ? trim($data['first_name']) : ($nameParts[0] ?? 'تکنسین');
-        $lastName  = !empty($data['last_name']) ? trim($data['last_name']) : ($nameParts[1] ?? 'فنی');
+        $firstName = !empty($data['first_name']) ? trim($data['first_name']) : ($nameParts[0] ?: 'تکنسین');
+        $lastName  = array_key_exists('last_name', $data) ? trim((string) $data['last_name']) : ($nameParts[1] ?? '');
         $mobile    = !empty($data['mobile']) ? trim($data['mobile']) : ($user->mobile ?? '');
 
         // 2. Province and City normalization using Core App\Helpers\ProvinceCity

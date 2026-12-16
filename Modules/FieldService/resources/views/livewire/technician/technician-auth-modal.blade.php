@@ -214,21 +214,6 @@
                 {{-- ============================================================= --}}
                 @if($step === 3)
                 <div class="space-y-4" x-transition.opacity.duration.250ms>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">نام <span class="text-rose-500">*</span></label>
-                            <input type="text" wire:model="firstName" placeholder="مثال: رضا"
-                                   class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
-                            @error('firstName') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">نام خانوادگی <span class="text-rose-500">*</span></label>
-                            <input type="text" wire:model="lastName" placeholder="مثال: حسینی"
-                                   class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
-                            @error('lastName') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                    </div>
-
                     @if($registerFields->isNotEmpty())
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                             @foreach($registerFields as $field)

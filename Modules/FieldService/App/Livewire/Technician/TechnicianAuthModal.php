@@ -41,8 +41,6 @@ class TechnicianAuthModal extends Component
     public bool $isPhoneVerified = false;
 
     // Step 3: Registration details (harmonized with /admin/custom-fields show_in_register)
-    public string $firstName = '';
-    public string $lastName = '';
     public string $province = 'مازندران';
     public string $city = 'بابل';
     public array $customFields = [];
@@ -253,9 +251,7 @@ class TechnicianAuthModal extends Component
             // Guard: If user does not exist in `users` table, force transition to registration
             if (!$user) {
                 $this->authFlow = 'register';
-                $this->step = 3;
-                $this->successMessage = 'شماره همراه شما با موفقیت تایید شد. لطفاً اطلاعات ثبت‌نام را وارد فرمایید.';
-                return;
+                return $this->proceedAfterOtpRegistration();
             }
 
             // Ensure Spatie role
@@ -287,7 +283,19 @@ class TechnicianAuthModal extends Component
             return $this->redirect(route('fieldservice.technician'), navigate: false);
         }
 
-        // New applicant registration flow: Proceed to Step 3 (Personal & Location Info)
+        // New applicant registration flow
+        return $this->proceedAfterOtpRegistration();
+    }
+
+    protected function proceedAfterOtpRegistration()
+    {
+        $registerFields = TechnicianCustomFieldsHelper::getFields('register');
+
+        // If Step 3 has no custom fields configured, skip Step 3 and redirect directly to /fieldservice/technician
+        if ($registerFields->isEmpty()) {
+            return $this->finalizeRegistration($registerFields, true);
+        }
+
         $this->step = 3;
         $this->successMessage = 'شماره همراه شما با موفقیت تایید شد. لطفاً اطلاعات ثبت‌نام را وارد فرمایید.';
     }
@@ -309,17 +317,25 @@ class TechnicianAuthModal extends Component
         $registerFields = TechnicianCustomFieldsHelper::getFields('register');
         $dynamic = TechnicianCustomFieldsHelper::buildValidation($registerFields, [], false);
 
-        $rules = array_merge([
-            'firstName' => 'required|string|max:100',
-            'lastName'  => 'required|string|max:100',
-        ], $dynamic['rules']);
+        if (!empty($dynamic['rules'])) {
+            $this->validate($dynamic['rules'], $dynamic['messages']);
+        }
 
-        $messages = array_merge([
-            'firstName.required' => 'وارد کردن نام الزامی است.',
-            'lastName.required'  => 'وارد کردن نام خانوادگی الزامی است.',
-        ], $dynamic['messages']);
+        return $this->finalizeRegistration($registerFields, false);
+    }
 
-        $this->validate($rules, $messages);
+    protected function finalizeRegistration($registerFields, bool $redirectDirectlyToPortal = false)
+    {
+
+        $customFullName = trim((string) preg_replace('/\s+/u', ' ', (string) ($this->customFields['full_name'] ?? $this->customFields['name'] ?? '')));
+        if ($customFullName !== '') {
+            $nameParts = explode(' ', $customFullName, 2);
+            $firstName = $nameParts[0] ?: 'تکنسین';
+            $lastName  = $nameParts[1] ?? '';
+        } else {
+            $firstName = 'تکنسین';
+            $lastName  = 'فنی';
+        }
 
         $provinceVal = !empty($this->customFields['province']) ? (string) $this->customFields['province'] : $this->province;
         $cityVal     = !empty($this->customFields['city']) ? (string) $this->customFields['city'] : $this->city;
@@ -341,8 +357,8 @@ class TechnicianAuthModal extends Component
 
         // Create technician with INACTIVE status initially until verification in /user/profile is submitted
         $tech = TechnicianLifecycleService::createDirectTechnician([
-            'first_name'            => $this->firstName,
-            'last_name'             => $this->lastName,
+            'first_name'            => $firstName,
+            'last_name'             => $lastName,
             'mobile'                => $this->phone,
             'national_code'         => $nationalCodeVal,
             'shaba_number'          => $formattedShaba,
@@ -376,8 +392,11 @@ class TechnicianAuthModal extends Component
 
         $this->isOpen = false;
 
-        // If verification/profile is still needed, restrict & redirect to /user/profile
+        // If verification/profile is still needed, restrict & redirect unless skipping empty Step 3 directly to portal
         if (TechnicianCustomFieldsHelper::needsVerification($user, $tech)) {
+            if ($redirectDirectlyToPortal) {
+                return $this->redirect(route('fieldservice.technician'), navigate: false);
+            }
             session()->flash('warning', 'ثبت‌نام شما انجام شد. لطفاً اطلاعات احراز هویت و تخصص‌های خود را در این صفحه تکمیل فرمایید.');
             return $this->redirect(url('/user/profile'), navigate: false);
         }
@@ -407,7 +426,7 @@ class TechnicianAuthModal extends Component
                 ['mobile' => $this->phone],
                 [
                     'role_id'       => $techRole?->id,
-                    'name'          => trim("{$this->firstName} {$this->lastName}"),
+                    'name'          => $customFullName !== '' ? $customFullName : $user->name,
                     'email'         => $user->email,
                     'mobile'        => $this->phone,
                     'password'      => $user->password,
