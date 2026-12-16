@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\User\DashboardController as UserDashboardController;
 use Modules\Properties\Entities\PropertyAttribute;
@@ -106,3 +107,11 @@ Route::middleware(['web', 'guest'])->prefix('login')->name('login.')->group(func
 });
 
 Route::get('/ping', function() { return 'pong-crm'; });
+
+// Progressive Web App (PWA) routes
+Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
+Route::get('/pwa/launch', [PwaController::class, 'launch'])->name('pwa.launch');
+Route::get('/pwa/icons/{variant}.png', [PwaController::class, 'icon'])
+    ->where('variant', 'icon-192|icon-512|maskable-192|maskable-512|apple-touch-icon')
+    ->name('pwa.icon');
+Route::get('/offline', [PwaController::class, 'offline'])->name('pwa.offline');

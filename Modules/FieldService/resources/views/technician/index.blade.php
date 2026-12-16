@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $platformName ?? 'سامانه هوشمند خدمات فنی' }} | کنسول سفیران و تکنسین‌ها</title>
+    @include('partials.pwa-head')
     
     {{-- Anti-FOUC Early Theme Script --}}
     <script>
@@ -194,7 +195,7 @@
         });
 
         // Core Technician App Controller (Defined globally so Alpine evaluates it immediately in <head>)
-        window.technicianAppHandler = function(config, technician, activeMission, availableMissions, todayStats, activeCategories, techSkills, displayAvatarUrl = null, hasOwnAvatar = false) {
+        window.technicianAppHandler = function(config, technician, activeMission, availableMissions, todayStats, activeCategories, techSkills, displayAvatarUrl = null, hasOwnAvatar = false, countdownEndAtMs = null, serverNowMs = null) {
             return {
                 config: config || {},
                 technician: technician || null,
@@ -205,6 +206,16 @@
                 techSkills: techSkills || [],
                 displayAvatarUrl: displayAvatarUrl || null,
                 hasOwnAvatar: !!hasOwnAvatar,
+                countdownEndAtMs: countdownEndAtMs ? Number(countdownEndAtMs) : null,
+                clockOffsetMs: serverNowMs ? (Number(serverNowMs) - Date.now()) : 0,
+                countdown: {
+                    active: false,
+                    days: '00',
+                    hours: '00',
+                    minutes: '00',
+                    seconds: '00',
+                    timer: null,
+                },
                 sheetExpanded: (!(!technician || !technician.is_online)),
                 sheetHeight: 56,
                 statsModalOpen: false,
@@ -364,6 +375,8 @@
                     } else if (this.technician && this.technician.is_online && this.availableMissions && this.availableMissions.length > 0) {
                         this.renderAvailableMissionsMarkers();
                     }
+
+                    this.startCountdown();
 
                     // Window Events from Livewire
                     window.addEventListener('mission-accepted', (e) => {
@@ -1095,6 +1108,44 @@
                         window.Livewire.dispatch('toggle-technician-online');
                     }
                 },
+
+                startCountdown() {
+                    const update = () => {
+                        if (!this.countdownEndAtMs) {
+                            this.countdown.active = false;
+                            return false;
+                        }
+                        const nowMs = Date.now() + this.clockOffsetMs;
+                        const diffMs = this.countdownEndAtMs - nowMs;
+                        if (diffMs <= 0) {
+                            this.countdown.active = false;
+                            if (this.countdown.timer) {
+                                clearInterval(this.countdown.timer);
+                                this.countdown.timer = null;
+                            }
+                            return false;
+                        }
+                        const totalSeconds = Math.floor(diffMs / 1000);
+                        const days = Math.floor(totalSeconds / 86400);
+                        const hours = Math.floor((totalSeconds % 86400) / 3600);
+                        const minutes = Math.floor((totalSeconds % 3600) / 60);
+                        const seconds = totalSeconds % 60;
+                        this.countdown.days = String(days).padStart(2, '0');
+                        this.countdown.hours = String(hours).padStart(2, '0');
+                        this.countdown.minutes = String(minutes).padStart(2, '0');
+                        this.countdown.seconds = String(seconds).padStart(2, '0');
+                        this.countdown.active = true;
+                        return true;
+                    };
+
+                    if (this.countdown.timer) {
+                        clearInterval(this.countdown.timer);
+                        this.countdown.timer = null;
+                    }
+                    if (update()) {
+                        this.countdown.timer = setInterval(update, 1000);
+                    }
+                },
             };
         };
 
@@ -1108,7 +1159,7 @@
     </script>
 </head>
 <body class="h-dvh w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans selection:bg-indigo-600 selection:text-white select-none relative"
-      x-data="technicianAppHandler(@js($mapConfig), @js($technician), @js($activeMission), @js($availableMissions), @js($todayStats), @js($activeCategories ?? []), @js($techSkills ?? []), @js($technicianDisplayAvatarUrl ?? null), @js(!empty($technicianAvatarUrl)))"
+      x-data="technicianAppHandler(@js($mapConfig), @js($technician), @js($activeMission), @js($availableMissions), @js($todayStats), @js($activeCategories ?? []), @js($techSkills ?? []), @js($technicianDisplayAvatarUrl ?? null), @js(!empty($technicianAvatarUrl)), @js($countdownEndAtMs ?? null), @js($serverNowMs ?? null))"
       x-init="initMap()">
 
     {{-- ========================================================================= --}}
@@ -1236,6 +1287,14 @@
                             <span>{{ ($technician && \Modules\FieldService\App\Support\TechnicianCustomFieldsHelper::isTechnicianOnly(auth()->user())) ? 'پنل کاری من' : 'پنل مدیریت CRM' }}</span>
                         </a>
 
+                        <button type="button"
+                                x-show="!(window.__agPwa && window.__agPwa.isStandalone)"
+                                @click="menuOpen = false; window.__agPwa ? window.__agPwa.promptInstall() : window.dispatchEvent(new CustomEvent('open-pwa-install'));"
+                                class="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-500/15 text-xs text-indigo-600 dark:text-indigo-300 transition text-right font-bold cursor-pointer">
+                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+                            <span>نصب وب‌اپلیکیشن</span>
+                        </button>
+
                         @if($technician)
                         <button type="button" @click="statsModalOpen = true; menuOpen = false;"
                                 class="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 transition text-right font-bold">
@@ -1351,10 +1410,29 @@
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- 3. FLOATING GPS (BOTTOM-RIGHT) & MOBILE DUTY TOGGLE (BOTTOM-LEFT)         --}}
+    {{-- 3. FLOATING KOMAK-YAR + GPS (BOTTOM-RIGHT) & COUNTDOWN + DUTY (LEFT)     --}}
     {{-- ========================================================================= --}}
     <div :style="{ bottom: (sheetHeight + 20) + 'px' }"
-         class="fixed right-4 sm:right-6 lg:!bottom-6 z-20 transition-[bottom] duration-200 ease-out">
+         class="fixed right-4 sm:right-6 lg:!bottom-6 z-20 flex flex-col items-start gap-2.5 transition-[bottom] duration-200 ease-out">
+        {{-- دکمه کمک یار (خاموش / به‌زودی) --}}
+        <button type="button"
+                disabled
+                aria-disabled="true"
+                title="سرویس کمک‌یار به‌زودی فعال می‌شود"
+                class="relative px-3 h-11 sm:h-12 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md shadow-md dark:shadow-xl border border-slate-200/90 dark:border-slate-800 flex items-center gap-2 text-slate-400 dark:text-slate-400 cursor-not-allowed opacity-85 select-none font-sans">
+            <span class="absolute -top-2 left-2 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 leading-none">
+                به‌زودی
+            </span>
+            <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span class="text-xs font-bold whitespace-nowrap">کمک یار</span>
+        </button>
+
+        {{-- دکمه موقعیت زنده (GPS) --}}
         <button type="button" @click="centerOnTechnician()" title="موقعیت زنده من (GPS)" :class="isLocating ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400 animate-pulse' : (followGps ? 'border-indigo-500/70 text-indigo-600 dark:text-indigo-400' : 'text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400')" class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl border border-slate-200/90 dark:border-slate-800 flex items-center justify-center transition-all active:scale-95">
             <svg class="w-5 h-5 sm:w-6 sm:h-6" :class="isLocating ? 'animate-spin' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"></circle>
@@ -1363,14 +1441,41 @@
         </button>
     </div>
 
-    @if($technician)
     <div :style="{ bottom: (sheetHeight + 20) + 'px' }"
-         class="fixed left-4 z-20 sm:hidden transition-[bottom] duration-200 ease-out">
-        <div class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl rounded-full p-1 border border-slate-200/90 dark:border-slate-800 flex items-center">
+         class="fixed left-4 sm:left-6 lg:!bottom-6 lg:left-auto lg:right-44 z-20 flex flex-col items-end gap-2 transition-[bottom] duration-200 ease-out">
+        {{-- تایمر شمارش معکوس تا ۱ اسفند --}}
+        <div x-show="countdown.active" x-cloak
+             aria-label="شمارش معکوس تا ۱ اسفند"
+             class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl rounded-2xl p-1.5 sm:p-2 border border-indigo-200/80 dark:border-indigo-500/30 font-sans select-none">
+            <div dir="ltr" class="flex items-center gap-1 sm:gap-1.5">
+                <div class="min-w-[34px] sm:min-w-[40px] px-1.5 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/80 flex flex-col items-center justify-center">
+                    <span x-text="countdown.days" class="text-xs sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">روز</span>
+                </div>
+                <span class="text-xs font-bold text-slate-400 dark:text-slate-500">:</span>
+                <div class="min-w-[34px] sm:min-w-[40px] px-1.5 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/80 flex flex-col items-center justify-center">
+                    <span x-text="countdown.hours" class="text-xs sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">ساعت</span>
+                </div>
+                <span class="text-xs font-bold text-slate-400 dark:text-slate-500">:</span>
+                <div class="min-w-[34px] sm:min-w-[40px] px-1.5 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/80 flex flex-col items-center justify-center">
+                    <span x-text="countdown.minutes" class="text-xs sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">دقیقه</span>
+                </div>
+                <span class="text-xs font-bold text-slate-400 dark:text-slate-500">:</span>
+                <div class="min-w-[34px] sm:min-w-[40px] px-1.5 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/80 flex flex-col items-center justify-center">
+                    <span x-text="countdown.seconds" class="text-xs sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">ثانیه</span>
+                </div>
+            </div>
+        </div>
+
+        @if($technician)
+        <div class="sm:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl rounded-full p-1 border border-slate-200/90 dark:border-slate-800 flex items-center">
             @livewire('fieldservice::technician-duty-toggle', ['technicianId' => $technician->id])
         </div>
+        @endif
     </div>
-    @endif
 
     {{-- ========================================================================= --}}
     {{-- 4. FLOATING BOTTOM SHEET: MISSION CONSOLE (SWIPEABLE & COLLAPSIBLE)       --}}
@@ -1587,6 +1692,7 @@
     @else
         @livewire('fieldservice::technician-auth-modal', ['autoOpen' => false, 'allowClose' => true])
     @endif
+    @include('partials.pwa-install-prompt')
     @livewireScripts
 </body>
 </html>

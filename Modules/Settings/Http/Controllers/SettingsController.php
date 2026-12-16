@@ -164,6 +164,10 @@ class SettingsController extends Controller
             $contentEntities = ContentEntity::where('is_active', true)->get();
         }
 
+        $pwaService = app(\App\Services\PwaAssetService::class);
+        $pwaStartUrlOptions = $pwaService->getAvailableStartUrlOptions();
+        $pwaConfig = $pwaService->getConfig();
+
         return view('settings::index', compact(
             'settings',
             'banks',
@@ -176,7 +180,9 @@ class SettingsController extends Controller
             'apiKeys',
             'propertyStatuses',
             'propertyCategories',
-            'bookingCategories'
+            'bookingCategories',
+            'pwaStartUrlOptions',
+            'pwaConfig'
         ));
     }
 
@@ -185,6 +191,7 @@ class SettingsController extends Controller
         $request->validate([
             'identity_seal_signature' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120',
             'app_logo' => 'nullable|image|mimes:png,jpg,jpeg,webp,svg|max:5120',
+            'pwa_icon' => 'nullable|image|mimes:png,jpg,jpeg,webp,svg|max:5120',
         ], [
             'identity_seal_signature.image' => 'فایل انتخاب‌شده برای مهر و امضا باید یک تصویر معتبر باشد.',
             'identity_seal_signature.mimes' => 'فرمت تصویر مهر و امضا باید یکی از png, jpg, jpeg, webp باشد.',
@@ -192,6 +199,9 @@ class SettingsController extends Controller
             'app_logo.image' => 'فایل انتخاب‌شده برای لوگو باید یک تصویر معتبر باشد.',
             'app_logo.mimes' => 'فرمت تصویر لوگو باید یکی از png, jpg, jpeg, webp, svg باشد.',
             'app_logo.max' => 'حجم تصویر لوگو نباید بیشتر از ۵ مگابایت باشد.',
+            'pwa_icon.image' => 'فایل انتخاب‌شده برای آیکون وب‌اپلیکیشن باید یک تصویر معتبر باشد.',
+            'pwa_icon.mimes' => 'فرمت آیکون وب‌اپلیکیشن باید یکی از png, jpg, jpeg, webp, svg باشد.',
+            'pwa_icon.max' => 'حجم آیکون وب‌اپلیکیشن نباید بیشتر از ۵ مگابایت باشد.',
         ]);
 
         $activeTab = $request->input('active_tab');
@@ -201,6 +211,9 @@ class SettingsController extends Controller
 
         $this->handleAppLogoUpload($request);
         unset($data['app_logo']);
+
+        $this->handleSettingFileUpload($request, 'pwa_icon');
+        unset($data['pwa_icon']);
 
         $nullableArrayKeys = [
             'installment_types',
@@ -246,6 +259,27 @@ class SettingsController extends Controller
                 // اگر ورود پیامکی غیرفعال باشد، ورود با رمز عبور اجباراً فعال باقی می‌ماند
                 $data['auth_password_enabled'] = ($data['auth_sms_enabled'] === '1') ? '0' : '1';
             }
+        }
+
+        if ($activeTab === 'pwa') {
+            if (!$request->has('pwa_enabled')) {
+                $data['pwa_enabled'] = '0';
+            }
+            if (!$request->has('pwa_install_prompt_enabled')) {
+                $data['pwa_install_prompt_enabled'] = '0';
+            }
+            if (!empty($data['pwa_custom_start_url'])) {
+                $customUrl = trim((string) $data['pwa_custom_start_url']);
+                $data['pwa_custom_start_url'] = str_starts_with($customUrl, 'http')
+                    ? '/'
+                    : '/' . ltrim($customUrl, '/');
+            }
+            if ($request->boolean('pwa_remove_icon')) {
+                $oldPwaIcon = Setting::where('key', 'pwa_icon')->value('value');
+                $this->deleteOldSettingFile($oldPwaIcon);
+                $data['pwa_icon'] = '';
+            }
+            unset($data['pwa_remove_icon']);
         }
 
         // Validate installment types before processing
@@ -340,6 +374,10 @@ class SettingsController extends Controller
                 ['key' => $key],
                 ['value' => $value]
             );
+        }
+
+        if ($activeTab === 'pwa' || $request->hasFile('app_logo') || $request->hasFile('pwa_icon')) {
+            app(\App\Services\PwaAssetService::class)->clearGeneratedIcons();
         }
 
         $redirect = redirect()->route('settings.index')->with('success', 'تنظیمات با موفقیت ذخیره شد.');

@@ -1,0 +1,103 @@
+@php
+    $__pwaConfig = app(\App\Services\PwaAssetService::class)->getConfig();
+@endphp
+
+@if(!empty($__pwaConfig['enabled']))
+    <link rel="manifest" href="{{ route('pwa.manifest') }}">
+    <meta name="theme-color" content="{{ $__pwaConfig['theme_color'] }}" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="{{ $__pwaConfig['background_color'] }}" media="(prefers-color-scheme: dark)">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="{{ $__pwaConfig['short_name'] }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ route('pwa.icon', ['variant' => 'apple-touch-icon', 'v' => $__pwaConfig['icon_version']]) }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ route('pwa.icon', ['variant' => 'icon-192', 'v' => $__pwaConfig['icon_version']]) }}">
+
+    <script>
+        (() => {
+            if (window.__agPwaInitialized) return;
+            window.__agPwaInitialized = true;
+
+            const ua = navigator.userAgent || '';
+            const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            const isInApp = /Instagram|Telegram|FBAN|FBAV|WhatsApp|Line|Twitter/i.test(ua);
+            const isIosSafari = isIos && /Safari/i.test(ua) && !/CriOS|FxiOS|OPiOS|EdgiOS/i.test(ua) && !isInApp;
+
+            window.__agPwa = {
+                promptEnabled: @json((bool) $__pwaConfig['prompt_enabled']),
+                appName: @json($__pwaConfig['short_name']),
+                iconUrl: @json(route('pwa.icon', ['variant' => 'icon-192', 'v' => $__pwaConfig['icon_version']])),
+                isIos,
+                isIosSafari,
+                isInApp,
+                isStandalone,
+                deferredPrompt: null,
+                waitingWorker: null,
+                async promptInstall() {
+                    if (this.deferredPrompt) {
+                        this.deferredPrompt.prompt();
+                        try {
+                            const choice = await this.deferredPrompt.userChoice;
+                            if (choice && choice.outcome === 'accepted') {
+                                this.deferredPrompt = null;
+                                window.dispatchEvent(new CustomEvent('pwa-installed'));
+                                return true;
+                            }
+                        } catch (e) {}
+                        return false;
+                    }
+                    window.dispatchEvent(new CustomEvent('open-pwa-install'));
+                    return false;
+                },
+                applyUpdate() {
+                    if (this.waitingWorker) {
+                        this.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+                    }
+                },
+            };
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                window.__agPwa.deferredPrompt = e;
+                window.dispatchEvent(new CustomEvent('pwa-prompt-ready'));
+            });
+
+            window.addEventListener('appinstalled', () => {
+                window.__agPwa.deferredPrompt = null;
+                window.__agPwa.isStandalone = true;
+                window.dispatchEvent(new CustomEvent('pwa-installed'));
+            });
+
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+                        .then((reg) => {
+                            if (reg.waiting) {
+                                window.__agPwa.waitingWorker = reg.waiting;
+                                window.dispatchEvent(new CustomEvent('pwa-update-available'));
+                            }
+                            reg.addEventListener('updatefound', () => {
+                                const newWorker = reg.installing;
+                                if (!newWorker) return;
+                                newWorker.addEventListener('statechange', () => {
+                                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                        window.__agPwa.waitingWorker = newWorker;
+                                        window.dispatchEvent(new CustomEvent('pwa-update-available'));
+                                    }
+                                });
+                            });
+                        })
+                        .catch(() => {});
+
+                    let refreshing = false;
+                    navigator.serviceWorker.addEventListener('controllerchange', () => {
+                        if (refreshing) return;
+                        refreshing = true;
+                        window.location.reload();
+                    });
+                });
+            }
+        })();
+    </script>
+@endif

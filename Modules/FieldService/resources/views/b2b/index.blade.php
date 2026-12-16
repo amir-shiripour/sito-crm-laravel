@@ -2,8 +2,9 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>پرتال سازمانی B2B مدیران ساختمان و فروشگاه‌های همکار | {{ $platformName ?? 'خدمات فنی' }}</title>
+    @include('partials.pwa-head')
     
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
@@ -62,6 +63,7 @@
         </main>
     </div>
 
+    @include('partials.pwa-install-prompt')
     @livewireScripts
 </body>
 </html>

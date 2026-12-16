@@ -233,6 +233,19 @@
                 </div>
                 کلیدهای ارتباطی (API)
             </button>
+            <button type="button" @click="activeTab = 'pwa'"
+                    :class="activeTab === 'pwa' ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 font-bold shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800/50'"
+                    class="flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all duration-200 text-sm">
+                <div
+                    :class="activeTab === 'pwa' ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-800/50 dark:text-indigo-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
+                    class="p-1 rounded-lg transition-colors">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                    </svg>
+                </div>
+                وب‌اپلیکیشن (PWA)
+            </button>
         </div>
 
         {{-- فرم تنظیمات عمومی سیستم --}}
@@ -1128,6 +1141,9 @@
                          x-transition:enter-end="opacity-100 translate-y-0" class="space-y-8">
                         @include('settings::partials.menu-manager')
                     </div>
+
+                    {{-- تب تنظیمات وب‌اپلیکیشن (PWA) --}}
+                    @include('settings::partials.pwa_settings')
 
                 </div> {{-- پایان پنل‌ها --}}
 

@@ -2,7 +2,7 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="rtl">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     @if(function_exists('is_panel_indexing_blocked') && is_panel_indexing_blocked())
@@ -11,6 +11,7 @@
     @endif
 
     <title>{{ config('app.name', 'Laravel') }}</title>
+    @include('partials.pwa-head')
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,6 +31,7 @@
 @else
     {{ $slot ?? '' }}
 @endif
+@include('partials.pwa-install-prompt')
 @livewireScripts
 @livewireScriptConfig
 </body>
