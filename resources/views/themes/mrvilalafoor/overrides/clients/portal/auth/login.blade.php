@@ -683,6 +683,7 @@
                                      <div class="relative">
                                          <input type="{{ $usernameInputTypeOtp }}"
                                                 x-model="otp.username"
+                                                @keydown.enter.prevent="sendOtp()"
                                                 autocomplete="username"
                                                 class="block w-full rounded-xl border-gray-200 bg-gray-50 py-3 pl-10 pr-4 text-sm text-gray-900
                                                        placeholder-gray-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20
@@ -730,7 +731,9 @@
                                     <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">کد پیامکی</label>
                                     <div class="relative">
                                         <input type="text"
+                                               x-ref="otpCodeInput"
                                                x-model="otp.code"
+                                               @keydown.enter.prevent="verifyOtp()"
                                                inputmode="numeric"
                                                autocomplete="one-time-code"
                                                class="block w-full rounded-xl border-[#ECECEE] bg-[#F7F8F9] py-3 pl-10 pr-4 text-sm text-zinc-900
@@ -864,6 +867,16 @@
                                         .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
                                 },
 
+                                async fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+                                    const controller = new AbortController();
+                                    const timerId = setTimeout(() => controller.abort(), timeoutMs);
+                                    try {
+                                        return await fetch(url, { ...options, signal: controller.signal });
+                                    } finally {
+                                        clearTimeout(timerId);
+                                    }
+                                },
+
                                 async sendOtp() {
                                     this.clearAlert();
 
@@ -882,7 +895,7 @@
                                     this.otp.loading = true;
 
                                     try {
-                                        const res = await fetch(this.otpSendUrl, {
+                                        const res = await this.fetchWithTimeout(this.otpSendUrl, {
                                             method: 'POST',
                                             headers: {
                                                 'Content-Type': 'application/json',
@@ -898,7 +911,7 @@
                                             // اگر سرور resend_in داد، تایمر را ست کن
                                             if (json.resend_in) this.startResendTimer(json.resend_in);
 
-                                            this.setAlert('error', json.message || 'خطا در ارسال کد');
+                                            this.setAlert('error', json.message || 'خطا در ارسال کد تایید. لطفاً مجدداً تلاش کنید.');
                                             return;
                                         }
 
@@ -909,8 +922,16 @@
                                         // اولویت: resend_in از سرور
                                         this.startResendTimer(json.resend_in || cfg.otpResendIn || 60);
 
+                                        this.$nextTick(() => {
+                                            if (this.$refs.otpCodeInput) {
+                                                this.$refs.otpCodeInput.focus();
+                                            }
+                                        });
+
                                     } catch (e) {
-                                        this.setAlert('error', 'خطای شبکه در ارسال کد');
+                                        this.setAlert('error', e && e.name === 'AbortError'
+                                            ? 'پاسخ‌گویی سرور با تأخیر مواجه شد. لطفاً مجدداً تلاش کنید.'
+                                            : 'خطای ارتباطی در ارسال کد. لطفاً مجدداً تلاش کنید.');
                                     } finally {
                                         this.otp.loading = false;
                                     }
@@ -945,7 +966,7 @@
                                     this.otp.loading = true;
 
                                     try {
-                                        const res = await fetch(this.otpVerifyUrl, {
+                                        const res = await this.fetchWithTimeout(this.otpVerifyUrl, {
                                             method: 'POST',
                                             headers: {
                                                 'Content-Type': 'application/json',
@@ -969,7 +990,9 @@
                                         }
 
                                     } catch (e) {
-                                        this.setAlert('error', 'خطای شبکه در تایید کد');
+                                        this.setAlert('error', e && e.name === 'AbortError'
+                                            ? 'پاسخ‌گویی سرور با تأخیر مواجه شد. لطفاً مجدداً تلاش کنید.'
+                                            : 'خطای ارتباطی در تایید کد. لطفاً مجدداً تلاش کنید.');
                                     } finally {
                                         this.otp.loading = false;
                                     }

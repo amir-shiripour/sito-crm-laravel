@@ -300,8 +300,20 @@ class ClientAuthController extends Controller
             ], 429);
         }
 
-        // تولید کد
+        // تولید کد و ثبت فوری در جدول sms_otps پیش از ارسال (جلوگیری از Race Condition)
         $code = (string) random_int(10 ** ($otpLength - 1), (10 ** $otpLength) - 1);
+
+        SmsOtp::create([
+            'phone'      => $phone,
+            'code'       => $code,
+            'context'    => $context,
+            'client_id'  => $client ? $client->id : null,
+            'expires_at' => now()->addMinutes($otpTtl),
+            'meta'       => [
+                'username'        => $client ? $client->username : $phone,
+                'is_registration' => $isRegister,
+            ],
+        ]);
 
         // پترن OTP کلاینت از تنظیمات SMS (آخرین رکورد)
         $patternId = null;
@@ -311,37 +323,32 @@ class ClientAuthController extends Controller
         }
 
         $options = [
-            'type'        => SmsMessage::TYPE_OTP,
-            'related_type'=> 'CLIENT',
-            'related_id'  => $client ? $client->id : null,
-            'meta'        => [
+            'type'         => SmsMessage::TYPE_OTP,
+            'related_type' => 'CLIENT',
+            'related_id'   => $client ? $client->id : null,
+            'async'        => (bool) config('sms.otp.async', true),
+            'meta'         => [
                 'context' => $context,
                 'otp'     => $code,
             ],
         ];
 
-        // اگر پترن ست شده → ارسال پترنی (ReplaceToken = [code])
-        if (!empty($patternId)) {
-            $sms->sendPattern($phone, (string) $patternId, [$code], $options);
-        } else {
-            // بدون پترن → متن ساده
-            $sms->sendText($phone, "کد ورود شما: {$code}", $options);
+        // ارسال بدون مسدود کردن پاسخ HTTP کلاینت و بدون افشای خطاهای مدیریتی/درگاه به کاربر نهایی
+        try {
+            if (!empty($patternId)) {
+                $sms->sendPattern($phone, (string) $patternId, [$code], $options);
+            } else {
+                $sms->sendText($phone, "کد ورود شما: {$code}", $options);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('[ClientAuthController] OTP dispatch error: ' . $e->getMessage(), [
+                'phone'     => $phone,
+                'client_id' => $client?->id,
+            ]);
         }
 
-        SmsOtp::create([
-            'phone'      => $phone,
-            'code'       => $code,
-            'context'    => $context,
-            'client_id'  => $client ? $client->id : null,
-            'expires_at' => now()->addMinutes($otpTtl),
-            'meta'       => [
-                'username' => $client ? $client->username : $phone,
-                'is_registration' => $isRegister,
-            ],
-        ]);
-
         return response()->json([
-            'success' => true,
+            'success'    => true,
             'expires_in' => $otpTtl * 60,
             'resend_in'  => $otpResendInterval,
         ]);
