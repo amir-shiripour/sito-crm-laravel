@@ -8,6 +8,9 @@
     $propCover = $booking->property?->primary_image_url ?? $booking->property?->primaryImage?->image_url ?? asset('assets/images/placeholder.jpg');
     $canConfirm = ($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT);
     $canConfirmPayment = $canConfirmPayment ?? false;
+    $canReplyBooking = $canReplyBooking ?? false;
+    $guestInitialNote = $booking->guest_notes;
+    $systemLogs = $booking->system_logs;
 @endphp
 
 @section('content')
@@ -210,10 +213,149 @@
                 </div>
             </div>
 
-            @if(!empty($booking->notes) || !empty($booking->guest_notes))
-                <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 border border-gray-100 dark:border-gray-700 text-xs font-bold space-y-1">
-                    <span class="text-gray-400 block">پیام و یادداشت ثبت شده توسط مهمان:</span>
-                    <p class="text-gray-700 dark:text-gray-300 leading-relaxed font-sans whitespace-pre-line">{{ $booking->notes ?: $booking->guest_notes }}</p>
+            {{-- بخش پیام‌های مهمان و پاسخ میزبان / مدیر --}}
+            @php
+                $canReplyHere = $canReplyBooking && $canOperate;
+            @endphp
+            <div id="booking-messages-section" class="bg-white dark:bg-gray-800 rounded-3xl p-5 sm:p-6 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-4">
+                <div class="flex items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                    <h3 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                        پیام‌های مهمان و پاسخ میزبان / مدیریت
+                    </h3>
+                    <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        قابل مشاهده توسط مهمان در پورتال
+                    </span>
+                </div>
+
+                <div class="space-y-3">
+                    @if(!empty($guestInitialNote))
+                        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-gray-900/70 border border-slate-200/80 dark:border-gray-700 space-y-1.5">
+                            <div class="flex items-center justify-between gap-2 text-[11px]">
+                                <span class="font-black text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-gray-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold">مهمان</span>
+                                    <span>پیام ثبت‌شده هنگام رزرو</span>
+                                </span>
+                                <span class="text-slate-600 dark:text-slate-300">
+                                    {{ CalendarUtils::convertNumbers(jdate($booking->created_at)->format('Y/m/d H:i')) }}
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line font-sans">{{ $guestInitialNote }}</p>
+                        </div>
+                    @endif
+
+                    @forelse($booking->messages as $msg)
+                        @php
+                            $isStaff = $msg->isFromStaff();
+                        @endphp
+                        <div class="p-3.5 rounded-2xl border space-y-1.5 {{ $isStaff ? 'bg-indigo-50/70 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30' : 'bg-slate-50 dark:bg-gray-900/70 border-slate-200/80 dark:border-gray-700' }}">
+                            <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold {{ $isStaff ? 'bg-indigo-600 text-white dark:bg-indigo-500/30 dark:text-indigo-200' : 'bg-slate-200/80 dark:bg-gray-800 text-slate-700 dark:text-slate-200' }}">
+                                        {{ $msg->sender_role_label }}
+                                    </span>
+                                    <span class="font-black text-gray-900 dark:text-white">{{ $msg->sender_name ?: $msg->sender_role_label }}</span>
+                                </div>
+                                <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                                    <span>{{ CalendarUtils::convertNumbers(jdate($msg->created_at)->format('Y/m/d H:i')) }}</span>
+                                    @if($isStaff)
+                                        <span class="text-[10px] {{ $msg->read_at ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-600 dark:text-slate-300' }}">
+                                            {{ $msg->read_at ? '✓ مشاهده شده توسط مهمان' : 'در انتظار مشاهده مهمان' }}
+                                        </span>
+                                    @endif
+                                </div>
+                            </div>
+                            <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line font-sans">{{ $msg->body }}</p>
+                        </div>
+                    @empty
+                        @if(empty($guestInitialNote))
+                            <p class="text-xs text-slate-600 dark:text-slate-300 py-2">
+                                هنوز پیامی از طرف مهمان ثبت نشده است. در صورت نیاز می‌توانید پیامی برای مهمان ارسال کنید تا در پورتال خود ببیند.
+                            </p>
+                        @endif
+                    @endforelse
+                </div>
+
+                @if($canReplyHere)
+                    <form method="POST" action="{{ route('user.properties.bookings.reply', $booking->id) }}" class="pt-3 border-t border-gray-100 dark:border-gray-700/60 space-y-3">
+                        @csrf
+                        <div>
+                            <label for="booking-reply-body" class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                                ارسال پاسخ به مهمان (نمایش در پورتال مشتری)
+                            </label>
+                            <textarea id="booking-reply-body"
+                                      name="body"
+                                      rows="3"
+                                      required
+                                      placeholder="پاسخ یا هماهنگی‌های لازم جهت تحویل اقامتگاه را بنویسید..."
+                                      class="w-full rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/80 p-3 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-indigo-500 focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-indigo-500/20 transition font-sans resize-y">{{ old('body') }}</textarea>
+                            @error('body')
+                                <p class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="flex justify-end">
+                            <button type="submit"
+                                    class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition shadow-sm shadow-indigo-600/20 flex items-center gap-2 cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                <span>ارسال پاسخ به مهمان</span>
+                            </button>
+                        </div>
+                    </form>
+                @else
+                    <div class="pt-2 border-t border-gray-100 dark:border-gray-700/60 text-[11px] text-slate-600 dark:text-slate-300">
+                        حساب شما مجوز ارسال پاسخ به پیام‌های رزرو را ندارد.
+                    </div>
+                @endif
+            </div>
+
+            {{-- کارت مجزای یادداشت‌ها و تاریخچه سیستمی رزرو (گزارش درگاه، تأیید دستی، رد فیش و...) --}}
+            @if(!empty($systemLogs))
+                <div class="bg-white dark:bg-gray-800 rounded-3xl p-5 sm:p-6 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-3.5">
+                    <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                        <h3 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            یادداشت‌ها و تاریخچه سیستمی رزرو
+                        </h3>
+                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">گزارش‌های تراکنش و وضعیت</span>
+                    </div>
+                    <div class="space-y-2.5">
+                        @foreach($systemLogs as $log)
+                            @php
+                                $logType = $log['type'] ?? 'system';
+                                $dotClass = match($logType) {
+                                    'payment', 'completed' => 'bg-emerald-500',
+                                    'receipt_rejected', 'rejected', 'cancelled' => 'bg-rose-500',
+                                    'approval', 'created', 'checked_in' => 'bg-indigo-500',
+                                    default => 'bg-slate-400',
+                                };
+                                $formattedTime = null;
+                                if (!empty($log['created_at'])) {
+                                    try {
+                                        $formattedTime = CalendarUtils::convertNumbers(jdate($log['created_at'])->format('Y/m/d H:i'));
+                                    } catch (\Throwable $e) {
+                                        $formattedTime = $log['created_at'];
+                                    }
+                                }
+                            @endphp
+                            <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-gray-50/80 dark:bg-gray-900/60 border border-gray-200/70 dark:border-gray-700/70 text-xs">
+                                <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ $dotClass }}"></span>
+                                <div class="flex-1 space-y-1">
+                                    <p class="font-bold text-slate-700 dark:text-slate-200 leading-relaxed font-sans">{{ $log['message'] ?? '' }}</p>
+                                    <div class="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                        @if(!empty($log['actor_name']))
+                                            <span>ثبت‌کننده: {{ $log['actor_name'] }}</span>
+                                        @endif
+                                        @if(!empty($log['actor_name']) && $formattedTime)
+                                            <span>&bull;</span>
+                                        @endif
+                                        @if($formattedTime)
+                                            <span>{{ $formattedTime }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
             @endif
 

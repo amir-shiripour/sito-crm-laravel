@@ -13,7 +13,7 @@
         [x-cloak] { display: none !important; }
     </style>
 </head>
-<body class="min-h-screen bg-slate-900 text-slate-100 font-sans selection:bg-sky-500 selection:text-white flex flex-col items-center py-3 px-2 sm:py-6">
+<body class="min-h-screen bg-slate-900 text-slate-100 font-sans selection:bg-sky-500 selection:text-white flex flex-col items-center py-3 px-2 sm:py-6 pt-safe pb-safe">
 
     {{-- Switcher Bar --}}
     <div class="mb-4 flex flex-wrap items-center justify-center gap-1.5 bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-2xl px-3 py-1.5 shadow-xl z-50 text-xs">

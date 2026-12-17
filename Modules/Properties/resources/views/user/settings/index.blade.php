@@ -994,6 +994,32 @@
 
                     {{-- زیرمجموعه اجاره روزانه --}}
                     <div x-show="rentalEnabled" x-transition class="space-y-4 pt-2">
+                        {{-- تنظیم مهلت پرداخت صورت‌حساب رزرو (لغو خودکار در صورت عدم پرداخت) --}}
+                        <div class="p-4 rounded-2xl border border-gray-200/80 dark:border-gray-700/60 bg-white/70 dark:bg-gray-800/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div class="space-y-1">
+                                <span class="text-xs font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                                    <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    مهلت پرداخت صورت‌حساب رزرو (دقیقه)
+                                </span>
+                                <span class="block text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                    پس از تأیید درخواست توسط میزبان (یا ثبت رزرو آنی)، تایمر شمارش معکوس برای مهمان فعال می‌شود و در صورت عدم پرداخت تا پایان این زمان، رزرو به‌طور خودکار منقضی و لغو می‌گردد. (پیش‌فرض: ۲۰ دقیقه)
+                                </span>
+                            </div>
+                            <div class="w-full sm:w-44 shrink-0">
+                                <div class="relative">
+                                    <input type="number"
+                                           name="rental_payment_deadline_minutes"
+                                           value="{{ $rental_payment_deadline_minutes ?? 20 }}"
+                                           min="1"
+                                           max="10080"
+                                           step="1"
+                                           class="{{ $inputClass }} text-center font-sans font-bold pl-12"
+                                           placeholder="20">
+                                    <span class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-[11px] text-slate-500 dark:text-slate-400 font-sans">دقیقه</span>
+                                </div>
+                            </div>
+                        </div>
+
                         {{-- امکانات و فیلدهای فرم اقامتگاه (اجاره روزانه) --}}
                         <div class="p-4 rounded-2xl border border-gray-200/80 dark:border-gray-700/60 bg-white/70 dark:bg-gray-800/70 space-y-3">
                             <div class="flex items-center gap-2 pb-2 border-b border-gray-100 dark:border-gray-700/60">

@@ -147,6 +147,28 @@
             will-change: transform;
             transform: translateZ(0);
         }
+
+        /* iOS Standalone PWA Safe Area Offsets */
+        .top-safe-header {
+            top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+        }
+        .top-safe-banner {
+            top: calc(env(safe-area-inset-top, 0px) + 4.25rem);
+        }
+        .top-safe-toast {
+            top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+        }
+        @media (min-width: 640px) {
+            .top-safe-header {
+                top: calc(env(safe-area-inset-top, 0px) + 1rem);
+            }
+            .top-safe-banner {
+                top: calc(env(safe-area-inset-top, 0px) + 5rem);
+            }
+            .top-safe-toast {
+                top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
+            }
+        }
     </style>
 
     {{-- Leaflet Global Map Variables & Unproxied Instances --}}
@@ -219,6 +241,7 @@
                 sheetExpanded: (!(!technician || !technician.is_online)),
                 sheetHeight: 56,
                 statsModalOpen: false,
+                isIosDevice: (/iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)),
                 isDark: document.documentElement.classList.contains('dark'),
                 isLocating: false,
                 followGps: true,
@@ -345,10 +368,9 @@
                     // Render initial technician marker
                     this.renderTechnicianMarker(techLat, techLng);
 
-                    // Start continuous live GPS tracking only when technician is logged in
+                    // Start live GPS tracking safely without triggering an unrequested iOS silent block on initial load
                     if (this.technician && this.technician.id) {
-                        this.acquireGpsLocation(true);
-                        this.startLiveGpsTracking();
+                        this.initSafeGpsOnLoad();
                     }
 
                     // Track actual bottom sheet height so floating buttons always sit cleanly above it
@@ -627,32 +649,67 @@
                     }
                 },
 
+                async initSafeGpsOnLoad() {
+                    if (!navigator.geolocation || window.isSecureContext === false) return;
+
+                    let alreadyGranted = false;
+                    try {
+                        alreadyGranted = localStorage.getItem('fs_gps_granted') === '1';
+                    } catch (e) {}
+
+                    if (navigator.permissions && navigator.permissions.query) {
+                        try {
+                            const status = await navigator.permissions.query({ name: 'geolocation' });
+                            if (status.state === 'granted') {
+                                this.acquireGpsLocation(true);
+                                this.startLiveGpsTracking();
+                                return;
+                            }
+                            if (status.state === 'denied') {
+                                return;
+                            }
+                        } catch (e) {}
+                    }
+
+                    // On iOS Safari/WebApp, wait for a user tap (GPS button / Online) unless already granted previously
+                    if (this.isIosDevice && !alreadyGranted) {
+                        return;
+                    }
+
+                    this.acquireGpsLocation(true);
+                    this.startLiveGpsTracking();
+                },
+
                 // Acquire Real GPS Location of Technician (with desktop low-accuracy + IP fallback)
                 acquireGpsLocation(silent = false, allowLowAccuracyFallback = true) {
                     if (!navigator.geolocation) {
-                        this.fallbackIpGps(silent, 'مرورگر فاقد GPS است؛ موقعیت تقریبی از شبکه دریافت شد.');
+                        this.fallbackIpGps(silent, 'این مرورگر از موقعیت‌یاب پشتیبانی نمی‌کند؛ محدوده تقریبی نمایش داده شد.');
                         return;
                     }
 
                     if (window.isSecureContext === false) {
-                        this.fallbackIpGps(silent, 'برای GPS دقیق اتصال امن (HTTPS) لازم است؛ موقعیت تقریبی نمایش داده شد.');
+                        this.fallbackIpGps(silent, 'برای استفاده از موقعیت‌یاب دقیق، سایت باید با آدرس امن (HTTPS) باز شود.');
                         return;
                     }
 
                     this.isLocating = true;
                     const options = allowLowAccuracyFallback
-                        ? { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
-                        : { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 };
+                        ? { enableHighAccuracy: true, timeout: 7000, maximumAge: 15000 }
+                        : { enableHighAccuracy: false, timeout: 9000, maximumAge: 120000 };
 
                     navigator.geolocation.getCurrentPosition(
                         async (pos) => {
                             this.isLocating = false;
+                            try { localStorage.setItem('fs_gps_granted', '1'); } catch (e) {}
                             const lat = Number(pos.coords.latitude.toFixed(6));
                             const lng = Number(pos.coords.longitude.toFixed(6));
                             const accuracy = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
                             const bearing = Number.isFinite(pos.coords.heading) ? pos.coords.heading : null;
                             const speed = Number.isFinite(pos.coords.speed) ? pos.coords.speed : null;
                             await this.applyGpsCoordinates(lat, lng, accuracy, bearing, speed, true);
+                            if (gpsWatchId === null) {
+                                this.startLiveGpsTracking();
+                            }
                         },
                         (err) => {
                             // On desktop browsers without hardware GPS, high-accuracy often fails with POSITION_UNAVAILABLE (2) or TIMEOUT (3)
@@ -662,12 +719,14 @@
                             }
 
                             this.isLocating = false;
-                            console.warn('GPS location error:', err.code, err.message);
+                            if (err.code === 1) {
+                                try { localStorage.removeItem('fs_gps_granted'); } catch (e) {}
+                            }
                             if (!silent) {
                                 if (err.code === 1) {
-                                    this.fallbackIpGps(false, 'مجوز Location در مرورگر مسدود است؛ لطفاً از نوار آدرس دسترسی را تأیید کنید.');
+                                    this.fallbackIpGps(false, 'دسترسی به موقعیت مکانی در گوشی مسدود است.');
                                 } else {
-                                    this.fallbackIpGps(false, 'GPS دقیق دریافت نشد (تنظیمات Location سیستم‌عامل را بررسی کنید)؛ موقعیت تقریبی نمایش داده شد.');
+                                    this.fallbackIpGps(false, 'موقعیت دقیق یافت نشد؛ از روشن بودن GPS گوشی مطمئن شوید. موقعیت تقریبی نمایش داده شد.');
                                 }
                             }
                         },
@@ -1079,11 +1138,8 @@
                     if (this.technician && this.technician.lat && this.technician.lng) {
                         rawTechMap.setView([this.technician.lat, this.technician.lng], 15, { animate: true });
                     }
-                    // Refresh GPS location accurately and restart live watch if needed
+                    // Refresh GPS location accurately on user tap
                     this.acquireGpsLocation(false);
-                    if (gpsWatchId === null) {
-                        this.startLiveGpsTracking();
-                    }
                 },
 
                 centerOnRoute(destLat, destLng) {
@@ -1170,7 +1226,7 @@
     {{-- ========================================================================= --}}
     {{-- 2. MODERN FLAT APP HEADER (MINIMAL, BALANCED & RESPONSIVE)               --}}
     {{-- ========================================================================= --}}
-    <header class="fixed top-2 inset-x-2 sm:top-4 sm:inset-x-6 z-40 pointer-events-none">
+    <header class="fixed top-safe-header inset-x-2 sm:inset-x-6 z-40 pointer-events-none">
         <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
             
             {{-- Right: Technician Name & Rating (Tap to open Today's Stats) --}}
@@ -1334,7 +1390,7 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 -translate-y-3"
-         class="fixed top-18 sm:top-20 inset-x-3 sm:inset-x-0 z-20 pointer-events-none flex justify-center">
+         class="fixed top-safe-banner inset-x-3 sm:inset-x-0 z-20 pointer-events-none flex justify-center">
         <div class="pointer-events-auto max-w-md w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-slate-800 dark:text-white rounded-2xl p-2 sm:p-2.5 shadow-md dark:shadow-xl border border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-2.5 font-sans">
             <div class="flex items-center gap-2 min-w-0 pr-1">
                 <span class="relative flex h-3 w-3 shrink-0">
@@ -1396,7 +1452,7 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 -translate-y-4"
-         class="fixed top-20 sm:top-24 inset-x-4 z-50 pointer-events-none flex justify-center font-sans">
+         class="fixed top-safe-toast inset-x-4 z-50 pointer-events-none flex justify-center font-sans">
         <div class="pointer-events-auto max-w-md w-full rounded-2xl px-4 py-3 shadow-2xl border backdrop-blur-md flex items-center justify-between gap-3 text-xs font-bold"
              :class="{
                  'bg-amber-50/95 dark:bg-amber-950/95 border-amber-300 dark:border-amber-600/50 text-amber-900 dark:text-amber-200': toast.type === 'warning',
@@ -1482,10 +1538,10 @@
     {{-- ========================================================================= --}}
     <section class="fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:left-6 lg:right-auto lg:w-[480px] pointer-events-none transition-all duration-300 ease-out">
         <div x-ref="sheetCard"
-             class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col transition-all duration-300 ease-out"
+             class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col pb-safe lg:pb-0 transition-all duration-300 ease-out"
              :class="{
                  'h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': sheetExpanded,
-                 'h-14 max-h-14 lg:h-14 lg:max-h-14': !sheetExpanded
+                 'h-auto lg:h-14 lg:max-h-14': !sheetExpanded
              }"
              @touchstart="handleTouchStart($event)"
              @touchmove="handleTouchMove($event)"

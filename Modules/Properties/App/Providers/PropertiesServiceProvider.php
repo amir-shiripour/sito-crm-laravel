@@ -32,6 +32,12 @@ class PropertiesServiceProvider extends ServiceProvider
         if (BaseModuleInstaller::isInstalled($this->moduleName)) {
             $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/Migrations'));
         }
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                \Modules\Properties\Console\Commands\ExpireOverdueRentalBookings::class,
+            ]);
+        }
     }
 
     /**

@@ -191,7 +191,7 @@
             @endforeach
         @endif
     "
-        class="fixed right-3 top-3 z-[99999] w-80 max-w-[90vw] space-y-2" style="z-index: 99999">
+        class="fixed right-3 z-[99999] w-80 max-w-[90vw] space-y-2" style="z-index: 99999; top: calc(env(safe-area-inset-top, 0px) + 0.75rem);">
         <template x-for="item in items" :key="item.id">
             <div
                 x-show="true"

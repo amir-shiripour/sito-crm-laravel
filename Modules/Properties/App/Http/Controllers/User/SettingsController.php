@@ -102,6 +102,13 @@ class SettingsController extends Controller
         $rental_pending_host_can_create = PropertySetting::get('rental_pending_host_can_create', 0);
         $rental_redirect_host_to_dashboard = PropertySetting::get('rental_redirect_host_to_dashboard', 1);
         $rental_default_commission = PropertySetting::get('rental_default_commission', 10);
+        $rental_payment_deadline_minutes = PropertySetting::get('rental_payment_deadline_minutes');
+        if ($rental_payment_deadline_minutes === null || $rental_payment_deadline_minutes === '') {
+            $legacyHours = PropertySetting::get('rental_payment_deadline_hours');
+            $rental_payment_deadline_minutes = ($legacyHours !== null && $legacyHours !== '' && (int) $legacyHours > 0)
+                ? ((int) $legacyHours * 60)
+                : 20;
+        }
         $rental_property_types = Property::getRentalPropertyTypes();
 
         // Settlement Rules Settings
@@ -255,6 +262,7 @@ class SettingsController extends Controller
             'rental_pending_host_can_create',
             'rental_redirect_host_to_dashboard',
             'rental_default_commission',
+            'rental_payment_deadline_minutes',
             'rental_settlement_rules_title',
             'rental_settlement_rules',
             'rental_host_tips_enabled',
@@ -325,6 +333,7 @@ class SettingsController extends Controller
             'map_service' => 'required|in:leaflet,map_ir',
             'map_ir_api_key' => 'nullable|string',
             'map_boundary_scope' => 'required|in:iran,custom_provinces',
+            'rental_payment_deadline_minutes' => 'nullable|integer|min:1|max:10080',
             'map_selected_provinces' => 'nullable|array',
             'map_selected_provinces.*' => 'string',
             'rental_mode_enabled' => 'nullable|boolean',
@@ -446,6 +455,10 @@ class SettingsController extends Controller
         PropertySetting::set('rental_pending_host_can_create', $request->has('rental_pending_host_can_create') ? 1 : 0);
         PropertySetting::set('rental_redirect_host_to_dashboard', $request->has('rental_redirect_host_to_dashboard') ? 1 : 0);
         PropertySetting::set('rental_default_commission', $request->input('rental_default_commission', 10));
+
+        $deadlineMinutes = (int) $request->input('rental_payment_deadline_minutes', 20);
+        $deadlineMinutes = max(1, min(10080, $deadlineMinutes));
+        PropertySetting::set('rental_payment_deadline_minutes', $deadlineMinutes);
 
         // Save Settlement Rules Settings
         if ($request->has('rental_settlement_rules_title')) {

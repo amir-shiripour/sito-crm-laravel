@@ -154,9 +154,16 @@
                             </div>
 
                             <div class="flex flex-col items-end gap-2">
-                                <span class="px-3 py-1 rounded-xl text-xs font-bold {{ $badge['class'] ?? 'bg-gray-100 text-gray-700' }}">
-                                    {{ $badge['label'] ?? 'نامشخص' }}
-                                </span>
+                                <div class="flex items-center gap-1.5 flex-wrap justify-end">
+                                    @if(($booking->unread_replies_count ?? 0) > 0)
+                                        <span class="px-2.5 py-1 rounded-xl text-[11px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
+                                            {{ CalendarUtils::convertNumbers($booking->unread_replies_count) }} پاسخ جدید
+                                        </span>
+                                    @endif
+                                    <span class="px-3 py-1 rounded-xl text-xs font-bold {{ $badge['class'] ?? 'bg-gray-100 text-gray-700' }}">
+                                        {{ $badge['label'] ?? 'نامشخص' }}
+                                    </span>
+                                </div>
                                 <a href="{{ $showUrl }}" class="text-xs font-black text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
                                     <span>مشاهده جزئیات رزرو</span>
                                     <svg class="w-3.5 h-3.5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>

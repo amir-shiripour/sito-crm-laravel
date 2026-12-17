@@ -1,5 +1,5 @@
 {{-- admin/partials/topbar.blade.php --}}
-<header class="sticky top-0 z-30 bg-white/70 dark:bg-[#070a13]/60 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800/60 transition-all duration-300">
+<header class="sticky top-0 z-30 pt-safe bg-white/70 dark:bg-[#070a13]/60 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800/60 transition-all duration-300">
     <div class="h-18 px-4 sm:px-6 lg:px-8 flex items-center justify-between py-3">
         <div class="flex items-center gap-4">
             <button class="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-all focus:outline-none focus:ring-0"
