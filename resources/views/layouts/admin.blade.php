@@ -32,7 +32,7 @@
                    x-transition:enter="transition ease-out duration-300"
                    x-transition:enter-start="-translate-x-full opacity-0"
                    x-transition:enter-end="translate-x-0 opacity-100"
-                   class="fixed z-50 top-0 bottom-0 start-0 w-72 pt-safe pb-safe bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-0 lg:hidden shadow-2xl">
+                   class="fixed z-50 top-0 bottom-0 start-0 w-72 pt-safe bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-0 lg:hidden shadow-2xl">
                 @include('admin.partials.sidebar')
             </aside>
 

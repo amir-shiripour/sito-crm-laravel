@@ -93,7 +93,7 @@
          x-transition:enter="transition ease-out duration-200"
          x-transition:enter-start="opacity-0 -translate-y-3"
          x-transition:enter-end="opacity-100 translate-y-0"
-         style="top: calc(env(safe-area-inset-top, 0px) + 0.75rem);"
+         style="top: calc(env(safe-area-inset-top, 0px) + 1rem);"
          class="fixed inset-x-3 sm:inset-x-auto sm:left-4 z-[70] flex justify-center sm:justify-start pointer-events-none">
         <div class="pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-indigo-200 dark:border-indigo-500/30 shadow-xl text-xs">
             <span class="text-slate-700 dark:text-slate-200 font-bold">نسخه جدید برنامه آماده است</span>
@@ -112,7 +112,7 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 translate-y-4"
-         class="fixed bottom-4 inset-x-3 sm:left-6 sm:right-auto sm:w-[370px] z-[60] pb-safe pointer-events-none">
+         class="fixed bottom-4 inset-x-3 sm:left-6 sm:right-auto sm:w-[370px] z-[60] pointer-events-none">
         <div class="pointer-events-auto rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-2xl p-3 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <div class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 p-1 shrink-0 overflow-hidden">
@@ -146,7 +146,7 @@
              x-transition:enter="transition ease-out duration-200"
              x-transition:enter-start="opacity-0 translate-y-4 scale-95"
              x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-             class="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 space-y-5 pb-safe">
+             class="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 space-y-5">
 
             <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div class="flex items-center gap-3">

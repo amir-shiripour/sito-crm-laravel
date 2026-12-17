@@ -383,7 +383,7 @@ Quill.js Editor Custom Styles (Professional RTL & Dark Mode)
 
 /* iOS / Android PWA Safe Area Utilities */
 .pt-safe {
-    padding-top: env(safe-area-inset-top);
+    padding-top: calc(env(safe-area-inset-top, 0px) * 1.2);
 }
 .pb-safe {
     padding-bottom: env(safe-area-inset-bottom);
