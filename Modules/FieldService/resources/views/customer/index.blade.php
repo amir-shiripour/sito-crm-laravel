@@ -134,7 +134,7 @@
     {{-- ========================================================================= --}}
     {{-- 3. FLOATING TOP HEADER: EXACT SNAPP TRIPLE FLOATING CONTROLS (RTL ORDER)   --}}
     {{-- ========================================================================= --}}
-    <header style="top: calc(env(safe-area-inset-top, 0px) + 1.25rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
+    <header style="top: calc(env(safe-area-inset-top, 0px) + 1.5rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
         <div class="max-w-md mx-auto flex items-center justify-between gap-2">
             
             {{-- Element 1 (Right in RTL): Saved Addresses OR Back/Map Center Toggle --}}

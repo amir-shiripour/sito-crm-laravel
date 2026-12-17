@@ -150,23 +150,23 @@
 
         /* iOS Standalone PWA Safe Area Offsets */
         .top-safe-header {
-            top: calc(env(safe-area-inset-top, 0px) + 1rem);
+            top: calc(env(safe-area-inset-top, 0px) + 1.65rem);
         }
         .top-safe-banner {
-            top: calc(env(safe-area-inset-top, 0px) + 4.75rem);
+            top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
         }
         .top-safe-toast {
-            top: calc(env(safe-area-inset-top, 0px) + 5rem);
+            top: calc(env(safe-area-inset-top, 0px) + 5.75rem);
         }
         @media (min-width: 640px) {
             .top-safe-header {
-                top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+                top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
             }
             .top-safe-banner {
-                top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
+                top: calc(env(safe-area-inset-top, 0px) + 5.75rem);
             }
             .top-safe-toast {
-                top: calc(env(safe-area-inset-top, 0px) + 5.75rem);
+                top: calc(env(safe-area-inset-top, 0px) + 6rem);
             }
         }
     </style>
@@ -239,7 +239,7 @@
                     timer: null,
                 },
                 sheetExpanded: (!(!technician || !technician.is_online)),
-                sheetHeight: 56,
+                sheetHeight: 76,
                 statsModalOpen: false,
                 isIosDevice: (/iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)),
                 isDark: document.documentElement.classList.contains('dark'),
@@ -1541,29 +1541,29 @@
              class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col transition-all duration-300 ease-out"
              :class="{
                  'h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': sheetExpanded,
-                 'h-14 max-h-14 lg:h-14 lg:max-h-14': !sheetExpanded
+                 'h-[76px] max-h-[76px] lg:h-[76px] lg:max-h-[76px]': !sheetExpanded
              }"
              @touchstart="handleTouchStart($event)"
              @touchmove="handleTouchMove($event)"
              @touchend="handleTouchEnd()">
 
             {{-- Peek Bar: Mobile Drag Handle & Summary Row --}}
-            <div @click="toggleSheet()" class="px-4 py-2 cursor-pointer flex flex-col justify-between h-14 select-none border-b border-slate-100 dark:border-slate-900">
+            <div @click="toggleSheet()" class="px-5 py-3 cursor-pointer flex flex-col justify-between h-[76px] select-none border-b border-slate-100 dark:border-slate-900">
                 {{-- Handle Bar --}}
-                <div class="flex justify-center -mt-0.5">
-                    <span class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 hover:bg-slate-400 dark:hover:bg-slate-600 transition-colors"></span>
+                <div class="flex justify-center">
+                    <span class="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 hover:bg-slate-400 dark:hover:bg-slate-600 transition-colors"></span>
                 </div>
 
                 {{-- Compact Peek Bar Content --}}
                 <div class="flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-2 min-w-0">
+                    <div class="flex items-center gap-2.5 min-w-0">
                         {{-- 1. Active Assigned Mission Case --}}
                         <template x-if="hasActiveMission">
-                            <div class="flex items-center gap-2 min-w-0">
+                            <div class="flex items-center gap-2.5 min-w-0">
                                 <span class="w-2.5 h-2.5 rounded-full bg-indigo-600 dark:bg-indigo-500 animate-pulse shrink-0"></span>
                                 <div class="min-w-0">
-                                    <div class="text-xs font-bold text-slate-800 dark:text-white truncate" x-text="'ماموریت فعال: ' + activeMissionTitle"></div>
-                                    <div class="text-[10px] text-indigo-600 dark:text-indigo-400 truncate font-bold flex items-center gap-1.5">
+                                    <div class="text-sm font-bold text-slate-800 dark:text-white truncate" x-text="'ماموریت فعال: ' + activeMissionTitle"></div>
+                                    <div class="text-[11px] text-indigo-600 dark:text-indigo-400 truncate font-bold flex items-center gap-1.5">
                                         <span x-text="activeMissionStatus"></span>
                                         <span x-show="activeMissionEta" class="text-emerald-600 dark:text-emerald-400 font-bold" x-text="'• ' + activeMissionEta"></span>
                                     </div>
@@ -1573,13 +1573,13 @@
 
                         {{-- 2. No Active Mission --}}
                         <template x-if="!hasActiveMission">
-                            <div class="flex items-center gap-2 min-w-0">
-                                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="isOffline ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'"></span>
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-3 h-3 rounded-full shrink-0" :class="isOffline ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'"></span>
                                 <div class="min-w-0">
-                                    <div class="text-xs font-bold text-slate-800 dark:text-white truncate"
+                                    <div class="text-[13px] font-extrabold text-slate-800 dark:text-white truncate"
                                          x-text="isOffline ? 'آفلاین' : 'سفارش‌های جدید'">
                                     </div>
-                                    <div x-show="isOffline" class="text-[10px] text-amber-600 dark:text-amber-400 font-bold truncate">
+                                    <div x-show="isOffline" class="text-[11px] text-amber-600 dark:text-amber-400 font-bold truncate">
                                         جهت دریافت سفارش، وضعیت را آنلاین کنید
                                     </div>
                                 </div>
@@ -1590,17 +1590,17 @@
                     <div class="flex items-center gap-2 shrink-0">
                         <template x-if="hasActiveMission && activeMissionCustomerPhone">
                             <a :href="'tel:' + activeMissionCustomerPhone" @click.stop
-                               class="w-8 h-8 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center text-xs shadow-md transition active:scale-95"
+                               class="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center text-xs shadow-md transition active:scale-95"
                                title="تماس با مشتری">
-                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
                                 </svg>
                             </a>
                         </template>
                         <button type="button" @click.stop="toggleSheet()"
-                                class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1 active:scale-95 border border-slate-200 dark:border-slate-700">
+                                class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 active:scale-95 border border-slate-200 dark:border-slate-700">
                             <span x-text="sheetExpanded ? 'بستن' : 'مشاهده'"></span>
-                            <svg class="w-3 h-3 transition-transform duration-200" :class="sheetExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                            <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="sheetExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
                         </button>
                     </div>
                 </div>
