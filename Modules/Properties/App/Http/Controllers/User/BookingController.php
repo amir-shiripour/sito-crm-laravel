@@ -5,6 +5,7 @@ namespace Modules\Properties\App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Modules\Properties\Entities\PropertyRentalBooking;
+use Modules\Properties\Entities\PropertyRentalBookingMessage;
 use Modules\Properties\Entities\PropertyHost;
 use Modules\Properties\Entities\PropertySetting;
 use Modules\Properties\Services\RentalBookingService;
@@ -31,6 +32,11 @@ class BookingController extends Controller
         $canConfirmPayment = $user->hasRole(['super-admin', 'admin'])
             || $user->can('properties.bookings.confirm_payment');
 
+        $canReplyBooking = $user->hasRole(['super-admin', 'admin'])
+            || $user->can('properties.bookings.reply')
+            || $user->can('properties.bookings.manage')
+            || $user->can('properties.manage');
+
         $canManageAll = $user->hasRole(['super-admin', 'admin'])
             || $user->can('properties.manage')
             || $user->can('properties.bookings.manage')
@@ -42,7 +48,7 @@ class BookingController extends Controller
             abort(403, 'شما دسترسی لازم برای مشاهده و مدیریت رزرواسیون را ندارید.');
         }
 
-        return [$user, $canManageAll, $host, $canConfirmPayment];
+        return [$user, $canManageAll, $host, $canConfirmPayment, $canReplyBooking];
     }
 
     /**
@@ -205,18 +211,27 @@ class BookingController extends Controller
      */
     public function show(PropertyRentalBooking $booking)
     {
-        [$user, $canManageAll, $host, $canConfirmPayment] = $this->getAccessContext();
+        [$user, $canManageAll, $host, $canConfirmPayment, $canReplyBooking] = $this->getAccessContext();
 
         if (!$canManageAll && (!$host || $booking->host_id !== $host->id)) {
             abort(403, 'شما دسترسی لازم برای مشاهده این رزرو را ندارید.');
         }
 
-        $booking->load(['property.primaryImage', 'host', 'client']);
+        // بررسی انقضای لحظه‌ای در صورت اتمام مهلت پرداخت
+        $this->bookingService->expireSingleBookingIfOverdue($booking);
+
+        // علامت‌گذاری پیام‌های مهمان به عنوان خوانده‌شده هنگام مشاهده توسط میزبان یا مدیر
+        $booking->messages()
+            ->where('sender_type', PropertyRentalBookingMessage::SENDER_GUEST)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        $booking->load(['property.primaryImage', 'host', 'client', 'messages.senderUser', 'messages.senderClient']);
 
         $currency = PropertySetting::getCurrency();
         $currencyLabel = PropertySetting::getCurrencyLabel();
 
-        return view('properties::user.bookings.show', compact('booking', 'currencyLabel', 'canManageAll', 'host', 'canConfirmPayment'));
+        return view('properties::user.bookings.show', compact('booking', 'currencyLabel', 'canManageAll', 'host', 'canConfirmPayment', 'canReplyBooking'));
     }
 
     /**
@@ -365,14 +380,17 @@ class BookingController extends Controller
         $meta['bank_receipt']['reviewed_at'] = now()->toDateTimeString();
         $meta['bank_receipt']['reviewed_by'] = $user->id;
 
+        $booking->meta = $meta;
+        $meta = $booking->appendSystemLog("رد فیش واریزی: {$reason}", 'receipt_rejected', $user->name);
+
         $updateData = [
-            'meta'  => $meta,
-            'notes' => ($booking->notes ? $booking->notes . ' | ' : '') . 'رد فیش واریزی: ' . $reason,
+            'meta' => $meta,
         ];
 
-        // در صورت نیاز تمدید مهلت پرداخت تا ۲ ساعت آینده جهت ارسال مجدد فیش توسط مهمان
-        if ($booking->payment_deadline_at && $booking->payment_deadline_at->lt(now()->addHours(2))) {
-            $updateData['payment_deadline_at'] = now()->addHours(2);
+        // تمدید مهلت پرداخت بر اساس تنظیمات املاک جهت ارسال مجدد فیش توسط مهمان
+        $deadlineMinutes = $this->bookingService->getPaymentDeadlineMinutes();
+        if (!$booking->payment_deadline_at || $booking->payment_deadline_at->lt(now()->addMinutes($deadlineMinutes))) {
+            $updateData['payment_deadline_at'] = now()->addMinutes($deadlineMinutes);
         }
 
         $booking->update($updateData);
@@ -385,6 +403,61 @@ class BookingController extends Controller
         ]);
 
         return back()->with('success', "فیش واریزی رزرو {$booking->booking_code} رد شد و امکان ارسال مجدد فیش برای مهمان فعال گردید.");
+    }
+
+    /**
+     * ثبت پاسخ میزبان یا مدیر به پیام مهمان در پرونده رزرو (قابل مشاهده در پورتال کلاینت)
+     */
+    public function reply(Request $request, PropertyRentalBooking $booking)
+    {
+        [$user, $canManageAll, $host, $canConfirmPayment, $canReplyBooking] = $this->getAccessContext();
+
+        if (!$canReplyBooking) {
+            abort(403, 'شما مجوز پاسخ‌گویی به پیام‌های رزرو را ندارید.');
+        }
+
+        if (!$canManageAll && (!$host || $booking->host_id !== $host->id)) {
+            abort(403, 'شما دسترسی لازم برای پاسخ به این رزرو را ندارید.');
+        }
+
+        $validated = $request->validate([
+            'body'      => 'required|string|min:2|max:2000',
+            'parent_id' => 'nullable|integer|exists:property_rental_booking_messages,id',
+        ], [
+            'body.required' => 'لطفاً متن پاسخ را وارد نمایید.',
+            'body.min'      => 'متن پاسخ باید حداقل ۲ کاراکتر باشد.',
+            'body.max'      => 'متن پاسخ نمی‌تواند بیشتر از ۲۰۰۰ کاراکتر باشد.',
+        ]);
+
+        $isBookingHost = $host && $booking->host_id === $host->id;
+        $senderType = $isBookingHost
+            ? PropertyRentalBookingMessage::SENDER_HOST
+            : PropertyRentalBookingMessage::SENDER_ADMIN;
+
+        $senderName = $isBookingHost
+            ? ($host->display_name ?: $user->name)
+            : $user->name;
+
+        $message = PropertyRentalBookingMessage::create([
+            'booking_id'     => $booking->id,
+            'parent_id'      => $validated['parent_id'] ?? null,
+            'sender_type'    => $senderType,
+            'sender_user_id' => $user->id,
+            'sender_name'    => $senderName,
+            'body'           => trim($validated['body']),
+        ]);
+
+        if (class_exists(\Modules\Properties\Services\PropertyWorkflowDispatcher::class)) {
+            \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('rental_booking_replied', 'RENTAL_BOOKING', $booking->id, [
+                'booking_id'   => $booking->id,
+                'booking_code' => $booking->booking_code,
+                'message_id'   => $message->id,
+                'sender_type'  => $senderType,
+                'sender_name'  => $senderName,
+            ]);
+        }
+
+        return back()->with('success', 'پاسخ شما با موفقیت ثبت شد و برای مهمان در پورتال قابل مشاهده است.');
     }
 
     /**

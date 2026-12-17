@@ -93,7 +93,8 @@
          x-transition:enter="transition ease-out duration-200"
          x-transition:enter-start="opacity-0 -translate-y-3"
          x-transition:enter-end="opacity-100 translate-y-0"
-         class="fixed top-3 inset-x-3 sm:inset-x-auto sm:left-4 z-[70] flex justify-center sm:justify-start pointer-events-none">
+         style="top: calc(env(safe-area-inset-top, 0px) + 0.75rem);"
+         class="fixed inset-x-3 sm:inset-x-auto sm:left-4 z-[70] flex justify-center sm:justify-start pointer-events-none">
         <div class="pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-indigo-200 dark:border-indigo-500/30 shadow-xl text-xs">
             <span class="text-slate-700 dark:text-slate-200 font-bold">نسخه جدید برنامه آماده است</span>
             <button type="button" @click="applyUpdate()"
@@ -120,9 +121,6 @@
                 <div class="min-w-0">
                     <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">
                         نصب اپلیکیشن <span x-text="appName"></span>
-                    </div>
-                    <div class="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                        دسترسی سریع و تمام‌صفحه روی گوشی
                     </div>
                 </div>
             </div>
@@ -159,9 +157,6 @@
                         <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">
                             نصب وب‌اپلیکیشن <span x-text="appName"></span>
                         </h3>
-                        <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                            افزودن به صفحه اصلی گوشی (بدون نیاز به اپ‌استور)
-                        </p>
                     </div>
                 </div>
                 <button type="button" @click="showIosModal = false"

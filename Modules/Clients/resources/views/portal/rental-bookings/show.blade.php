@@ -70,6 +70,48 @@
             receiptFile: null,
             receiptFileName: '',
             payLoading: false,
+            deadlineTs: {{ ($canPay && $booking->payment_deadline_at) ? $booking->payment_deadline_at->getTimestampMs() : 'null' }},
+            remainingSeconds: {{ ($canPay && $booking->payment_deadline_at) ? max(0, now()->diffInSeconds($booking->payment_deadline_at, false)) : 0 }},
+            totalDeadlineSeconds: {{ max(60, ($paymentDeadlineMinutes ?? 20) * 60) }},
+            deadlineExpired: {{ ($canPay && $booking->payment_deadline_at && $booking->payment_deadline_at->isPast()) ? 'true' : 'false' }},
+            timerInterval: null,
+            init() {
+                if (this.deadlineTs && !this.deadlineExpired) {
+                    this.updateCountdown();
+                    this.timerInterval = setInterval(() => this.updateCountdown(), 1000);
+                }
+            },
+            updateCountdown() {
+                if (!this.deadlineTs) return;
+                const diff = Math.max(0, Math.floor((this.deadlineTs - Date.now()) / 1000));
+                this.remainingSeconds = diff;
+                if (diff <= 0) {
+                    this.deadlineExpired = true;
+                    this.showPayModal = false;
+                    if (this.timerInterval) {
+                        clearInterval(this.timerInterval);
+                        this.timerInterval = null;
+                    }
+                    setTimeout(() => window.location.reload(), 2000);
+                }
+            },
+            toFaDigits(str) {
+                const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                return String(str).replace(/\d/g, d => fa[d]);
+            },
+            formatCountdown() {
+                const s = Math.max(0, Number(this.remainingSeconds || 0));
+                const h = Math.floor(s / 3600);
+                const m = Math.floor((s % 3600) / 60);
+                const sec = s % 60;
+                const pad = n => String(n).padStart(2, '0');
+                const formatted = h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+                return this.toFaDigits(formatted);
+            },
+            countdownProgressPercent() {
+                if (!this.totalDeadlineSeconds) return 0;
+                return Math.min(100, Math.max(0, Math.round((this.remainingSeconds / this.totalDeadlineSeconds) * 100)));
+            },
             copiedKey: null,
             copySuccess: false,
             copyText(text) {
@@ -224,92 +266,88 @@
                 });
             }
          }" 
-         class="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 font-sans">
+         class="space-y-4 sm:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 font-sans max-w-full overflow-x-hidden">
 
-        {{-- نوار ابزار بالا --}}
-        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-2">
-            <div class="flex items-center gap-3 sm:gap-4">
+        {{-- نوار ابزار بالا (تک‌ردیفه در موبایل و دسکتاپ بدون اشغال ارتفاع اضافه) --}}
+        <div class="flex items-start sm:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                 <a href="{{ route('client.rental-bookings.index') }}"
-                   class="w-10 h-10 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/60 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white flex items-center justify-center transition-all shadow-xs shrink-0"
+                   class="w-9 h-9 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/60 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white flex items-center justify-center transition-all shadow-2xs shrink-0"
                    title="بازگشت به لیست رزروها">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
                     </svg>
                 </a>
-                <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-                        <h1 class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white whitespace-nowrap">
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+                        <h1 class="text-base sm:text-xl font-black text-gray-900 dark:text-white">
                             جزئیات رزرو
                         </h1>
-                        <span class="inline-flex items-center px-3 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-black font-sans dir-ltr tracking-wider whitespace-nowrap shadow-xs">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/80 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-[11px] sm:text-xs font-black font-sans dir-ltr tracking-wide">
                             {{ $booking->booking_code }}
                         </span>
                     </div>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 flex flex-wrap items-center gap-2">
-                        <span>ثبت شده در تاریخ {{ CalendarUtils::convertNumbers(jdate($booking->created_at)->format('Y/m/d ساعت H:i')) }}</span>
+                    <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                        {{ CalendarUtils::convertNumbers(jdate($booking->created_at)->format('Y/m/d H:i')) }}
                         @if($booking->property)
-                            <span class="hidden sm:inline text-gray-300 dark:text-gray-600">•</span>
-                            <span class="text-gray-600 dark:text-gray-300 font-medium">{{ $booking->property->title }}</span>
+                            <span class="mx-1 text-gray-300 dark:text-gray-600">•</span>
+                            <span class="font-bold">{{ $booking->property->title }}</span>
                         @endif
                     </p>
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
-                @if(!$isPendingHost)
-                    <a href="{{ route('client.payments.show', ['type' => 'rental', 'id' => $booking->id]) }}"
-                       class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-xl transition text-xs font-bold shadow-xs whitespace-nowrap">
-                        <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                        <span>صورت‌حساب مالی</span>
-                    </a>
-                @endif
-
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 @if($booking->payment_status === \Modules\Properties\Entities\PropertyRentalBooking::PAYMENT_PAID)
                     <a href="{{ route('client.rental-bookings.print', $booking->id) }}" target="_blank"
-                       class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-xl transition text-xs font-bold shadow-xs whitespace-nowrap">
+                       class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-slate-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-xl transition text-[11px] sm:text-xs font-bold shadow-2xs"
+                       title="چاپ تأییدیه">
                         <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                        <span>چاپ تأییدیه</span>
+                        <span class="hidden sm:inline">چاپ تأییدیه</span>
                     </a>
-                @endif
-
-                @if($isReceiptPending)
-                    <div class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold whitespace-nowrap">
-                        <svg class="w-4 h-4 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        <span>فیش واریزی ثبت شد (در انتظار بررسی)</span>
-                    </div>
-                @elseif($canPay)
-                    <button type="button" 
-                            @click="showPayModal = true"
-                            class="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition text-xs font-black shadow-sm shadow-emerald-600/20 active:scale-95 whitespace-nowrap">
-                        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                        <span>{{ $isReceiptRejected ? 'ارسال مجدد فیش / پرداخت آنلاین' : 'پرداخت صورت‌حساب (' . CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) . ' ' . $currencyLabel . ')' }}</span>
-                    </button>
-                @elseif($isPendingHost)
-                    <div class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold whitespace-nowrap">
-                        <svg class="w-4 h-4 animate-spin text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                        <span>در انتظار بررسی و تأیید میزبان</span>
-                    </div>
                 @endif
 
                 @if($canCancel)
                     <button type="button" 
                             @click="showCancelModal = true"
-                            class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded-xl transition text-xs font-bold whitespace-nowrap">
-                        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            class="inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/70 rounded-xl transition text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                         <span>لغو رزرو</span>
                     </button>
                 @endif
             </div>
         </div>
 
-        {{-- تایم‌لاین بصری مراحل رزرو --}}
+        {{-- تایم‌لاین بصری مراحل رزرو (باریک و مینیمال در موبایل و کامل در دسکتاپ) --}}
         @if(!$isCancelled)
-            <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-gray-100 dark:border-gray-700/80 shadow-xs">
-                <h3 class="text-xs font-black text-gray-500 dark:text-gray-400 mb-6 flex items-center gap-2">
-                    <svg class="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-                    <span>مراحل پیشرفت رزرو اقامتگاه</span>
-                </h3>
-                <div class="grid grid-cols-2 md:grid-cols-5 gap-4 relative">
+            @php
+                $stepTitles = [
+                    1 => 'ثبت درخواست',
+                    2 => 'پرداخت صورت‌حساب',
+                    3 => 'تأیید و صدور سند',
+                    4 => 'تحویل کلید و اقامت',
+                    5 => 'اتمام اقامت',
+                ];
+            @endphp
+            <div class="bg-white dark:bg-gray-800 rounded-2xl px-3.5 py-2.5 sm:p-4 border border-gray-100 dark:border-gray-700/80 shadow-2xs">
+                {{-- نسخه مینیمال موبایل --}}
+                <div class="md:hidden space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="font-black text-gray-800 dark:text-gray-100">
+                            مرحله {{ CalendarUtils::convertNumbers($currentStep) }} از ۵ &bull; {{ $stepTitles[$currentStep] ?? '' }}
+                        </span>
+                        <span class="font-bold text-indigo-600 dark:text-indigo-400">
+                            {{ CalendarUtils::convertNumbers(min(100, $currentStep * 20)) }}٪
+                        </span>
+                    </div>
+                    <div class="w-full h-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+                        <div class="h-full rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-500"
+                             style="width: {{ min(100, $currentStep * 20) }}%"></div>
+                    </div>
+                </div>
+
+                {{-- نسخه کامل دسکتاپ --}}
+                <div class="hidden md:grid grid-cols-5 gap-4 relative">
                     {{-- مرحله ۱: ثبت درخواست --}}
                     <div class="flex flex-col items-center text-center space-y-2">
                         <div class="w-10 h-10 rounded-2xl bg-emerald-500 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-500/20">
@@ -431,66 +469,75 @@
             };
         @endphp
 
-        <div class="rounded-3xl p-6 {{ $badge['class'] ?? '' }} border flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div class="flex items-start sm:items-center gap-3.5">
-                <div class="w-11 h-11 rounded-2xl bg-white/60 dark:bg-black/30 border border-black/5 dark:border-white/10 flex items-center justify-center font-bold shrink-0 shadow-2xs">
+        <div class="rounded-2xl p-3.5 sm:p-4 {{ $badge['class'] ?? '' }} border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-white/70 dark:bg-black/30 border border-black/5 dark:border-white/10 flex items-center justify-center shrink-0">
                     @if($isConfirmed || $booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_COMPLETED)
-                        <svg class="w-6 h-6 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
                         </svg>
                     @elseif($isRejected || $isAnyCancelled)
-                        <svg class="w-6 h-6 text-rose-600 dark:text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5 text-rose-600 dark:text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>
                         </svg>
                     @elseif($isExpired)
-                        <svg class="w-6 h-6 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
                         </svg>
                     @elseif($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_PENDING_HOST)
-                        <svg class="w-6 h-6 text-amber-600 dark:text-amber-400 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <svg class="w-5 h-5 text-amber-600 dark:text-amber-400 animate-spin" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                         </svg>
                     @elseif($booking->status === \Modules\Properties\Entities\PropertyRentalBooking::STATUS_AWAITING_PAYMENT)
-                        <svg class="w-6 h-6 text-blue-600 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5 text-blue-600 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
                         </svg>
                     @else
-                        <svg class="w-6 h-6 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     @endif
                 </div>
-                <div>
-                    <h3 class="text-sm sm:text-base font-black">{{ $bannerTitle }}</h3>
-                    <p class="text-xs opacity-90 mt-1 leading-relaxed font-bold">
+                <div class="min-w-0">
+                    <h3 class="text-xs sm:text-sm font-black">{{ $bannerTitle }}</h3>
+                    <p class="text-[11px] opacity-85 mt-0.5 leading-snug font-medium line-clamp-2 sm:line-clamp-none">
                         {{ $bannerDesc }}
                     </p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-2 self-end md:self-auto shrink-0">
-                <span class="px-3.5 py-1.5 rounded-xl bg-white/60 dark:bg-black/30 border border-black/5 dark:border-white/10 text-xs font-black shadow-2xs">
-                    وضعیت مالی: {{ $financialText }}
+            @if($canPay && $booking->payment_deadline_at)
+                <div class="px-3 py-1.5 rounded-xl bg-white/85 dark:bg-black/35 border border-black/10 dark:border-white/15 flex items-center justify-between sm:justify-center gap-2 text-xs font-black shrink-0"
+                     :class="deadlineExpired || remainingSeconds <= 300 ? 'text-rose-600 dark:text-rose-300' : 'text-indigo-700 dark:text-indigo-200'">
+                    <span class="flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span x-text="deadlineExpired ? 'مهلت پرداخت منقضی شد' : 'مهلت پرداخت:'"></span>
+                    </span>
+                    <span x-show="!deadlineExpired" dir="ltr" class="tabular-nums font-sans" x-text="formatCountdown()"></span>
+                </div>
+            @else
+                <span class="self-end sm:self-auto px-3 py-1 rounded-xl bg-white/60 dark:bg-black/30 border border-black/5 dark:border-white/10 text-[11px] font-black shrink-0">
+                    {{ $financialText }}
                 </span>
-            </div>
+            @endif
         </div>
 
-        {{-- بدنه اصلی اطلاعات و فاکتور --}}
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {{-- بدنه اصلی اطلاعات و فاکتور (در موبایل بخش پرداخت و زمان‌بندی در اولویت اول قرار می‌گیرد) --}}
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
 
-            {{-- ستون راست: اطلاعات اقامتگاه و میزبان (2 ستون) --}}
-            <div class="lg:col-span-2 space-y-6">
+            {{-- ستون راست در دسکتاپ / پایین در موبایل: اطلاعات اقامتگاه، میزبان و پیام‌ها --}}
+            <div class="lg:col-span-2 order-2 lg:order-1 space-y-4 sm:space-y-6 min-w-0">
 
                 {{-- کارت معرفی اقامتگاه --}}
-                <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-5">
-                    <div class="flex items-center justify-between border-b border-gray-100 dark:border-gray-700/60 pb-4">
-                        <h2 class="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
+                <div class="bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                        <h2 class="text-sm sm:text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
                             <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
                             <span>اطلاعات اقامتگاه</span>
                         </h2>
                         <a href="{{ $propUrl }}" target="_blank" class="text-xs font-black text-indigo-600 dark:text-indigo-400 hover:underline">
-                            مشاهده صفحه عمومی اقامتگاه &larr;
+                            مشاهده اقامتگاه &larr;
                         </a>
                     </div>
 
@@ -687,57 +734,108 @@
                     @endif
                 </div>
 
-                {{-- یادداشت مهمان --}}
-                @if($booking->guest_notes)
-                    <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 border border-gray-100 dark:border-gray-700/80 shadow-xs text-xs font-bold space-y-1">
-                        <span class="text-gray-400 block">یادداشت و درخواست‌های شما:</span>
-                        <p class="text-gray-700 dark:text-gray-300 leading-relaxed">{{ $booking->guest_notes }}</p>
+                {{-- پیام‌ها، یادداشت مهمان و پاسخ میزبان / پشتیبانی --}}
+                @php
+                    $guestInitialNote = $booking->guest_notes;
+                    $canGuestReply = $booking->canReceiveClientReply();
+                @endphp
+                <div id="portal-booking-messages" class="bg-white dark:bg-gray-800 rounded-3xl p-5 sm:p-6 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-4">
+                    <div class="flex items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                        <h3 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                            پیام‌ها و پاسخ میزبان / پشتیبانی
+                        </h3>
+                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                            گفت‌وگو درباره این رزرو
+                        </span>
                     </div>
-                @endif
+
+                    <div class="space-y-3">
+                        @if(!empty($guestInitialNote))
+                            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-gray-900/70 border border-slate-200/80 dark:border-gray-700 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2 text-[11px]">
+                                    <span class="font-black text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                                        <span class="px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-gray-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold">شما</span>
+                                        <span>یادداشت و درخواست اولیه رزرو</span>
+                                    </span>
+                                    <span class="text-slate-600 dark:text-slate-300">
+                                        {{ CalendarUtils::convertNumbers(jdate($booking->created_at)->format('Y/m/d H:i')) }}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line font-sans">{{ $guestInitialNote }}</p>
+                            </div>
+                        @endif
+
+                        @forelse($booking->messages as $msg)
+                            @php
+                                $isStaff = $msg->isFromStaff();
+                            @endphp
+                            <div class="p-3.5 rounded-2xl border space-y-1.5 {{ $isStaff ? 'bg-indigo-50/70 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30' : 'bg-slate-50 dark:bg-gray-900/70 border-slate-200/80 dark:border-gray-700' }}">
+                                <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold {{ $isStaff ? 'bg-indigo-600 text-white dark:bg-indigo-500/30 dark:text-indigo-200' : 'bg-slate-200/80 dark:bg-gray-800 text-slate-700 dark:text-slate-200' }}">
+                                            {{ $isStaff ? $msg->sender_role_label : 'پیام شما' }}
+                                        </span>
+                                        @if($isStaff && $msg->sender_name)
+                                            <span class="font-black text-gray-900 dark:text-white">{{ $msg->sender_name }}</span>
+                                        @endif
+                                    </div>
+                                    <span class="text-slate-600 dark:text-slate-300">
+                                        {{ CalendarUtils::convertNumbers(jdate($msg->created_at)->format('Y/m/d H:i')) }}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line font-sans">{{ $msg->body }}</p>
+                            </div>
+                        @empty
+                            @if(empty($guestInitialNote))
+                                <p class="text-xs text-slate-600 dark:text-slate-300 py-1">
+                                    هنوز پیامی برای این رزرو ثبت نشده است.
+                                </p>
+                            @endif
+                        @endforelse
+                    </div>
+
+                    @if($canGuestReply)
+                        <form method="POST" action="{{ route('client.rental-bookings.reply', $booking->id) }}" class="pt-3 border-t border-gray-100 dark:border-gray-700/60 space-y-3">
+                            @csrf
+                            <div>
+                                <label for="client-booking-reply-body" class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                                    ارسال پیام یا پاسخ به میزبان / پشتیبانی
+                                </label>
+                                <textarea id="client-booking-reply-body"
+                                          name="body"
+                                          rows="3"
+                                          required
+                                          placeholder="سوال یا توضیحات خود را درباره این رزرو بنویسید..."
+                                          class="w-full rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/80 p-3 text-xs font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-indigo-500 focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-indigo-500/20 transition font-sans resize-y">{{ old('body') }}</textarea>
+                                @error('body')
+                                    <p class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <div class="flex justify-end">
+                                <button type="submit"
+                                        class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition shadow-sm shadow-indigo-600/20 flex items-center gap-2 cursor-pointer">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                    <span>ارسال پیام</span>
+                                </button>
+                            </div>
+                        </form>
+                    @endif
+                </div>
 
             </div>
 
-            {{-- ستون چپ: فاکتور مالی و بازه اقامت --}}
-            <div class="space-y-6">
+            {{-- ستون چپ در دسکتاپ / اولویت اول در موبایل: صورت‌حساب و زمان‌بندی --}}
+            <div class="order-1 lg:order-2 space-y-4 sm:space-y-6 min-w-0">
 
-                {{-- کارت بازه و تقویم اقامت --}}
-                <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-4">
-                    <h3 class="text-sm font-black text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-700/60 pb-3">
-                        برنامه زمان‌بندی اقامت
-                    </h3>
-
-                    <div class="grid grid-cols-2 gap-4 text-center">
-                        <div class="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/60 dark:border-gray-700/60">
-                            <span class="text-[11px] font-bold text-gray-400 block mb-1">تاریخ ورود</span>
-                            <span class="text-sm font-black text-gray-900 dark:text-white block">{{ CalendarUtils::convertNumbers($booking->check_in) }}</span>
-                            <span class="text-[10px] text-gray-500 mt-1 block">از ساعت {{ CalendarUtils::convertNumbers($checkInTime) }}</span>
-                        </div>
-                        <div class="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/60 dark:border-gray-700/60">
-                            <span class="text-[11px] font-bold text-gray-400 block mb-1">تاریخ خروج</span>
-                            <span class="text-sm font-black text-gray-900 dark:text-white block">{{ CalendarUtils::convertNumbers($booking->check_out) }}</span>
-                            <span class="text-[10px] text-gray-500 mt-1 block">تا ساعت {{ CalendarUtils::convertNumbers($checkOutTime) }}</span>
-                        </div>
-                    </div>
-
-                    <div class="p-3 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 text-indigo-800 dark:text-indigo-300 flex items-center justify-between text-xs font-bold">
-                        <span>مدت اقامت:</span>
-                        <span class="font-black">{{ CalendarUtils::convertNumbers($booking->nights_count) }} شب</span>
-                    </div>
-
-                    <div class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/50 text-gray-700 dark:text-gray-300 flex items-center justify-between text-xs font-bold">
-                        <span>تعداد مهمانان:</span>
-                        <span class="font-black">{{ CalendarUtils::convertNumbers($booking->guests_count) }} نفر</span>
-                    </div>
-                </div>
-
-                {{-- کارت صورت‌حساب مالی --}}
-                <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-4">
+                {{-- کارت صورت‌حساب مالی و پرداخت (در بالای ستون برای دسترسی فوری در موبایل) --}}
+                <div class="bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-4">
                     <h3 class="text-sm font-black text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-700/60 pb-3 flex items-center justify-between">
                         <span>صورت‌حساب مالی</span>
-                        <span class="text-xs text-gray-400">{{ $currencyLabel }}</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-300">{{ $currencyLabel }}</span>
                     </h3>
 
-                    <div class="space-y-3 text-xs font-bold text-gray-600 dark:text-gray-300">
+                    <div class="space-y-2.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                         <div class="flex items-center justify-between">
                             <span>هزینه اقامت ({{ CalendarUtils::convertNumbers($booking->nights_count) }} شب):</span>
                             <span class="font-black text-gray-900 dark:text-white">{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->nights_total))) }}</span>
@@ -770,50 +868,113 @@
                         </div>
                     </div>
 
-                    <div class="pt-2 space-y-2">
+                    <div class="pt-1 space-y-2.5">
                         @if($isReceiptRejected)
-                            <div class="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed space-y-1">
+                            <div class="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold leading-relaxed space-y-1">
                                 <div class="font-black">فیش واریزی قبلی شما رد شد:</div>
                                 <p class="text-[11px] font-medium">{{ $bankReceipt['rejection_reason'] ?: 'لطفاً فیش صحیح را مجدداً ارسال نمایید.' }}</p>
                             </div>
                         @endif
 
                         @if($isReceiptPending)
-                            <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-bold leading-relaxed space-y-1.5 text-center">
+                            <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-bold leading-relaxed space-y-1 text-center">
                                 <div class="flex items-center justify-center gap-1.5 text-amber-700 dark:text-amber-300 font-black">
-                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                    <span>فیش واریزی شما ثبت شد و در انتظار بررسی است</span>
+                                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <span>فیش واریزی در انتظار بررسی است</span>
                                 </div>
                                 <p class="text-[11px] opacity-90 font-medium">
-                                    تا زمان بررسی و تعیین تکلیف فیش توسط میزبان یا پشتیبانی، امکان ارسال مجدد فیش وجود ندارد.
+                                    تا زمان بررسی فیش توسط پشتیبانی، امکان ارسال مجدد وجود ندارد.
                                 </p>
                             </div>
                         @elseif($canPay)
+                            @if($booking->payment_deadline_at)
+                                <div class="px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors"
+                                     :class="deadlineExpired
+                                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
+                                        : (remainingSeconds <= 300
+                                            ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200/90 dark:border-amber-800/60 text-amber-800 dark:text-amber-200'
+                                            : 'bg-indigo-50/60 dark:bg-indigo-500/15 border-indigo-200/70 dark:border-indigo-500/30 text-slate-700 dark:text-slate-200')">
+                                    <div class="flex items-center gap-2 text-xs font-bold min-w-0">
+                                        <span class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+                                              :class="deadlineExpired
+                                                ? 'bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-300'
+                                                : (remainingSeconds <= 300
+                                                    ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+                                                    : 'bg-indigo-100/80 dark:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300')">
+                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                            </svg>
+                                        </span>
+                                        <span class="truncate" x-text="deadlineExpired ? 'مهلت پرداخت به پایان رسید' : 'مهلت باقی‌مانده برای پرداخت:'"></span>
+                                    </div>
+                                    <span x-show="!deadlineExpired"
+                                          dir="ltr"
+                                          class="px-2.5 py-1 rounded-xl text-xs sm:text-sm font-black tabular-nums font-sans shrink-0 shadow-2xs"
+                                          :class="remainingSeconds <= 300
+                                            ? 'bg-rose-600 text-white'
+                                            : 'bg-white dark:bg-gray-900/80 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30'"
+                                          x-text="formatCountdown()"></span>
+                                </div>
+                            @endif
+
                             <button type="button" 
-                                    @click="showPayModal = true"
-                                    class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-black transition shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 active:scale-95">
-                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                                    @click="if (!deadlineExpired) showPayModal = true"
+                                    :disabled="deadlineExpired"
+                                    :class="deadlineExpired ? 'opacity-50 cursor-not-allowed bg-gray-400' : 'bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 active:scale-95 cursor-pointer'"
+                                    class="w-full py-3 px-4 text-white rounded-2xl text-xs font-black transition flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                                 <span>{{ $isReceiptRejected ? 'ارسال مجدد فیش واریزی / پرداخت آنلاین' : 'پرداخت آنلاین و تسویه' }}</span>
                             </button>
                         @elseif($isPendingHost)
-                            <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-bold leading-relaxed space-y-1.5 text-center">
+                            <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-bold leading-relaxed space-y-1 text-center">
                                 <div class="flex items-center justify-center gap-1.5 text-amber-700 dark:text-amber-300 font-black">
-                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                    <span>در انتظار بررسی و اعلام موافقت میزبان</span>
+                                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <span>در انتظار تأیید میزبان</span>
                                 </div>
                                 <p class="text-[11px] opacity-90 font-medium">
-                                    در این مرحله نیازی به پرداخت وجه نیست. به محض تأیید میزبان، پیامک اطلاع‌رسانی ارسال شده و صورت‌حساب جهت پرداخت فعال خواهد شد.
+                                    پس از تأیید میزبان، امکان پرداخت فعال خواهد شد.
                                 </p>
                             </div>
                         @endif
 
                         @if(!$isPendingHost)
                             <a href="{{ route('client.payments.show', ['type' => 'rental', 'id' => $booking->id]) }}"
-                               class="w-full py-3 px-4 bg-gray-50 dark:bg-gray-700/60 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-2xl text-xs font-bold transition flex items-center justify-center gap-2">
-                                <svg class="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                <span>مشاهده صورت‌حساب مالی در لیست پرداخت‌ها</span>
+                               class="w-full py-2.5 px-4 bg-gray-50 dark:bg-gray-700/60 hover:bg-gray-100 dark:hover:bg-gray-700 text-slate-700 dark:text-slate-200 border border-gray-200 dark:border-gray-600 rounded-2xl text-xs font-bold transition flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                <span>مشاهده صورت‌حساب در پرداخت‌ها</span>
                             </a>
                         @endif
+                    </div>
+                </div>
+
+                {{-- کارت بازه و تقویم اقامت --}}
+                <div class="bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-3.5">
+                    <h3 class="text-sm font-black text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-700/60 pb-3">
+                        برنامه زمان‌بندی اقامت
+                    </h3>
+
+                    <div class="grid grid-cols-2 gap-3 text-center">
+                        <div class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/60 dark:border-gray-700/60">
+                            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-0.5">ورود</span>
+                            <span class="text-xs sm:text-sm font-black text-gray-900 dark:text-white block">{{ CalendarUtils::convertNumbers($booking->check_in) }}</span>
+                            <span class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 block">از {{ CalendarUtils::convertNumbers($checkInTime) }}</span>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/60 dark:border-gray-700/60">
+                            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-0.5">خروج</span>
+                            <span class="text-xs sm:text-sm font-black text-gray-900 dark:text-white block">{{ CalendarUtils::convertNumbers($booking->check_out) }}</span>
+                            <span class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 block">تا {{ CalendarUtils::convertNumbers($checkOutTime) }}</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 text-xs font-bold">
+                        <div class="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-200 flex items-center justify-between">
+                            <span>اقامت:</span>
+                            <span class="font-black">{{ CalendarUtils::convertNumbers($booking->nights_count) }} شب</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 text-slate-700 dark:text-slate-200 flex items-center justify-between">
+                            <span>مهمانان:</span>
+                            <span class="font-black">{{ CalendarUtils::convertNumbers($booking->guests_count) }} نفر</span>
+                        </div>
                     </div>
                 </div>
 
@@ -835,7 +996,16 @@
                             </div>
                             <div>
                                 <h3 class="text-base font-black text-gray-900 dark:text-white">پرداخت صورت‌حساب رزرو اقامتگاه</h3>
-                                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">مبلغ قابل پرداخت: <span class="text-emerald-600 dark:text-emerald-400 font-black">{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }}</span></p>
+                                <div class="flex items-center gap-2 flex-wrap mt-0.5">
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">مبلغ قابل پرداخت: <span class="text-emerald-600 dark:text-emerald-400 font-black">{{ CalendarUtils::convertNumbers(number_format($fmtPrice($booking->total_price))) }} {{ $currencyLabel }}</span></p>
+                                    @if($booking->payment_deadline_at)
+                                        <span x-show="!deadlineExpired"
+                                              class="px-2 py-0.5 rounded-lg text-[11px] font-black font-sans"
+                                              :class="remainingSeconds <= 300 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'">
+                                            مهلت: <span x-text="formatCountdown()"></span>
+                                        </span>
+                                    @endif
+                                </div>
                             </div>
                         </div>
                         <button type="button" @click="showPayModal = false" class="w-8 h-8 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 flex items-center justify-center transition">

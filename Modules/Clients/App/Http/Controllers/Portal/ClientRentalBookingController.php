@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Modules\Properties\Entities\PropertyRentalBooking;
+use Modules\Properties\Entities\PropertyRentalBookingMessage;
 use Modules\Properties\Services\RentalBookingService;
 use Modules\Properties\Entities\PropertySetting;
 use Modules\Settings\Entities\Setting;
@@ -33,6 +34,14 @@ class ClientRentalBookingController extends Controller
         }
 
         $query = PropertyRentalBooking::with(['property.primaryImage', 'host'])
+            ->withCount([
+                'messages as unread_replies_count' => function ($q) {
+                    $q->whereIn('sender_type', [
+                        PropertyRentalBookingMessage::SENDER_HOST,
+                        PropertyRentalBookingMessage::SENDER_ADMIN,
+                    ])->whereNull('read_at');
+                },
+            ])
             ->where('client_id', $client->id);
 
         $status = $request->get('status', 'all');
@@ -138,7 +147,19 @@ class ClientRentalBookingController extends Controller
             abort(403, 'شما به این رزرو دسترسی ندارید.');
         }
 
-        $booking->load(['property.primaryImage', 'property.rentalConfig', 'host']);
+        // بررسی انقضای لحظه‌ای پیش از رندر صفحه جزئیات
+        $this->bookingService->expireSingleBookingIfOverdue($booking);
+
+        // علامت‌گذاری پاسخ‌های میزبان و مدیریت به عنوان خوانده‌شده توسط کلاینت
+        $booking->messages()
+            ->whereIn('sender_type', [
+                PropertyRentalBookingMessage::SENDER_HOST,
+                PropertyRentalBookingMessage::SENDER_ADMIN,
+            ])
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        $booking->load(['property.primaryImage', 'property.rentalConfig', 'host', 'messages']);
 
         $currency = PropertySetting::get('rental_currency', 'IRT');
         $currencyLabel = in_array(strtolower($currency), ['irr', 'rial', 'ریال']) ? 'ریال' : 'تومان';
@@ -238,6 +259,8 @@ class ClientRentalBookingController extends Controller
         $rawCheckOutTime = $rentalConfig?->check_out_time;
         $checkOutTime = $rawCheckOutTime ? substr($rawCheckOutTime, 0, 5) : '۱۲:۰۰';
 
+        $paymentDeadlineMinutes = $this->bookingService->getPaymentDeadlineMinutes();
+
         return view('clients::portal.rental-bookings.show', compact(
             'booking',
             'currency',
@@ -250,7 +273,8 @@ class ClientRentalBookingController extends Controller
             'cancellationPolicyData',
             'rentalDisplaySettings',
             'checkInTime',
-            'checkOutTime'
+            'checkOutTime',
+            'paymentDeadlineMinutes'
         ));
     }
 
@@ -271,7 +295,16 @@ class ClientRentalBookingController extends Controller
                 ->with('error', 'امکان مشاهده و دریافت نسخه رسمی تأییدیه رزرو، تنها پس از پرداخت و تسویه صورت‌حساب امکان‌پذیر است.');
         }
 
-        $booking->load(['property.primaryImage', 'property.rentalConfig', 'host']);
+        // علامت‌گذاری پاسخ‌های میزبان و مدیریت به عنوان خوانده‌شده توسط کلاینت
+        $booking->messages()
+            ->whereIn('sender_type', [
+                PropertyRentalBookingMessage::SENDER_HOST,
+                PropertyRentalBookingMessage::SENDER_ADMIN,
+            ])
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        $booking->load(['property.primaryImage', 'property.rentalConfig', 'host', 'messages']);
 
         $currency = PropertySetting::get('rental_currency', 'IRT');
         $currencyLabel = in_array(strtolower($currency), ['irr', 'rial', 'ریال']) ? 'ریال' : 'تومان';
@@ -336,6 +369,14 @@ class ClientRentalBookingController extends Controller
         $client = auth('client')->user();
         if ($booking->client_id !== $client->id) {
             return response()->json(['success' => false, 'message' => 'دسترسی غیرمجاز'], 403);
+        }
+
+        if ($this->bookingService->expireSingleBookingIfOverdue($booking)) {
+            $expiredMsg = 'مهلت پرداخت این رزرو به پایان رسیده و رزرو به‌طور خودکار منقضی شده است.';
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $expiredMsg], 422);
+            }
+            return redirect()->route('client.rental-bookings.show', $booking->id)->with('error', $expiredMsg);
         }
 
         if ($booking->status === PropertyRentalBooking::STATUS_PENDING_HOST) {
@@ -664,6 +705,14 @@ class ClientRentalBookingController extends Controller
             return response()->json(['success' => false, 'message' => 'دسترسی غیرمجاز'], 403);
         }
 
+        if ($this->bookingService->expireSingleBookingIfOverdue($booking)) {
+            $expiredMsg = 'مهلت پرداخت این رزرو به پایان رسیده و رزرو به‌طور خودکار منقضی شده است.';
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $expiredMsg], 422);
+            }
+            return redirect()->route('client.rental-bookings.show', $booking->id)->with('error', $expiredMsg);
+        }
+
         $request->validate([
             'cancellation_reason' => 'required|string|max:500'
         ], [
@@ -690,5 +739,51 @@ class ClientRentalBookingController extends Controller
         } catch (\Exception $e) {
             return back()->with('error', $e->getMessage());
         }
+    }
+
+    /**
+     * ارسال پاسخ یا پیام متقابل توسط مهمان در پورتال کلاینت
+     */
+    public function reply(Request $request, PropertyRentalBooking $booking)
+    {
+        $client = auth('client')->user();
+        if (!$client || $booking->client_id !== $client->id) {
+            abort(403, 'شما به این رزرو دسترسی ندارید.');
+        }
+
+        if (!$booking->canReceiveClientReply()) {
+            return back()->with('error', 'برای رزروهای تکمیل‌شده یا لغوشده امکان ارسال پیام جدید وجود ندارد.');
+        }
+
+        $validated = $request->validate([
+            'body'      => 'required|string|min:2|max:2000',
+            'parent_id' => 'nullable|integer|exists:property_rental_booking_messages,id',
+        ], [
+            'body.required' => 'لطفاً متن پیام خود را وارد فرمایید.',
+            'body.min'      => 'متن پیام باید حداقل ۲ کاراکتر باشد.',
+            'body.max'      => 'متن پیام نمی‌تواند بیشتر از ۲۰۰۰ کاراکتر باشد.',
+        ]);
+
+        $senderName = $booking->guest_full_name ?: ($client->full_name ?: 'مهمان');
+
+        $message = PropertyRentalBookingMessage::create([
+            'booking_id'       => $booking->id,
+            'parent_id'        => $validated['parent_id'] ?? null,
+            'sender_type'      => PropertyRentalBookingMessage::SENDER_GUEST,
+            'sender_client_id' => $client->id,
+            'sender_name'      => $senderName,
+            'body'             => trim($validated['body']),
+        ]);
+
+        if (class_exists(\Modules\Properties\Services\PropertyWorkflowDispatcher::class)) {
+            \Modules\Properties\Services\PropertyWorkflowDispatcher::dispatch('rental_booking_guest_replied', 'RENTAL_BOOKING', $booking->id, [
+                'booking_id'   => $booking->id,
+                'booking_code' => $booking->booking_code,
+                'message_id'   => $message->id,
+                'client_id'    => $client->id,
+            ]);
+        }
+
+        return back()->with('success', 'پیام شما با موفقیت ثبت و برای میزبان ارسال شد.');
     }
 }

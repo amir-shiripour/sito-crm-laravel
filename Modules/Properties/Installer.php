@@ -279,6 +279,7 @@ class Installer extends BaseModuleInstaller
             'properties.rental.calendar',
             'properties.bookings.view',
             'properties.bookings.manage',
+            'properties.bookings.reply',
             'properties.bookings.confirm_payment',
         ];
 
@@ -325,6 +326,7 @@ class Installer extends BaseModuleInstaller
                 'properties.rental.calendar' => 'مدیریت تقویم اقامتگاه روزانه',
                 'properties.bookings.view' => 'مشاهده رزرواسیون اقامتگاه‌ها',
                 'properties.bookings.manage' => 'مدیریت و کنترل رزرواسیون اقامتگاه‌ها',
+                'properties.bookings.reply' => 'پاسخ به پیام مهمان در رزروها',
                 'properties.bookings.confirm_payment' => 'تأیید پرداخت و قطعی‌سازی رزروها',
                 default => $name,
             };
@@ -372,6 +374,7 @@ class Installer extends BaseModuleInstaller
             'properties.rental.manage',
             'properties.rental.calendar',
             'properties.bookings.view',
+            'properties.bookings.reply',
         ];
         $hostRole->syncPermissions(array_intersect($hostPermissions, $definedPermissions));
 

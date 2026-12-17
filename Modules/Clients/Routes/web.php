@@ -201,6 +201,8 @@ Route::prefix('clients')
                     ->name('print');
                 Route::post('/{booking}/pay', [\Modules\Clients\App\Http\Controllers\Portal\ClientRentalBookingController::class, 'pay'])
                     ->name('pay');
+                Route::post('/{booking}/reply', [\Modules\Clients\App\Http\Controllers\Portal\ClientRentalBookingController::class, 'reply'])
+                    ->name('reply');
                 Route::post('/{booking}/cancel', [\Modules\Clients\App\Http\Controllers\Portal\ClientRentalBookingController::class, 'cancel'])
                     ->name('cancel');
             });

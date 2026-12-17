@@ -8,7 +8,7 @@
     <meta name="theme-color" content="{{ $__pwaConfig['background_color'] }}" media="(prefers-color-scheme: dark)">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="{{ $__pwaConfig['short_name'] }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ route('pwa.icon', ['variant' => 'apple-touch-icon', 'v' => $__pwaConfig['icon_version']]) }}">
     <link rel="icon" type="image/png" sizes="192x192" href="{{ route('pwa.icon', ['variant' => 'icon-192', 'v' => $__pwaConfig['icon_version']]) }}">

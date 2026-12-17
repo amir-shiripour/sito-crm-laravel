@@ -100,7 +100,101 @@ class PropertyRentalBooking extends Model
     // روابط (Relationships)
     public function getGuestNotesAttribute(): ?string
     {
-        return $this->notes ?: ($this->meta['guest_notes'] ?? null);
+        $raw = trim((string) ($this->notes ?: ($this->meta['guest_notes'] ?? '')));
+        if ($raw === '' || self::isSystemGeneratedNote($raw)) {
+            return null;
+        }
+
+        return $raw;
+    }
+
+    /**
+     * تشخیص اینکه آیا یک متن با الگوی پیام‌های سیستمی قدیمی ثبت شده است یا خیر
+     */
+    public static function isSystemGeneratedNote(?string $text): bool
+    {
+        $clean = trim((string) $text);
+        if ($clean === '') {
+            return false;
+        }
+
+        if (preg_match('/^پرداخت آنلاین موفق از طریق درگاه\s+.+\|\s*شماره پیگیری:/u', $clean)) {
+            return true;
+        }
+
+        if ($clean === 'تأیید و ثبت پرداخت دستی توسط مدیر سامانه') {
+            return true;
+        }
+
+        if (str_starts_with($clean, 'رد فیش واریزی:')) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * استخراج لیست ساختاریافته یادداشت‌ها و تاریخچه سیستمی رزرو
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getSystemLogsAttribute(): array
+    {
+        $meta = is_array($this->meta) ? $this->meta : [];
+        $logs = is_array($meta['system_logs'] ?? null) ? $meta['system_logs'] : [];
+
+        // پشتیبانی از داده‌های تاریخی پیش از تفکیک که ممکن است در notes یا host_approval_note باشند
+        $existingMessages = array_column($logs, 'message');
+
+        if (!empty($this->notes) && self::isSystemGeneratedNote($this->notes) && !in_array(trim($this->notes), $existingMessages, true)) {
+            $logs[] = [
+                'type' => 'system',
+                'message' => trim($this->notes),
+                'actor_name' => 'سیستم',
+                'created_at' => ($this->confirmed_at ?: $this->updated_at)?->toDateTimeString(),
+            ];
+            $existingMessages[] = trim($this->notes);
+        }
+
+        if (!empty($meta['host_approval_note']) && !in_array(trim((string) $meta['host_approval_note']), $existingMessages, true)) {
+            $logs[] = [
+                'type' => 'approval',
+                'message' => 'یادداشت تأیید: ' . trim((string) $meta['host_approval_note']),
+                'actor_name' => 'میزبان / مدیر',
+                'created_at' => $this->host_action_at?->toDateTimeString(),
+            ];
+        }
+
+        usort($logs, function ($a, $b) {
+            return strcmp((string) ($a['created_at'] ?? ''), (string) ($b['created_at'] ?? ''));
+        });
+
+        return $logs;
+    }
+
+    /**
+     * افزودن یک رویداد یا یادداشت سیستمی به آرایه meta['system_logs']
+     */
+    public function appendSystemLog(string $message, string $type = 'system', ?string $actorName = null, array $extra = [], bool $persist = false): array
+    {
+        $meta = is_array($this->meta) ? $this->meta : [];
+        $logs = is_array($meta['system_logs'] ?? null) ? $meta['system_logs'] : [];
+
+        $logs[] = array_merge([
+            'type'       => $type,
+            'message'    => trim($message),
+            'actor_name' => $actorName,
+            'created_at' => now()->toDateTimeString(),
+        ], $extra);
+
+        $meta['system_logs'] = $logs;
+        $this->meta = $meta;
+
+        if ($persist) {
+            $this->save();
+        }
+
+        return $meta;
     }
 
     public function property(): BelongsTo
@@ -126,6 +220,37 @@ class PropertyRentalBooking extends Model
     public function rentalBlock()
     {
         return $this->hasOne(PropertyRentalBlock::class, 'booking_id');
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(PropertyRentalBookingMessage::class, 'booking_id')
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
+    public function getUnreadRepliesForClientCountAttribute(): int
+    {
+        if (array_key_exists('unread_replies_count', $this->attributes)) {
+            return (int) $this->attributes['unread_replies_count'];
+        }
+
+        return $this->messages()
+            ->whereIn('sender_type', [PropertyRentalBookingMessage::SENDER_HOST, PropertyRentalBookingMessage::SENDER_ADMIN])
+            ->whereNull('read_at')
+            ->count();
+    }
+
+    public function canReceiveClientReply(): bool
+    {
+        return !in_array($this->status, [
+            self::STATUS_COMPLETED,
+            self::STATUS_REJECTED,
+            self::STATUS_CANCELLED_BY_GUEST,
+            self::STATUS_CANCELLED_BY_HOST,
+            self::STATUS_CANCELLED_BY_ADMIN,
+            self::STATUS_EXPIRED,
+        ], true);
     }
 
     // عناوین و برچسب‌های فارسی وضعیت‌ها

@@ -173,6 +173,16 @@ class CronService
                 'is_system' => true,
             ],
             [
+                'module' => 'Properties',
+                'command' => 'properties:expire-overdue-bookings',
+                'name' => 'انقضای خودکار رزروهای اقامتگاهی معوقه',
+                'description' => 'بررسی رزروهای اقامتگاهی در انتظار پرداخت که مهلت آن‌ها به پایان رسیده و لغو خودکار آن‌ها',
+                'expression' => 'everyMinute',
+                'prevent_overlap' => true,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+            [
                 'module' => 'Booking',
                 'command' => 'booking:dispatch-reminders',
                 'name' => 'ارسال پیامک یادآوری نوبت‌های پیش‌رو',

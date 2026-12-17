@@ -226,6 +226,24 @@ class RentalBookingService
     }
 
     /**
+     * دریافت مهلت پرداخت رزرو بر حسب دقیقه از تنظیمات املاک (پیش‌فرض: ۲۰ دقیقه)
+     */
+    public function getPaymentDeadlineMinutes(): int
+    {
+        $minutes = PropertySetting::get('rental_payment_deadline_minutes');
+        if ($minutes !== null && $minutes !== '' && (int) $minutes > 0) {
+            return max(1, (int) $minutes);
+        }
+
+        $hours = PropertySetting::get('rental_payment_deadline_hours');
+        if ($hours !== null && $hours !== '' && (int) $hours > 0) {
+            return max(1, (int) $hours) * 60;
+        }
+
+        return 20;
+    }
+
+    /**
      * ایجاد درخواست رزرو جدید
      */
     public function createBooking(Property $property, Client $client, array $data): PropertyRentalBooking
@@ -249,8 +267,8 @@ class RentalBookingService
             $defaultStatus = $isInstant ? PropertyRentalBooking::STATUS_AWAITING_PAYMENT : PropertyRentalBooking::STATUS_PENDING_HOST;
 
             // مهلت پرداخت (اگر رزرو آنی باشد)
-            $deadlineHours = (int) PropertySetting::get('rental_payment_deadline_hours', 2);
-            $paymentDeadline = $isInstant ? now()->addHours(max(1, $deadlineHours)) : null;
+            $deadlineMinutes = $this->getPaymentDeadlineMinutes();
+            $paymentDeadline = $isInstant ? now()->addMinutes($deadlineMinutes) : null;
 
             // اسنپ‌شات سیاست لغو رزرو در لحظه ثبت رزرو
             $policySnapshot = app(CancellationPolicyService::class)->buildBookingSnapshot($property->rentalConfig);
@@ -291,6 +309,16 @@ class RentalBookingService
                     'created_source'               => 'web_single_property',
                     'instant_booking'              => $isInstant,
                     'cancellation_policy_snapshot' => $policySnapshot,
+                    'system_logs'                  => [
+                        [
+                            'type'       => 'created',
+                            'message'    => $isInstant
+                                ? 'ثبت رزرو آنی و ایجاد مهلت پرداخت'
+                                : 'ثبت درخواست رزرو و ارسال جهت تأیید میزبان',
+                            'actor_name' => $data['guest_full_name'] ?? $client->full_name ?? 'مهمان',
+                            'created_at' => now()->toDateTimeString(),
+                        ],
+                    ],
                 ],
             ]);
 
@@ -318,7 +346,7 @@ class RentalBookingService
     /**
      * تأیید درخواست رزرو توسط میزبان
      */
-    public function approveByHost(PropertyRentalBooking $booking, int $paymentDeadlineHours = 2, ?string $hostNote = null): PropertyRentalBooking
+    public function approveByHost(PropertyRentalBooking $booking, ?int $paymentDeadlineMinutes = null, ?string $hostNote = null): PropertyRentalBooking
     {
         if (!$booking->canBeApprovedByHost()) {
             throw new \RuntimeException('این رزرو در وضعیتی نیست که توسط میزبان تأیید شود.');
@@ -329,14 +357,25 @@ class RentalBookingService
             throw new \RuntimeException('تاریخ‌های این رزرو با سایر رزروها یا مسدودی‌های تقویم تداخل دارد.');
         }
 
-        $meta = $booking->meta ?? [];
+        $meta = is_array($booking->meta) ? $booking->meta : [];
         if ($hostNote) {
             $meta['host_approval_note'] = $hostNote;
         }
 
+        $booking->meta = $meta;
+        $meta = $booking->appendSystemLog(
+            'درخواست رزرو تأیید شد و در انتظار پرداخت مهمان قرار گرفت.' . ($hostNote ? " ({$hostNote})" : ''),
+            'approval',
+            $booking->host?->display_name ?? 'میزبان / مدیر'
+        );
+
+        $minutes = $paymentDeadlineMinutes !== null && $paymentDeadlineMinutes > 0
+            ? $paymentDeadlineMinutes
+            : $this->getPaymentDeadlineMinutes();
+
         $booking->update([
             'status'              => PropertyRentalBooking::STATUS_AWAITING_PAYMENT,
-            'payment_deadline_at' => now()->addHours(max(1, $paymentDeadlineHours)),
+            'payment_deadline_at' => now()->addMinutes($minutes),
             'host_action_at'      => now(),
             'meta'                => $meta,
         ]);
@@ -355,10 +394,17 @@ class RentalBookingService
             throw new \RuntimeException('این رزرو در وضعیتی نیست که رد شود.');
         }
 
+        $meta = $booking->appendSystemLog(
+            'درخواست رزرو رد شد: ' . $reason,
+            'rejected',
+            $booking->host?->display_name ?? 'میزبان / مدیر'
+        );
+
         $booking->update([
             'status'              => PropertyRentalBooking::STATUS_REJECTED,
             'host_action_at'      => now(),
             'cancellation_reason' => $reason,
+            'meta'                => $meta,
         ]);
 
         $this->dispatchWorkflow('rental_booking_rejected', $booking, ['reason' => $reason]);
@@ -379,18 +425,20 @@ class RentalBookingService
         $paymentMethod = 'online';
         $transactionId = null;
         $note = null;
+        $actorType = null;
 
         if (is_array($paymentMethodOrData)) {
             $paymentMethod = $paymentMethodOrData['payment_method'] ?? 'online';
             $paid = isset($paymentMethodOrData['paid_amount']) ? (float)$paymentMethodOrData['paid_amount'] : ($amount ?? (float)$booking->grand_total);
             $transactionId = $paymentMethodOrData['transaction_id'] ?? null;
             $note = $paymentMethodOrData['note'] ?? null;
+            $actorType = $paymentMethodOrData['actor_type'] ?? null;
         } else {
             $paymentMethod = $paymentMethodOrData;
             $paid = $amount ?? (float)$booking->prepayment_amount;
         }
 
-        return DB::transaction(function () use ($booking, $paymentMethod, $paid, $transactionId, $note) {
+        return DB::transaction(function () use ($booking, $paymentMethod, $paid, $transactionId, $note, $actorType) {
             $paymentStatus = $paid >= (float)$booking->grand_total 
                 ? PropertyRentalBooking::PAYMENT_PAID 
                 : PropertyRentalBooking::PAYMENT_PARTIALLY_PAID;
@@ -406,16 +454,23 @@ class RentalBookingService
             if ($transactionId) {
                 $updateData['transaction_id'] = $transactionId;
             }
-            if ($note && empty($booking->notes)) {
-                $updateData['notes'] = $note;
-            }
 
             $meta = is_array($booking->meta) ? $booking->meta : [];
             if (!empty($meta['bank_receipt']) && is_array($meta['bank_receipt'])) {
                 $meta['bank_receipt']['status'] = 'approved';
                 $meta['bank_receipt']['reviewed_at'] = now()->toDateTimeString();
-                $updateData['meta'] = $meta;
             }
+
+            // ثبت گزارش پرداخت و قطعی‌سازی صرفاً در تاریخچه سیستمی رزرو (بدون اختلاط با پیام مهمان در notes)
+            $systemMessage = $note ?: ('تأیید قطعی رزرو و ثبت پرداخت' . ($transactionId ? " | شماره پیگیری: {$transactionId}" : ''));
+            $actorLabel = $actorType === 'admin' ? 'مدیر سامانه' : ($actorType === 'client' ? 'درگاه پرداخت' : 'سیستم');
+            $booking->meta = $meta;
+            $meta = $booking->appendSystemLog($systemMessage, 'payment', $actorLabel, [
+                'payment_method' => $paymentMethod,
+                'transaction_id' => $transactionId,
+                'paid_amount'    => $paid,
+            ]);
+            $updateData['meta'] = $meta;
 
             $booking->update($updateData);
 
@@ -470,10 +525,22 @@ class RentalBookingService
         };
 
         return DB::transaction(function () use ($booking, $targetStatus, $reason, $cancelledBy) {
+            $actorLabel = match ($cancelledBy) {
+                'host'  => 'میزبان اقامتگاه',
+                'admin' => 'مدیر سامانه',
+                default => 'مهمان',
+            };
+            $meta = $booking->appendSystemLog(
+                "لغو رزرو توسط {$actorLabel}" . ($reason ? " | علت: {$reason}" : ''),
+                'cancelled',
+                $actorLabel
+            );
+
             $booking->update([
                 'status'              => $targetStatus,
                 'cancelled_at'        => now(),
                 'cancellation_reason' => $reason,
+                'meta'                => $meta,
             ]);
 
             // آزادسازی خودکار بلاک‌های تقویم مرتبط با این رزرو
@@ -496,8 +563,10 @@ class RentalBookingService
      */
     public function checkIn(PropertyRentalBooking $booking): PropertyRentalBooking
     {
+        $meta = $booking->appendSystemLog('ورود مهمان به اقامتگاه ثبت شد.', 'checked_in', 'میزبان / مدیر');
         $booking->update([
             'status' => PropertyRentalBooking::STATUS_CHECKED_IN,
+            'meta'   => $meta,
         ]);
 
         $this->dispatchWorkflow('rental_booking_checked_in', $booking);
@@ -510,13 +579,82 @@ class RentalBookingService
      */
     public function complete(PropertyRentalBooking $booking): PropertyRentalBooking
     {
+        $meta = $booking->appendSystemLog('تخلیه مهمان و تکمیل اقامت ثبت شد.', 'completed', 'میزبان / مدیر');
         $booking->update([
             'status' => PropertyRentalBooking::STATUS_COMPLETED,
+            'meta'   => $meta,
         ]);
 
         $this->dispatchWorkflow('rental_booking_completed', $booking);
 
         return $booking;
+    }
+
+    /**
+     * بررسی و انقضای تک‌رزرو در صورت گذشتن مهلت پرداخت (با محافظت از فیش‌های در انتظار بررسی)
+     */
+    public function expireSingleBookingIfOverdue(PropertyRentalBooking $booking): bool
+    {
+        if ($booking->status !== PropertyRentalBooking::STATUS_AWAITING_PAYMENT) {
+            return false;
+        }
+
+        if ($booking->payment_status === PropertyRentalBooking::PAYMENT_PAID) {
+            return false;
+        }
+
+        if (!$booking->payment_deadline_at || !$booking->payment_deadline_at->isPast()) {
+            return false;
+        }
+
+        // اگر مهمان فیش کارت‌به‌کارت ارسال کرده و در انتظار بررسی است، منقضی نشود
+        $bankReceipt = data_get($booking->meta, 'bank_receipt');
+        $hasReceipt = !empty($bankReceipt['receipt_path'])
+            || !empty($bankReceipt['submitted_at'])
+            || !empty($bankReceipt['tracking_code']);
+        $receiptStatus = $hasReceipt ? ($bankReceipt['status'] ?? 'pending_review') : null;
+        if ($receiptStatus === 'pending_review') {
+            return false;
+        }
+
+        $expired = DB::transaction(function () use ($booking) {
+            $locked = PropertyRentalBooking::where('id', $booking->id)->lockForUpdate()->first();
+            if (!$locked || $locked->status !== PropertyRentalBooking::STATUS_AWAITING_PAYMENT) {
+                return false;
+            }
+            if ($locked->payment_status === PropertyRentalBooking::PAYMENT_PAID) {
+                return false;
+            }
+            if (!$locked->payment_deadline_at || !$locked->payment_deadline_at->isPast()) {
+                return false;
+            }
+
+            $meta = $locked->appendSystemLog(
+                'انقضای خودکار رزرو به دلیل اتمام مهلت پرداخت صورت‌حساب',
+                'expired',
+                'سیستم'
+            );
+
+            $locked->update([
+                'status'              => PropertyRentalBooking::STATUS_EXPIRED,
+                'cancelled_at'        => now(),
+                'cancellation_reason' => 'انقضای مهلت پرداخت',
+                'meta'                => $meta,
+            ]);
+
+            \Modules\Properties\Entities\PropertyRentalBlock::where('booking_id', $locked->id)->delete();
+
+            return true;
+        });
+
+        if ($expired) {
+            $booking->refresh();
+            $this->dispatchWorkflow('rental_booking_expired', $booking, [
+                'reason' => 'انقضای مهلت پرداخت',
+            ]);
+        }
+
+        return $expired;
     }
 
     /**
@@ -531,12 +669,9 @@ class RentalBookingService
 
         $count = 0;
         foreach ($overdueBookings as $b) {
-            $this->cancelBooking($b, 'admin', 'انقضای مهلت پرداخت');
-            $b->update(['status' => PropertyRentalBooking::STATUS_EXPIRED]);
-            $this->dispatchWorkflow('rental_booking_expired', $b, [
-                'reason' => 'انقضای مهلت پرداخت',
-            ]);
-            $count++;
+            if ($this->expireSingleBookingIfOverdue($b)) {
+                $count++;
+            }
         }
 
         return $count;
