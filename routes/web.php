@@ -115,3 +115,4 @@ Route::get('/pwa/icons/{variant}.png', [PwaController::class, 'icon'])
     ->where('variant', 'icon-192|icon-512|maskable-192|maskable-512|apple-touch-icon')
     ->name('pwa.icon');
 Route::get('/offline', [PwaController::class, 'offline'])->name('pwa.offline');
+Route::get('/pwa/version', [PwaController::class, 'version'])->name('pwa.version');

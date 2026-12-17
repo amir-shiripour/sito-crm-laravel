@@ -1,9 +1,11 @@
 @php
-    $__pwaConfig = app(\App\Services\PwaAssetService::class)->getConfig();
+    $__pwaService = app(\App\Services\PwaAssetService::class);
+    $__pwaConfig = $__pwaService->getConfig();
+    $__pwaAppVersion = $__pwaService->getAppBuildVersion();
 @endphp
 
 @if(!empty($__pwaConfig['enabled']))
-    <link rel="manifest" href="{{ route('pwa.manifest') }}">
+    <link rel="manifest" href="{{ route('pwa.manifest', ['v' => $__pwaAppVersion]) }}">
     <meta name="theme-color" content="{{ $__pwaConfig['theme_color'] }}" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="{{ $__pwaConfig['background_color'] }}" media="(prefers-color-scheme: dark)">
     <meta name="mobile-web-app-capable" content="yes">
@@ -23,6 +25,41 @@
             const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
             const isInApp = /Instagram|Telegram|FBAN|FBAV|WhatsApp|Line|Twitter/i.test(ua);
             const isIosSafari = isIos && /Safari/i.test(ua) && !/CriOS|FxiOS|OPiOS|EdgiOS/i.test(ua) && !isInApp;
+            const currentAppVersion = @json($__pwaAppVersion);
+            const versionCheckUrl = @json(route('pwa.version'));
+            let swReg = null;
+            let lastVersionCheckAt = Date.now();
+            let isReloading = false;
+
+            const safeReload = () => {
+                if (isReloading) return;
+                const activeEl = document.activeElement;
+                const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
+                if (isTyping) {
+                    window.dispatchEvent(new CustomEvent('pwa-update-available'));
+                    return;
+                }
+                isReloading = true;
+                window.location.reload();
+            };
+
+            const checkForUpdates = async () => {
+                if (!navigator.onLine) return;
+                if (swReg) {
+                    try { await swReg.update(); } catch (e) {}
+                }
+                if (Date.now() - lastVersionCheckAt < 15000) return;
+                lastVersionCheckAt = Date.now();
+                try {
+                    const res = await fetch(`${versionCheckUrl}?_=${Date.now()}`, { cache: 'no-store' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.version && data.version !== currentAppVersion) {
+                            safeReload();
+                        }
+                    }
+                } catch (e) {}
+            };
 
             window.__agPwa = {
                 promptEnabled: @json((bool) $__pwaConfig['prompt_enabled']),
@@ -53,6 +90,8 @@
                 applyUpdate() {
                     if (this.waitingWorker) {
                         this.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+                    } else {
+                        safeReload();
                     }
                 },
             };
@@ -69,10 +108,24 @@
                 window.dispatchEvent(new CustomEvent('pwa-installed'));
             });
 
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    checkForUpdates();
+                }
+            });
+
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted) {
+                    checkForUpdates();
+                }
+            });
+
             if ('serviceWorker' in navigator) {
+                const hadController = !!navigator.serviceWorker.controller;
                 window.addEventListener('load', () => {
-                    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+                    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
                         .then((reg) => {
+                            swReg = reg;
                             if (reg.waiting) {
                                 window.__agPwa.waitingWorker = reg.waiting;
                                 window.dispatchEvent(new CustomEvent('pwa-update-available'));
@@ -83,18 +136,18 @@
                                 newWorker.addEventListener('statechange', () => {
                                     if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
                                         window.__agPwa.waitingWorker = newWorker;
-                                        window.dispatchEvent(new CustomEvent('pwa-update-available'));
+                                        newWorker.postMessage({ type: 'SKIP_WAITING' });
                                     }
                                 });
                             });
+                            reg.update().catch(() => {});
                         })
                         .catch(() => {});
 
-                    let refreshing = false;
                     navigator.serviceWorker.addEventListener('controllerchange', () => {
-                        if (refreshing) return;
-                        refreshing = true;
-                        window.location.reload();
+                        if (hadController) {
+                            safeReload();
+                        }
                     });
                 });
             }

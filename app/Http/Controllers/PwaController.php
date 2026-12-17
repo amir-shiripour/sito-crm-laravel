@@ -109,4 +109,16 @@ class PwaController extends Controller
             'pwaConfig' => $config,
         ]);
     }
+
+    /**
+     * Lightweight uncached version endpoint for automatic updates in installed PWAs.
+     */
+    public function version(): JsonResponse
+    {
+        return response()->json([
+            'version' => $this->pwaService->getAppBuildVersion(),
+        ], 200, [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+        ]);
+    }
 }

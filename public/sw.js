@@ -1,10 +1,9 @@
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const STATIC_CACHE = `ag-crm-static-${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline';
 
 const PRECACHE_URLS = [
     OFFLINE_URL,
-    '/pwa/icons/icon-192.png',
 ];
 
 const NETWORK_ONLY_PREFIXES = [
@@ -13,6 +12,7 @@ const NETWORK_ONLY_PREFIXES = [
     '/broadcasting/',
     '/sanctum/',
     '/pwa/launch',
+    '/pwa/version',
     '/manifest.webmanifest',
     '/logout',
     '/login',
@@ -84,10 +84,10 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // HTML page navigation: Network-First with offline fallback
+    // HTML page navigation: Network-First (bypass HTTP cache) with offline fallback
     if (request.mode === 'navigate') {
         event.respondWith(
-            fetch(request)
+            fetch(request, { cache: 'no-cache' })
                 .then((response) => response)
                 .catch(async () => {
                     const cache = await caches.open(STATIC_CACHE);

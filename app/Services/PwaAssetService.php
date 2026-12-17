@@ -10,11 +10,11 @@ use Nwidart\Modules\Facades\Module as NModule;
 class PwaAssetService
 {
     public const VALID_VARIANTS = [
-        'icon-192'         => ['size' => 192, 'maskable' => false, 'opaque' => false],
-        'icon-512'         => ['size' => 512, 'maskable' => false, 'opaque' => false],
-        'maskable-192'     => ['size' => 192, 'maskable' => true,  'opaque' => true],
-        'maskable-512'     => ['size' => 512, 'maskable' => true,  'opaque' => true],
-        'apple-touch-icon' => ['size' => 180, 'maskable' => true,  'opaque' => true],
+        'icon-192'         => ['size' => 192, 'padding' => 0.04, 'opaque' => false, 'theme_bg' => false],
+        'icon-512'         => ['size' => 512, 'padding' => 0.04, 'opaque' => false, 'theme_bg' => false],
+        'maskable-192'     => ['size' => 192, 'padding' => 0.10, 'opaque' => true,  'theme_bg' => true],
+        'maskable-512'     => ['size' => 512, 'padding' => 0.10, 'opaque' => true,  'theme_bg' => true],
+        'apple-touch-icon' => ['size' => 180, 'padding' => 0.04, 'opaque' => true,  'theme_bg' => true],
     ];
 
     /**
@@ -157,8 +157,9 @@ class PwaAssetService
         $this->renderPngIcon(
             $absTarget,
             $spec['size'],
-            $spec['maskable'],
+            $spec['padding'],
             $spec['opaque'],
+            $spec['theme_bg'],
             $config['logo_path'],
             $config['theme_color'],
             $config['background_color'],
@@ -186,8 +187,9 @@ class PwaAssetService
     protected function renderPngIcon(
         string $targetPath,
         int $size,
-        bool $maskable,
+        float $paddingRatio,
         bool $opaque,
+        bool $useThemeBg,
         string $logoRelPath,
         string $themeHex,
         string $bgHex,
@@ -198,7 +200,7 @@ class PwaAssetService
         imagesavealpha($canvas, true);
 
         if ($opaque) {
-            [$r, $g, $b] = $this->hexToRgb($maskable ? $themeHex : $bgHex);
+            [$r, $g, $b] = $this->hexToRgb($useThemeBg ? $themeHex : $bgHex);
             $bgColor = imagecolorallocate($canvas, $r, $g, $b);
             imagefilledrectangle($canvas, 0, 0, $size, $size, $bgColor);
         } else {
@@ -211,27 +213,22 @@ class PwaAssetService
         $srcImage = $this->loadSourceGdImage($logoRelPath);
 
         if ($srcImage !== null) {
-            $srcW = imagesx($srcImage);
-            $srcH = imagesy($srcImage);
-
-            // Maskable / iOS icons get generous safe-zone padding (~20%), standard icons get ~8% padding
-            $paddingRatio = $maskable ? 0.20 : 0.08;
+            [$cropX, $cropY, $cropW, $cropH] = $this->detectOpaqueBounds($srcImage);
             $maxBox = (int) round($size * (1 - ($paddingRatio * 2)));
 
-            $scale = min($maxBox / max(1, $srcW), $maxBox / max(1, $srcH));
-            $destW = max(1, (int) round($srcW * $scale));
-            $destH = max(1, (int) round($srcH * $scale));
+            $scale = min($maxBox / max(1, $cropW), $maxBox / max(1, $cropH));
+            $destW = max(1, (int) round($cropW * $scale));
+            $destH = max(1, (int) round($cropH * $scale));
             $destX = (int) round(($size - $destW) / 2);
             $destY = (int) round(($size - $destH) / 2);
 
             if (!$opaque) {
-                // Draw subtle rounded square backdrop for transparent logos on standard icons
                 [$r, $g, $b] = $this->hexToRgb($bgHex);
                 $padBg = imagecolorallocate($canvas, $r, $g, $b);
                 $this->fillRoundedRect($canvas, 0, 0, $size - 1, $size - 1, (int) round($size * 0.22), $padBg);
             }
 
-            imagecopyresampled($canvas, $srcImage, $destX, $destY, 0, 0, $destW, $destH, $srcW, $srcH);
+            imagecopyresampled($canvas, $srcImage, $destX, $destY, $cropX, $cropY, $destW, $destH, $cropW, $cropH);
             imagedestroy($srcImage);
         } else {
             // Fallback branded badge when no raster logo is set (or logo is SVG)
@@ -277,6 +274,35 @@ class PwaAssetService
         return ($img instanceof \GdImage) ? $img : null;
     }
 
+    protected function detectOpaqueBounds(\GdImage $img): array
+    {
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $minX = $w;
+        $minY = $h;
+        $maxX = -1;
+        $maxY = -1;
+
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                $rgba = imagecolorat($img, $x, $y);
+                $alpha = ($rgba >> 24) & 0x7F;
+                if ($alpha < 118) {
+                    if ($x < $minX) $minX = $x;
+                    if ($y < $minY) $minY = $y;
+                    if ($x > $maxX) $maxX = $x;
+                    if ($y > $maxY) $maxY = $y;
+                }
+            }
+        }
+
+        if ($maxX < $minX || $maxY < $minY) {
+            return [0, 0, $w, $h];
+        }
+
+        return [$minX, $minY, ($maxX - $minX) + 1, ($maxY - $minY) + 1];
+    }
+
     protected function fillRoundedRect(\GdImage $img, int $x1, int $y1, int $x2, int $y2, int $radius, int $color): void
     {
         $d = $radius * 2;
@@ -317,7 +343,23 @@ class PwaAssetService
         $absPath = $this->resolveLogoAbsolutePath($logoRelPath);
         $mtime = ($absPath && is_file($absPath)) ? (string) filemtime($absPath) : '0';
 
-        return substr(md5($logoRelPath . '|' . $mtime . '|' . $themeColor . '|' . $bgColor), 0, 12);
+        return substr(md5('v2|' . $logoRelPath . '|' . $mtime . '|' . $themeColor . '|' . $bgColor), 0, 12);
+    }
+
+    /**
+     * Compute a lightweight build + PWA config version hash so installed apps
+     * automatically refresh when code, assets, or settings change.
+     */
+    public function getAppBuildVersion(): string
+    {
+        $config = $this->getConfig();
+        $viteManifest = public_path('build/manifest.json');
+        $swFile = public_path('sw.js');
+
+        $viteMtime = is_file($viteManifest) ? (string) filemtime($viteManifest) : '0';
+        $swMtime = is_file($swFile) ? (string) filemtime($swFile) : '0';
+
+        return substr(md5($config['icon_version'] . '|' . $config['start_url'] . '|' . $viteMtime . '|' . $swMtime), 0, 12);
     }
 
     protected function sanitizeLocalPath(string $path, string $fallback): string
