@@ -150,23 +150,23 @@
 
         /* iOS Standalone PWA Safe Area Offsets */
         .top-safe-header {
-            top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+            top: calc(env(safe-area-inset-top, 0px) + 1rem);
         }
         .top-safe-banner {
-            top: calc(env(safe-area-inset-top, 0px) + 4.25rem);
+            top: calc(env(safe-area-inset-top, 0px) + 4.75rem);
         }
         .top-safe-toast {
-            top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+            top: calc(env(safe-area-inset-top, 0px) + 5rem);
         }
         @media (min-width: 640px) {
             .top-safe-header {
-                top: calc(env(safe-area-inset-top, 0px) + 1rem);
+                top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
             }
             .top-safe-banner {
-                top: calc(env(safe-area-inset-top, 0px) + 5rem);
+                top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
             }
             .top-safe-toast {
-                top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
+                top: calc(env(safe-area-inset-top, 0px) + 5.75rem);
             }
         }
     </style>
@@ -1538,10 +1538,10 @@
     {{-- ========================================================================= --}}
     <section class="fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:left-6 lg:right-auto lg:w-[480px] pointer-events-none transition-all duration-300 ease-out">
         <div x-ref="sheetCard"
-             class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col pb-safe lg:pb-0 transition-all duration-300 ease-out"
+             class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col transition-all duration-300 ease-out"
              :class="{
                  'h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': sheetExpanded,
-                 'h-auto lg:h-14 lg:max-h-14': !sheetExpanded
+                 'h-14 max-h-14 lg:h-14 lg:max-h-14': !sheetExpanded
              }"
              @touchstart="handleTouchStart($event)"
              @touchmove="handleTouchMove($event)"

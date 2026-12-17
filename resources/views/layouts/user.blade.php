@@ -122,7 +122,7 @@
             @endforeach
         @endif
     "
-    style="top: calc(env(safe-area-inset-top, 0px) + 1.25rem);"
+    style="top: calc(env(safe-area-inset-top, 0px) + 1.5rem);"
     class="fixed right-5 sm:right-6 z-[99999] w-96 max-w-[calc(100vw-2.5rem)] space-y-3 pointer-events-none font-sans"
     dir="rtl"
 >
@@ -217,10 +217,10 @@
                  x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0"
                  x-transition:leave="transition ease-in-out duration-300 transform"
                  x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full"
-                 class="relative ml-auto flex h-full w-full max-w-xs flex-col overflow-y-auto bg-white dark:bg-gray-800 pt-safe pb-safe pb-12 shadow-xl">
+                 class="relative ml-auto flex h-full w-full max-w-xs flex-col overflow-y-auto bg-white dark:bg-gray-800 pt-safe pb-12 shadow-xl">
 
                 {{-- Close button for mobile sidebar --}}
-                <div style="top: env(safe-area-inset-top, 0px);" class="absolute left-0 -ml-12 pt-2">
+                <div style="top: calc(env(safe-area-inset-top, 0px) * 1.2);" class="absolute left-0 -ml-12 pt-2">
                     <button type="button" class="flex h-10 w-10 items-center justify-center p-2 text-gray-400" @click="mobileOpen = false">
                         <span class="sr-only">بستن منو</span>
                         <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">

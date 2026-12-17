@@ -1,7 +1,7 @@
 {{-- نوار پایین ثابت اپلیکیشنی (صفحات درباره ما و سوالات متداول) --}}
 <nav style="--fs-accent: {{ $t['hex'] ?? '#4f46e5' }};"
      aria-label="دسترسی سریع تکنسین"
-     class="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 pb-safe font-sans">
+     class="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 font-sans">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3">
         @auth
             <div class="flex items-center justify-between gap-4">

@@ -36,7 +36,7 @@
 {{-- نوار کناری (منوی همبرگری) --}}
 <div id="mobile-menu-overlay" class="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-[60] hidden opacity-0 transition-opacity duration-200" onclick="toggleMobileMenu()"></div>
 
-<aside id="mobile-menu" style="--fs-accent: {{ $t['hex'] ?? '#4f46e5' }};" class="fixed top-0 right-0 w-72 max-w-[82vw] h-full pt-safe pb-safe bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 z-[70] transform translate-x-full transition-transform duration-200 ease-out flex flex-col justify-between font-sans">
+<aside id="mobile-menu" style="--fs-accent: {{ $t['hex'] ?? '#4f46e5' }};" class="fixed top-0 right-0 w-72 max-w-[82vw] h-full pt-safe bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 z-[70] transform translate-x-full transition-transform duration-200 ease-out flex flex-col justify-between font-sans">
     <div class="p-5 space-y-5 overflow-y-auto">
 
         {{-- سربرگ منو --}}

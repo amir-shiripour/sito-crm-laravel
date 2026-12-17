@@ -134,7 +134,7 @@
     {{-- ========================================================================= --}}
     {{-- 3. FLOATING TOP HEADER: EXACT SNAPP TRIPLE FLOATING CONTROLS (RTL ORDER)   --}}
     {{-- ========================================================================= --}}
-    <header style="top: calc(env(safe-area-inset-top, 0px) + 0.75rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
+    <header style="top: calc(env(safe-area-inset-top, 0px) + 1.25rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
         <div class="max-w-md mx-auto flex items-center justify-between gap-2">
             
             {{-- Element 1 (Right in RTL): Saved Addresses OR Back/Map Center Toggle --}}
@@ -239,10 +239,10 @@
     {{-- 5. FLOATING BOTTOM SHEET (EXACT SNAPP EXPERIENCE - COLLAPSIBLE ON BOTH)    --}}
     {{-- ========================================================================= --}}
     <section class="fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:right-6 lg:left-auto lg:w-[480px] pointer-events-none transition-all duration-300 ease-out">
-        <div class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-2xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-750 shadow-2xl flex flex-col pb-safe lg:pb-0 transition-all duration-300 ease-out"
+        <div class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-2xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-750 shadow-2xl flex flex-col transition-all duration-300 ease-out"
              :class="{
                  'h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': sheetExpanded,
-                 'h-auto lg:h-[84px] lg:max-h-[84px]': !sheetExpanded && currentStep >= 2,
+                 'h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': !sheetExpanded && currentStep >= 2,
                  'h-auto max-h-[45vh] lg:h-auto lg:max-h-full': !sheetExpanded && currentStep < 2
              }"
              @touchstart="handleTouchStart($event)"
