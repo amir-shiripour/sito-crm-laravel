@@ -620,7 +620,7 @@ class PropertyController extends Controller
         if ($property->listing_type === 'daily_rental') {
             $property->loadMissing(['host.user', 'rentalConfig', 'seasonalPrices', 'rentalBlocks']);
             $rentalPublicService = app(\Modules\Properties\Services\RentalPublicService::class);
-            $calendarData = $rentalPublicService->getCalendarData($property, 6);
+            $calendarData = $rentalPublicService->getCalendarData($property);
             $currency = PropertySetting::getCurrency();
             $currencyLabel = PropertySetting::getCurrencyLabel();
 
@@ -963,7 +963,7 @@ class PropertyController extends Controller
 
         // آماده‌سازی تقویم ۶ ماهه جهت مدال تعاملی تقویم در صفحه پیش‌فاکتور
         $rentalPublicService = app(RentalPublicService::class);
-        $calendarData = $rentalPublicService->getCalendarData($property, 6);
+        $calendarData = $rentalPublicService->getCalendarData($property);
 
         // آماده‌سازی فیلدهای اطلاعات کلاینت بر اساس فرم‌ساز کلاینت (/user/settings/clients/forms)
         // و الزام بر اساس گزینه «احراز هویت کاربر (ویرایش در پروفایل)» (client_auth == true)

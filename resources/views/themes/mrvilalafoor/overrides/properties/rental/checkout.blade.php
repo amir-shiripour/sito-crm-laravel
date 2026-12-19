@@ -784,8 +784,44 @@
                         @endforeach
                     </div>
 
-                    {{-- ب) نسخه دسکتاپ: نمایش دو ماه در کنار هم با کلیدهای ورق‌زدن (دقیقاً مشابه show.blade.php) --}}
+                    {{-- ب) نسخه دسکتاپ: نمایش یک ماه (در صورت محدودیت ۱ ماهه) یا دو ماه در کنار هم با کلیدهای ورق‌زدن --}}
                     <div class="hidden md:block">
+                        @if(count($calendarData['months'] ?? []) === 1)
+                            @php $m = $calendarData['months'][0]; @endphp
+                            <div class="max-w-md mx-auto space-y-3">
+                                <div class="flex items-center justify-between mb-3 px-1">
+                                    <span class="w-9 h-9"></span>
+                                    <span class="text-sm sm:text-base font-black text-gray-900 dark:text-white font-sans">
+                                        {{ $m['month_title'] ?? (($m['month_name'] ?? '') . ' ' . ($m['year'] ?? '')) }}
+                                    </span>
+                                    <span class="w-9 h-9"></span>
+                                </div>
+
+                                <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-gray-400 dark:text-gray-500 py-2 border-b border-gray-200 dark:border-zinc-800 mb-3">
+                                    <span>ش</span><span>ی</span><span>د</span><span>س</span><span>چ</span><span>پ</span><span class="text-rose-500">ج</span>
+                                </div>
+
+                                <div class="grid grid-cols-7 gap-1.5 text-center text-xs">
+                                    @for($e = 0; $e < ($m['empty_cells_start'] ?? ($m['first_day_of_week'] ?? 0)); $e++)
+                                        <div class="h-16"></div>
+                                    @endfor
+
+                                    @foreach($m['days'] ?? [] as $day)
+                                        @include('properties::rental.partials.guest-calendar-day', [
+                                            'day' => $day,
+                                            'priceDivisor' => $priceDivisor,
+                                            'inVar' => 'tempCheckIn',
+                                            'outVar' => 'tempCheckOut',
+                                            'selectedColor' => 'var(--theme-primary)',
+                                            'pastClass' => 'h-16',
+                                            'btnClass' => 'min-h-[62px] py-1.5 px-0.5',
+                                            'hoverBorderClass' => 'hover:border-[var(--theme-primary)]',
+                                            'priceTextClass' => 'text-[10px] sm:text-xs',
+                                        ])
+                                    @endforeach
+                                </div>
+                            </div>
+                        @else
                         <div class="grid grid-cols-2 gap-6 lg:gap-8">
                             {{-- ستون راست: ماه اول --}}
                             <div class="space-y-3">
@@ -883,6 +919,7 @@
                                 @endforeach
                             </div>
                         </div>
+                        @endif
                     </div>
 
                     {{-- راهنمای رنگ‌های تقویم و واحد پولی (دقیقاً مشابه show.blade.php) --}}
@@ -1368,7 +1405,7 @@
                 isNightOccupied(isoStr) {
                     let norm = (isoStr || '').trim();
                     let dayData = this.flatDates[norm];
-                    if (!dayData) return false;
+                    if (!dayData) return true;
                     if (typeof dayData.night_occupied !== 'undefined') return !!dayData.night_occupied;
                     return !!dayData.is_blocked;
                 },

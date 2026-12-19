@@ -153,6 +153,10 @@ class SettingsController extends Controller
         $rental_show_direct_call_btn = PropertySetting::get('rental_show_direct_call_btn', 'all');
         $rental_default_cancellation_policy = PropertySetting::get('rental_default_cancellation_policy', '');
 
+        $bookingWindowService = app(\Modules\Properties\Services\RentalBookingWindowService::class);
+        $rental_booking_window_months = $bookingWindowService->getAllowedMonthsCount();
+        $rental_booking_extra_ranges = $bookingWindowService->getExtraRanges();
+
         // Hero Promotional Banners / Slides (اسلایدر و بنرهای تبلیغاتی)
         $rawHeroSlides = PropertySetting::get('rental_hero_slides');
         $rental_hero_slides = $rawHeroSlides ? json_decode($rawHeroSlides, true) : [];
@@ -294,7 +298,9 @@ class SettingsController extends Controller
             'rental_hero_mobile_bg_position',
             'rental_seo_content_enabled',
             'rental_seo_content_title',
-            'rental_seo_content_body'
+            'rental_seo_content_body',
+            'rental_booking_window_months',
+            'rental_booking_extra_ranges'
         ));
     }
 
@@ -366,6 +372,11 @@ class SettingsController extends Controller
             'rental_show_direct_call_btn' => 'nullable|in:all,confirmed_booking,none',
             'rental_default_cancellation_policy' => 'nullable|string',
             'rental_default_cancellation_policy_key' => 'nullable|in:easy,moderate,strict,peak,non_refundable',
+            'rental_booking_window_months' => 'nullable|integer|min:1|max:24',
+            'rental_booking_extra_ranges' => 'nullable|array',
+            'rental_booking_extra_ranges.*.title' => 'nullable|string|max:120',
+            'rental_booking_extra_ranges.*.from_jalali' => 'nullable|string|max:30',
+            'rental_booking_extra_ranges.*.to_jalali' => 'nullable|string|max:30',
             'rental_cancellation_policies' => 'nullable|array',
             'rental_cancellation_common_rules' => 'nullable|array',
             'rental_hero_slides' => 'nullable|array',
@@ -587,6 +598,56 @@ class SettingsController extends Controller
 
         PropertySetting::set('rental_show_direct_call_btn', $request->input('rental_show_direct_call_btn', 'all'));
         PropertySetting::set('rental_default_cancellation_policy', $request->input('rental_default_cancellation_policy'));
+
+        // Save Guest Booking Date Window Restrictions (محدودیت بازه زمانی و ماه‌های مجاز رزرو)
+        if ($request->filled('rental_booking_window_months')) {
+            $monthsWindow = max(1, min(24, (int) $request->input('rental_booking_window_months', 2)));
+            PropertySetting::set('rental_booking_window_months', $monthsWindow);
+        }
+
+        if ($request->has('rental_booking_extra_ranges') && is_array($request->rental_booking_extra_ranges)) {
+            $windowService = app(\Modules\Properties\Services\RentalBookingWindowService::class);
+            $cleanRanges = [];
+            foreach ($request->rental_booking_extra_ranges as $idx => $rangeItem) {
+                if (!is_array($rangeItem)) {
+                    continue;
+                }
+                $fromRaw = trim((string) ($rangeItem['from_jalali'] ?? ''));
+                $toRaw = trim((string) ($rangeItem['to_jalali'] ?? ''));
+                if ($fromRaw === '' && $toRaw === '') {
+                    continue;
+                }
+                if ($fromRaw === '') {
+                    $fromRaw = $toRaw;
+                }
+                if ($toRaw === '') {
+                    $toRaw = $fromRaw;
+                }
+
+                $fromCarbon = $windowService->parseDateToCarbon($fromRaw);
+                $toCarbon = $windowService->parseDateToCarbon($toRaw);
+                if (!$fromCarbon || !$toCarbon) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        "rental_booking_extra_ranges.{$idx}.from_jalali" => 'فرمت تاریخ شمسی واردشده در بازه‌های استثناء معتبر نیست (مثال: 1406/01/01).',
+                    ]);
+                }
+
+                if ($toCarbon->lt($fromCarbon)) {
+                    [$fromCarbon, $toCarbon] = [$toCarbon, $fromCarbon];
+                }
+
+                $cleanRanges[] = [
+                    'title' => trim((string) ($rangeItem['title'] ?? '')),
+                    'from_jalali' => $windowService->formatJalali($fromCarbon),
+                    'to_jalali' => $windowService->formatJalali($toCarbon),
+                    'from_iso' => $fromCarbon->format('Y-m-d'),
+                    'to_iso' => $toCarbon->format('Y-m-d'),
+                ];
+            }
+            PropertySetting::set('rental_booking_extra_ranges', json_encode($cleanRanges, JSON_UNESCAPED_UNICODE));
+        } elseif ($request->has('rental_booking_extra_ranges_submitted')) {
+            PropertySetting::set('rental_booking_extra_ranges', json_encode([], JSON_UNESCAPED_UNICODE));
+        }
 
         // Save Hero Promotional Banners / Slides (یکپارچه با ImageOptimizerService جهت بهینه‌سازی و تبدیل WebP)
         if ($request->has('rental_hero_slides') && is_array($request->rental_hero_slides)) {

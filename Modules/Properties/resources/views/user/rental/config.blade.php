@@ -493,6 +493,67 @@
                     </div>
                 </div>
 
+                {{-- کارت ۲.۵: نکات تکمیلی اقامتگاه (نمایش به‌صورت باکس توجهی در صفحه اقامتگاه) --}}
+                <div class="{{ $cardClass }} p-4 sm:p-5.5 space-y-4 sm:space-y-5">
+                    <div class="flex items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-100 dark:border-slate-700/60 pb-3 sm:pb-3.5">
+                        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/40 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white font-sans">نکات تکمیلی</h2>
+                                <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 font-sans">این موارد در باکس توجهی بالای بخش «رزرو آنی و قطعی» در صفحه اقامتگاه نمایش داده می‌شوند.</p>
+                            </div>
+                        </div>
+                        <span class="text-[11px] text-amber-700 dark:text-amber-300 font-bold font-sans bg-amber-50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-800/40 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap"
+                              x-text="`${extraNotes.length} نکته`"></span>
+                    </div>
+
+                    {{-- فیلد افزودن نکته تکمیلی جدید --}}
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1">
+                            <input type="text"
+                                   name="extra_notes[]"
+                                   x-model="newExtraNoteText"
+                                   @keydown.enter.prevent="addExtraNote()"
+                                   maxlength="500"
+                                   placeholder="مثلاً: مسیر دسترسی دارای ۵۰۰ متر جاده خاکی است..."
+                                   class="{{ $inputClass }} text-xs py-2 pl-3 font-sans">
+                        </div>
+                        <button type="button"
+                                @click="addExtraNote()"
+                                class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0 font-sans">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+                            <span>افزودن</span>
+                        </button>
+                    </div>
+
+                    {{-- لیست نکات تکمیلی افزوده شده --}}
+                    <div class="space-y-2" x-show="extraNotes.length > 0">
+                        <template x-for="(note, index) in extraNotes" :key="index">
+                            <div class="flex items-center gap-2.5 p-2.5 sm:p-3 rounded-xl border border-amber-200/70 dark:border-amber-800/40 bg-amber-50/40 dark:bg-amber-950/20 hover:bg-amber-50/70 dark:hover:bg-amber-950/30 transition">
+                                <span class="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 flex items-center justify-center text-[11px] font-bold shrink-0 font-sans" x-text="index + 1"></span>
+                                <input type="text"
+                                       name="extra_notes[]"
+                                       x-model="extraNotes[index]"
+                                       maxlength="500"
+                                       class="flex-1 min-w-0 bg-transparent border-0 p-0 text-xs text-slate-800 dark:text-slate-200 focus:ring-0 font-sans leading-relaxed">
+                                <button type="button"
+                                        @click="removeExtraNote(index)"
+                                        class="p-1.5 rounded-lg text-slate-500 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0"
+                                        title="حذف این نکته">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+
+                    {{-- پیام در صورت نبود نکته تکمیلی --}}
+                    <div x-show="extraNotes.length === 0" class="text-center py-2.5 px-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-600 dark:text-slate-300 font-sans">
+                        نکته تکمیلی ثبت نشده است. در صورت نیاز از کادر بالا اضافه نمایید.
+                    </div>
+                </div>
+
                 {{-- کارت ۳: مقررات و قوانین ورود به اقامتگاه --}}
                 <div class="{{ $cardClass }} p-4 sm:p-5.5 space-y-4 sm:space-y-5">
                     <div class="flex items-center gap-2.5 sm:gap-3 border-b border-slate-100 dark:border-slate-700/60 pb-3 sm:pb-3.5">
@@ -942,6 +1003,8 @@
             specialPrices: @json(old('special_prices', $specialPrices ?? [])),
             customRules: @json(old('custom_rules', $existingCustomRules ?? [])),
             newRuleText: '',
+            extraNotes: @json(array_values(array_filter(array_map('trim', (array) old('extra_notes', $existingExtraNotes ?? []))))),
+            newExtraNoteText: '',
 
             init() {
                 this.$nextTick(() => {
@@ -985,6 +1048,20 @@
 
             removeCustomRule(index) {
                 this.customRules.splice(index, 1);
+            },
+
+            addExtraNote() {
+                let text = (this.newExtraNoteText || '').trim();
+                if (text !== '') {
+                    if (!this.extraNotes.includes(text)) {
+                        this.extraNotes.push(text);
+                    }
+                    this.newExtraNoteText = '';
+                }
+            },
+
+            removeExtraNote(index) {
+                this.extraNotes.splice(index, 1);
             },
 
             toggleWeekendDay(dayKey) {

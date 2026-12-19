@@ -137,6 +137,14 @@ class RentalController extends Controller
         $selectedDefaultRules = array_values(array_intersect($allRules, $defaultRuleKeys));
         $existingCustomRules = array_values(array_diff($allRules, $defaultRuleKeys));
 
+        // نکات تکمیلی اقامتگاه (پشتیبانی از نسخه در انتظار بازبینی)
+        $rawExtraNotes = $rentalConfig->extra_notes ?? [];
+        if (is_string($rawExtraNotes)) {
+            $decodedNotes = json_decode($rawExtraNotes, true);
+            $rawExtraNotes = is_array($decodedNotes) ? $decodedNotes : [];
+        }
+        $existingExtraNotes = array_values(array_filter(array_map('trim', is_array($rawExtraNotes) ? $rawExtraNotes : [])));
+
         // سیاست‌های لغو رزرو (پیش‌فرض: متعادل)
         $cancellationPolicyService = app(\Modules\Properties\Services\CancellationPolicyService::class);
         $cancellationPolicies = $cancellationPolicyService->getPolicies();
@@ -154,6 +162,7 @@ class RentalController extends Controller
             'defaultRules',
             'selectedDefaultRules',
             'existingCustomRules',
+            'existingExtraNotes',
             'weekDays',
             'specialPrices',
             'isWizard',
@@ -202,6 +211,8 @@ class RentalController extends Controller
             'house_rules' => 'nullable|array',
             'custom_rules' => 'nullable|array',
             'custom_rules.*' => 'nullable|string|max:255',
+            'extra_notes' => 'nullable|array',
+            'extra_notes.*' => 'nullable|string|max:500',
             'cancellation_policy' => 'nullable|string',
             'cancellation_policy_key' => 'required|in:easy,moderate,strict,peak,non_refundable',
             'special_prices' => 'nullable|array',
@@ -249,6 +260,10 @@ class RentalController extends Controller
         $customRules = array_filter(array_map('trim', (array) $request->input('custom_rules', [])));
         $validated['house_rules'] = array_values(array_unique(array_merge($defaultSelected, $customRules)));
         unset($validated['custom_rules']);
+
+        // پاک‌سازی نکات تکمیلی اقامتگاه
+        $extraNotes = array_filter(array_map('trim', (array) $request->input('extra_notes', [])));
+        $validated['extra_notes'] = array_values(array_unique($extraNotes));
 
         $specialPricesData = $request->input('special_prices', []);
         unset($validated['special_prices']);
@@ -302,7 +317,7 @@ class RentalController extends Controller
 
         // ثبت مقادیر واقعی دیتابیس قبل از اعمال تغییرات
         $originalAttributes = $config->getAttributes();
-        foreach (['weekend_days', 'house_rules'] as $jsonField) {
+        foreach (['weekend_days', 'house_rules', 'extra_notes'] as $jsonField) {
             if (isset($originalAttributes[$jsonField]) && is_string($originalAttributes[$jsonField])) {
                 $decoded = json_decode($originalAttributes[$jsonField], true);
                 if (is_array($decoded)) {
