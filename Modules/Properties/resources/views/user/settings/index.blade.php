@@ -1881,6 +1881,55 @@
                             💡 در حالت <strong>«محدوده دایره قبل از پرداخت ➔ نقطه دقیق بعد از پرداخت و قطعی شدن»</strong>، برای عموم کاربران یک دایره بنفش ملایم با شعاع تعیین‌شده رسم می‌شود و پس از آنکه صورت‌حساب رزرو توسط مسافر پرداخت و قطعی شد (یا برای مدیران پلتفرم)، مارکر و پین دقیق آدرس اقامتگاه به نمایش درمی‌آید.
                         </p>
                     </div>
+
+                    {{-- دکمه‌های مسیریابی (گوگل مپ، بلد، نشان، ویز) --}}
+                    @php
+                        $navAppsList = [
+                            'google_maps' => 'گوگل مپ',
+                            'balad' => 'بلد',
+                            'neshan' => 'نشان',
+                            'waze' => 'ویز',
+                        ];
+                        $activeNavApps = is_array($rental_navigation_apps ?? null)
+                            ? $rental_navigation_apps
+                            : ['google_maps', 'balad', 'neshan', 'waze'];
+                    @endphp
+                    <div class="p-4 rounded-xl border border-gray-200/70 dark:border-gray-700/60 bg-white dark:bg-gray-800/90 space-y-3.5">
+                        <input type="hidden" name="rental_navigation_apps_submitted" value="1">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-800 dark:text-gray-200 mb-1.5 font-sans">
+                                    نمایش دکمه‌های مسیریابی (گوگل مپ، بلد، نشان، ویز):
+                                </label>
+                                <select name="rental_show_navigation_btns" class="{{ $inputClass }} font-bold text-xs font-sans">
+                                    <option value="with_exact_location" {{ ($rental_show_navigation_btns ?? 'with_exact_location') === 'with_exact_location' ? 'selected' : '' }}>نمایش خودکار هنگام آزاد شدن موقعیت دقیق (پیشنهادی)</option>
+                                    <option value="confirmed_booking" {{ ($rental_show_navigation_btns ?? '') === 'confirmed_booking' ? 'selected' : '' }}>فقط پس از پرداخت و قطعی شدن رزرو (تسویه)</option>
+                                    <option value="none" {{ ($rental_show_navigation_btns ?? '') === 'none' ? 'selected' : '' }}>عدم نمایش دکمه‌های مسیریابی</option>
+                                </select>
+                                <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-1.5 font-sans leading-relaxed">
+                                    برای حفظ حریم خصوصی، تا زمانی که موقعیت روی «دایره تقریبی» باشد یا نقشه و آدرس مخفی باشند، دکمه‌های مسیریابی نمایش داده نمی‌شوند.
+                                </span>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-gray-800 dark:text-gray-200 mb-1.5 font-sans">
+                                    مسیریاب‌های فعال:
+                                </label>
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    @foreach($navAppsList as $navKey => $navLabel)
+                                        <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-gray-200/80 dark:border-gray-700/70 bg-gray-50/70 dark:bg-gray-900/40 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 cursor-pointer transition select-none">
+                                            <input type="checkbox"
+                                                   name="rental_navigation_apps[]"
+                                                   value="{{ $navKey }}"
+                                                   {{ in_array($navKey, $activeNavApps, true) ? 'checked' : '' }}
+                                                   class="{{ $checkboxClass }}">
+                                            <span class="text-xs font-bold text-slate-700 dark:text-slate-200 font-sans">{{ $navLabel }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 {{-- ۳. دکمه تماس مستقیم در کارت رزرو --}}

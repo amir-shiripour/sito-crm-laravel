@@ -560,6 +560,13 @@
                     @php
                         $addressRule = $rentalDisplaySettings['show_address'] ?? 'confirmed_booking';
                         $canSeeAddress = ($addressRule === 'all') || ($addressRule === 'confirmed_booking' && $isConfirmed);
+                        $portalNavigationLinks = app(\Modules\Properties\Services\RentalPublicService::class)->resolveNavigationLinks(
+                            $booking->property?->latitude,
+                            $booking->property?->longitude,
+                            $rentalDisplaySettings ?? [],
+                            (bool) $isConfirmed,
+                            true
+                        );
                     @endphp
                     <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/80 dark:border-gray-700/80 space-y-3">
                         <div class="flex items-center justify-between">
@@ -591,6 +598,14 @@
                                 {{ $booking->property?->city ?? 'منطقه اقامتگاه' }} (آدرس و پلاک دقیق پس از پرداخت و قطعی شدن رزرو در این صفحه برای شما نمایان می‌شود)
                             @endif
                         </p>
+
+                        @if(!empty($portalNavigationLinks))
+                            @include('properties::rental.partials.navigation-buttons', [
+                                'navigationLinks' => $portalNavigationLinks,
+                                'title' => 'مسیریابی مستقیم با:',
+                                'compact' => true,
+                            ])
+                        @endif
                     </div>
                 </div>
 

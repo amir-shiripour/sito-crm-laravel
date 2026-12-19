@@ -317,4 +317,127 @@ class RentalPublicService
 
         return false;
     }
+
+    /**
+     * فهرست مرجع اپلیکیشن‌های مسیریابی پشتیبانی‌شده
+     *
+     * @return array<string, array{key:string, label:string}>
+     */
+    public function getNavigationAppsConfig(): array
+    {
+        return [
+            'google_maps' => ['key' => 'google_maps', 'label' => 'گوگل مپ'],
+            'balad' => ['key' => 'balad', 'label' => 'بلد'],
+            'neshan' => ['key' => 'neshan', 'label' => 'نشان'],
+            'waze' => ['key' => 'waze', 'label' => 'ویز'],
+        ];
+    }
+
+    /**
+     * تولید لینک‌های مسیریابی با رعایت کامل قوانین حریم خصوصی نقشه و آدرس
+     *
+     * @return array<int, array{key:string, label:string, url:string}>
+     */
+    public function resolveNavigationLinks(
+        $lat,
+        $lng,
+        array $displaySettings = [],
+        bool $isConfirmedOrPrivileged = false,
+        bool $canViewMapPermission = true
+    ): array {
+        if ($lat === null || $lng === null || $lat === '' || $lng === '' || !is_numeric($lat) || !is_numeric($lng)) {
+            return [];
+        }
+
+        $latFloat = (float) $lat;
+        $lngFloat = (float) $lng;
+        if ($latFloat == 0.0 && $lngFloat == 0.0) {
+            return [];
+        }
+        if ($latFloat < -90 || $latFloat > 90 || $lngFloat < -180 || $lngFloat > 180) {
+            return [];
+        }
+
+        $navRule = $displaySettings['show_navigation_btns'] ?? 'with_exact_location';
+        if ($navRule === 'none') {
+            return [];
+        }
+
+        $evalRule = static function (string $rule) use ($isConfirmedOrPrivileged): bool {
+            if ($rule === 'none') {
+                return false;
+            }
+            if ($rule === 'confirmed_booking') {
+                return $isConfirmedOrPrivileged;
+            }
+            return true;
+        };
+
+        $mapRule = $displaySettings['show_map'] ?? 'all';
+        $addressRule = $displaySettings['show_address'] ?? 'all';
+        $mapDisplayType = $displaySettings['map_display_type'] ?? 'circle_then_exact';
+
+        $canSeeMap = $canViewMapPermission && $evalRule($mapRule);
+        $canSeeAddress = $evalRule($addressRule);
+        $isMapExact = $mapDisplayType === 'exact'
+            ? true
+            : ($mapDisplayType === 'circle' ? false : $isConfirmedOrPrivileged);
+
+        if (!$canSeeMap && !$canSeeAddress) {
+            return [];
+        }
+
+        if ($mapDisplayType === 'circle') {
+            return [];
+        }
+
+        if ($navRule === 'confirmed_booking') {
+            if (!$isConfirmedOrPrivileged) {
+                return [];
+            }
+        } else {
+            // with_exact_location (پیش‌فرض)
+            if (!$isMapExact) {
+                return [];
+            }
+        }
+
+        $appsConfig = $this->getNavigationAppsConfig();
+        $defaultKeys = array_keys($appsConfig);
+
+        $rawApps = $displaySettings['navigation_apps'] ?? null;
+        if ($rawApps === null) {
+            $enabledKeys = $defaultKeys;
+        } elseif (is_string($rawApps)) {
+            $decoded = json_decode($rawApps, true);
+            $enabledKeys = is_array($decoded) ? $decoded : $defaultKeys;
+        } elseif (is_array($rawApps)) {
+            $enabledKeys = $rawApps;
+        } else {
+            $enabledKeys = $defaultKeys;
+        }
+
+        $latStr = rtrim(rtrim(number_format($latFloat, 6, '.', ''), '0'), '.');
+        $lngStr = rtrim(rtrim(number_format($lngFloat, 6, '.', ''), '0'), '.');
+
+        $urlTemplates = [
+            'google_maps' => "https://www.google.com/maps/dir/?api=1&destination={$latStr},{$lngStr}",
+            'balad' => "https://balad.ir/directions/driving?destination={$lngStr},{$latStr}",
+            'neshan' => "https://neshan.org/maps/routing/car/destination/{$latStr},{$lngStr}",
+            'waze' => "https://waze.com/ul?ll={$latStr},{$lngStr}&navigate=yes",
+        ];
+
+        $links = [];
+        foreach ($defaultKeys as $key) {
+            if (in_array($key, $enabledKeys, true) && isset($urlTemplates[$key])) {
+                $links[] = [
+                    'key' => $key,
+                    'label' => $appsConfig[$key]['label'],
+                    'url' => $urlTemplates[$key],
+                ];
+            }
+        }
+
+        return $links;
+    }
 }
