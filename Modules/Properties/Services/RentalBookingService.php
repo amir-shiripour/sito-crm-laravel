@@ -93,6 +93,14 @@ class RentalBookingService
             ]);
         }
 
+        // بررسی محدودیت بازه زمانی و ماه‌های مجاز رزرو برای مهمان
+        if (!app(RentalBookingWindowService::class)->isRangeAllowed($checkIn, $checkOut)) {
+            throw ValidationException::withMessages([
+                'dates' => 'بازه زمانی انتخاب‌شده خارج از محدوده ماه‌ها و تاریخ‌های مجاز برای رزرو است.',
+                'check_out' => 'بازه زمانی انتخاب‌شده خارج از محدوده ماه‌ها و تاریخ‌های مجاز برای رزرو است.',
+            ]);
+        }
+
         // بررسی مسدودی‌های تقویم و رزروهای قبلی با پشتیبانی از خروج و ورود همزمان و مسدودی دستی
         if (app(RentalAvailabilityService::class)->hasConflict($property->id, $checkIn, $checkOut)) {
             throw ValidationException::withMessages([

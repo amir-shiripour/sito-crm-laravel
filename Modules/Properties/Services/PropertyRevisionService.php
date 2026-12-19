@@ -473,6 +473,7 @@ class PropertyRevisionService
             'check_out_time' => 'ساعت تخلیه (خروج)',
             'weekend_days' => 'روزهای آخر هفته منتخب',
             'house_rules' => 'قوانین اقامتگاه',
+            'extra_notes' => 'نکات تکمیلی اقامتگاه',
             'instant_booking' => 'رزرو قطعی آنی',
             'base_price_per_night' => 'قیمت هر شب وسط هفته',
             'weekend_price_per_night' => 'قیمت هر شب آخر هفته',
@@ -609,6 +610,11 @@ class PropertyRevisionService
                 $newMapped = array_map(fn($r) => $defaultRuleNames[(string)$r] ?? (string)$r, $newRules);
                 $oldFormatted = !empty($oldMapped) ? implode('، ', $oldMapped) : '—';
                 $newFormatted = !empty($newMapped) ? implode('، ', $newMapped) : '—';
+            } elseif ($key === 'extra_notes') {
+                $oldNotes = is_array($oldValue) ? array_filter($oldValue) : [];
+                $newNotes = is_array($newValue) ? array_filter($newValue) : [];
+                $oldFormatted = !empty($oldNotes) ? implode(' | ', $oldNotes) : '—';
+                $newFormatted = !empty($newNotes) ? implode(' | ', $newNotes) : '—';
             } elseif ($key === 'instant_booking') {
                 $oldFormatted = $oldValue ? 'فعال (رزرو آنی بدون تایید)' : 'غیرفعال (نیاز به هماهنگی)';
                 $newFormatted = $newValue ? 'فعال (رزرو آنی بدون تایید)' : 'غیرفعال (نیاز به هماهنگی)';
@@ -690,13 +696,13 @@ class PropertyRevisionService
                     'price_weekend', 'price_holiday', 'has_discount', 'discount_type', 'discount_value', 'discount_percent', 'old_daily_rate',
                     'extra_guest_fee', 'cleaning_fee',
                     'check_in_time', 'check_out_time', 'min_stay_nights', 'instant_booking',
-                    'house_rules', 'cancellation_policy'
+                    'house_rules', 'extra_notes', 'cancellation_policy'
                 ];
 
                 foreach ($validConfigKeys as $key) {
                     if (array_key_exists($key, $newData)) {
                         $val = $newData[$key];
-                        if (in_array($key, ['weekend_days', 'house_rules'])) {
+                        if (in_array($key, ['weekend_days', 'house_rules', 'extra_notes'])) {
                             $val = $this->unwrapArray($val);
                         }
                         $configData[$key] = $val;

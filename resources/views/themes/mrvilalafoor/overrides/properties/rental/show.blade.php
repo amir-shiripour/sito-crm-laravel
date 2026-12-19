@@ -468,6 +468,36 @@
                     </div>
                 @endif
 
+                {{-- ۴.۵. باکس توجهی نکات تکمیلی اقامتگاه --}}
+                @php
+                    $rawExtraNotes = $config?->extra_notes ?? [];
+                    if (is_string($rawExtraNotes)) {
+                        $decodedExtraNotes = json_decode($rawExtraNotes, true);
+                        $rawExtraNotes = is_array($decodedExtraNotes) ? $decodedExtraNotes : [];
+                    }
+                    $extraNotes = array_values(array_filter(array_map('trim', is_array($rawExtraNotes) ? $rawExtraNotes : [])));
+                @endphp
+                @if(!empty($extraNotes))
+                    <div class="p-4 sm:p-5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/40 space-y-2.5 shadow-2xs font-sans">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                            </div>
+                            <h4 class="text-xs sm:text-sm font-black text-amber-950 dark:text-amber-200 font-sans">
+                                نکات تکمیلی و قابل توجه
+                            </h4>
+                        </div>
+                        <ul class="space-y-1.5 pr-1">
+                            @foreach($extraNotes as $note)
+                                <li class="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-sans">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0 mt-1.5"></span>
+                                    <span class="break-words min-w-0">{{ $note }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 {{-- ۵. بنر رزرو آنی با رنگ بنفش/ایندیگو جذاب (دقیقاً مثل نمونه ضمیمه) --}}
                 @if($isInstant)
                     <div class="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/5 dark:from-indigo-950/40 dark:via-purple-950/40 dark:to-zinc-900 border border-indigo-200/70 dark:border-indigo-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -856,8 +886,44 @@
                             @endforeach
                         </div>
 
-                        {{-- ب) نسخه دسکتاپ: نمایش دو ماه در کنار هم با کلیدهای ورق‌زدن (دقیقاً مشابه نمونه تصویر اول) --}}
+                        {{-- ب) نسخه دسکتاپ: نمایش یک ماه (در صورت محدودیت ۱ ماهه) یا دو ماه در کنار هم با کلیدهای ورق‌زدن --}}
                         <div class="hidden md:block">
+                            @if(count($calendarData['months'] ?? []) === 1)
+                                @php $m = $calendarData['months'][0]; @endphp
+                                <div class="max-w-md mx-auto space-y-3">
+                                    <div class="flex items-center justify-between mb-4 px-1">
+                                        <span class="w-9 h-9"></span>
+                                        <span class="text-base font-black text-gray-900 dark:text-white font-sans">
+                                            {{ $m['month_title'] ?? (($m['month_name'] ?? '') . ' ' . ($m['year'] ?? '')) }}
+                                        </span>
+                                        <span class="w-9 h-9"></span>
+                                    </div>
+
+                                    <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-gray-400 dark:text-gray-500 py-2.5 border-b border-gray-200 dark:border-zinc-800 mb-4">
+                                        <span>ش</span><span>ی</span><span>د</span><span>س</span><span>چ</span><span>پ</span><span class="text-rose-500">ج</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-7 gap-1.5 lg:gap-2 text-center text-xs">
+                                        @for($e = 0; $e < ($m['empty_cells_start'] ?? ($m['first_day_of_week'] ?? 0)); $e++)
+                                            <div class="h-16 lg:h-18"></div>
+                                        @endfor
+
+                                        @foreach($m['days'] as $day)
+                                            @include('properties::rental.partials.guest-calendar-day', [
+                                                'day' => $day,
+                                                'priceDivisor' => $priceDivisor,
+                                                'inVar' => 'checkIn',
+                                                'outVar' => 'checkOut',
+                                                'selectedColor' => 'var(--theme-primary)',
+                                                'pastClass' => 'h-16 lg:h-18',
+                                                'btnClass' => 'min-h-[66px] lg:min-h-[72px] py-2 px-1',
+                                                'hoverBorderClass' => 'hover:border-emerald-500',
+                                                'priceTextClass' => 'text-[11px] sm:text-xs',
+                                            ])
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @else
                             <div class="grid grid-cols-2 gap-8">
                                 {{-- ستون راست: ماه اول --}}
                                 <div class="space-y-3">
@@ -955,6 +1021,7 @@
                                     @endforeach
                                 </div>
                             </div>
+                            @endif
                         </div>
 
                         {{-- راهنمای رنگ‌های تقویم و واحد پولی --}}
@@ -1437,7 +1504,7 @@
 
                 isNightOccupied(isoStr) {
                     let dayData = this.flatDates[this.normalizeDate(isoStr)];
-                    if (!dayData) return false;
+                    if (!dayData) return true;
                     if (typeof dayData.night_occupied !== 'undefined') return !!dayData.night_occupied;
                     return !!dayData.is_blocked;
                 },

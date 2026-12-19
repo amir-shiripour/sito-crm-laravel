@@ -19,30 +19,43 @@ class RentalPublicService
     ];
 
     /**
-     * تولید داده‌های تقویم و نرخ‌های روزانه برای ماه‌های جاری و آینده
+     * تولید داده‌های تقویم و نرخ‌های روزانه برای ماه‌های مجاز رزرو
      *
      * @param Property $property
-     * @param int $monthsCount
+     * @param int|null $monthsCount
      * @return array
      */
-    public function getCalendarData(Property $property, int $monthsCount = 2): array
+    public function getCalendarData(Property $property, ?int $monthsCount = null): array
     {
         $property->loadMissing(['rentalConfig', 'seasonalPrices', 'rentalBlocks']);
         $config = $property->rentalConfig;
         $blocks = $property->rentalBlocks;
         $seasonalPrices = $property->seasonalPrices;
         $availabilityService = app(RentalAvailabilityService::class);
+        $windowService = app(RentalBookingWindowService::class);
 
-        $nowJalali = Jalalian::now();
-        $startYear = $nowJalali->getYear();
-        $startMonth = $nowJalali->getMonth();
+        if ($monthsCount === null) {
+            $visibleMonths = $windowService->getVisibleJalaliMonths();
+        } else {
+            $nowJalali = Jalalian::now();
+            $firstMonth = new Jalalian($nowJalali->getYear(), $nowJalali->getMonth(), 1);
+            $visibleMonths = [];
+            $monthsCount = max(1, (int) $monthsCount);
+            for ($i = 0; $i < $monthsCount; $i++) {
+                $mDate = $i === 0 ? $firstMonth : $firstMonth->addMonths($i);
+                $visibleMonths[] = [
+                    'year' => $mDate->getYear(),
+                    'month' => $mDate->getMonth(),
+                    'month_name' => self::MONTH_NAMES[$mDate->getMonth()] ?? $mDate->format('%B'),
+                ];
+            }
+        }
 
-        // بازه زمانی کلی استعلام
-        $startDateJalali = new Jalalian($startYear, $startMonth, 1);
-        $startCarbon = $startDateJalali->toCarbon()->subDays(2);
-        
-        // برآورد انتهای بازه استعلام
-        $endCarbon = $startCarbon->copy()->addMonths($monthsCount + 1);
+        $firstMeta = $visibleMonths[0];
+        $lastMeta = $visibleMonths[count($visibleMonths) - 1];
+        $startCarbon = (new Jalalian($firstMeta['year'], $firstMeta['month'], 1))->toCarbon()->subDays(2);
+        $lastMonthObj = new Jalalian($lastMeta['year'], $lastMeta['month'], 1);
+        $endCarbon = (new Jalalian($lastMeta['year'], $lastMeta['month'], $lastMonthObj->getMonthDays()))->toCarbon()->addDays(2);
 
         // نقشه مناسبت‌های ملی و تعطیلات رسمی
         $officialHolidayMap = [];
@@ -58,10 +71,10 @@ class RentalPublicService
 
         $months = [];
         $flatDates = [];
-        $currY = $startYear;
-        $currM = $startMonth;
 
-        for ($mIndex = 0; $mIndex < $monthsCount; $mIndex++) {
+        foreach ($visibleMonths as $monthMeta) {
+            $currY = (int) $monthMeta['year'];
+            $currM = (int) $monthMeta['month'];
             $monthObj = new Jalalian($currY, $currM, 1);
             $daysInMonth = $monthObj->isLeapYear() && $currM == 12 
                 ? 30 
@@ -114,15 +127,41 @@ class RentalPublicService
                 $dayAvail = $availabilityService->resolveDayAvailability($dateStr, $blocks);
                 $isBlocked = $dayAvail['is_blocked'];
                 $isNightOccupied = $dayAvail['night_occupied'];
+                $availabilityStatus = $dayAvail['availability_status'];
+                $canCheckIn = $dayAvail['can_check_in'];
+                $canCheckOut = $dayAvail['can_check_out'];
+                $isHalfDay = $dayAvail['is_half_day'];
+                $isTurnover = $dayAvail['is_turnover'];
 
                 $isPast = $cDate->isPast() && !$cDate->isToday();
+                $isNightWindowAllowed = $isPast ? false : $windowService->isNightAllowed($cDate);
+                $isOutsideWindow = !$isPast && !$isNightWindowAllowed;
+
+                if ($isOutsideWindow) {
+                    $prevDate = $cDate->copy()->subDay()->startOfDay();
+                    $isPrevNightAllowed = $windowService->isNightAllowed($prevDate);
+                    $canCheckIn = false;
+                    $canCheckOut = $isPrevNightAllowed && !$dayAvail['morning_occupied'];
+
+                    if ($canCheckOut) {
+                        $availabilityStatus = 'checkout_only';
+                        $isBlocked = false;
+                        $isHalfDay = true;
+                        $isTurnover = false;
+                    } else {
+                        $availabilityStatus = 'window_closed';
+                        $isBlocked = true;
+                        $isHalfDay = false;
+                        $isTurnover = false;
+                    }
+                }
 
                 $originalPrice = $effectivePrice;
                 $discountAmount = 0;
                 $isLastMinuteDay = false;
 
                 // منطق تخفیف لحظه آخری: فقط برای شب‌های خالی و در دسترس بازه ۴۸ ساعته جاری
-                if ($config && !$isNightOccupied && !$isPast && $config->isDateEligibleForDiscount($cDate, $isNightOccupied)) {
+                if ($config && !$isNightOccupied && !$isPast && !$isOutsideWindow && $config->isDateEligibleForDiscount($cDate, $isNightOccupied)) {
                     $discountAmount = $config->calculateDiscountAmount($effectivePrice);
                     $effectivePrice = max(0, $effectivePrice - $discountAmount);
                     $isLastMinuteDay = true;
@@ -153,13 +192,14 @@ class RentalPublicService
                     'is_official_holiday' => !empty($rateInfo['is_official_holiday']),
                     'holiday_title' => !empty($rateInfo['holiday_title']) ? trim(preg_replace('/\[.*?\]/', '', $rateInfo['holiday_title'])) : null,
                     'is_blocked' => $isBlocked,
-                    'availability_status' => $dayAvail['availability_status'],
+                    'is_outside_window' => $isOutsideWindow,
+                    'availability_status' => $availabilityStatus,
                     'morning_occupied' => $dayAvail['morning_occupied'],
-                    'night_occupied' => $dayAvail['night_occupied'],
-                    'can_check_in' => $dayAvail['can_check_in'],
-                    'can_check_out' => $dayAvail['can_check_out'],
-                    'is_half_day' => $dayAvail['is_half_day'],
-                    'is_turnover' => $dayAvail['is_turnover'],
+                    'night_occupied' => $isOutsideWindow ? true : $dayAvail['night_occupied'],
+                    'can_check_in' => $canCheckIn,
+                    'can_check_out' => $canCheckOut,
+                    'is_half_day' => $isHalfDay,
+                    'is_turnover' => $isTurnover,
                     'price' => $effectivePrice,
                     'original_price' => $originalPrice,
                     'discount_amount' => $discountAmount,
@@ -178,18 +218,10 @@ class RentalPublicService
             $months[] = [
                 'year' => $currY,
                 'month' => $currM,
-                'month_name' => self::MONTH_NAMES[$currM] ?? '',
+                'month_name' => self::MONTH_NAMES[$currM] ?? ($monthMeta['month_name'] ?? ''),
                 'first_day_of_week' => $firstDayOfWeek,
                 'days' => $monthDays,
             ];
-
-            // انتقال به ماه بعد
-            if ($currM == 12) {
-                $currM = 1;
-                $currY++;
-            } else {
-                $currM++;
-            }
         }
 
         return [

@@ -45,6 +45,7 @@ class PropertyRentalConfig extends Model
         'check_out_time',
         'min_stay_nights',
         'house_rules',
+        'extra_notes',
         'cancellation_policy',
         'cancellation_policy_key',
         'instant_booking',
@@ -66,6 +67,7 @@ class PropertyRentalConfig extends Model
         'extra_guest_fee' => 'decimal:0',
         'cleaning_fee' => 'decimal:0',
         'house_rules' => 'array',
+        'extra_notes' => 'array',
         'instant_booking' => 'boolean',
     ];
 

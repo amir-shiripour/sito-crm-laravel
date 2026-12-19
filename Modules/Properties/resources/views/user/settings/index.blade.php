@@ -73,6 +73,8 @@
     mapBoundsConfig: @js($map_bounds_config ?? []),
     rulesTitle: @js($rental_settlement_rules_title ?? 'قوانین و رویه تسویه حساب درآمد:'),
     rules: @js($rental_settlement_rules ?? []),
+    bookingWindowMonths: {{ (int) ($rental_booking_window_months ?? 2) }},
+    bookingExtraRanges: @js($rental_booking_extra_ranges ?? []),
     hostTipsEnabled: {{ ($rental_host_tips_enabled ?? 1) ? 'true' : 'false' }},
     hostTipsTitle: @js($rental_host_tips_title ?? 'نکات کلیدی میزبانی موفق'),
     hostTips: @js($rental_host_tips ?? []),
@@ -1917,6 +1919,106 @@
                               class="{{ $inputClass }} text-xs font-sans leading-relaxed">{{ old('rental_default_cancellation_policy', $rental_default_cancellation_policy ?? '') }}</textarea>
                 </div>
 
+                {{-- ۵. محدودیت بازه زمانی و ماه‌های قابل رزرو برای مهمان --}}
+                <div class="p-4.5 rounded-2xl bg-gray-50/70 dark:bg-gray-900/40 border border-gray-200/70 dark:border-gray-700/60 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-gray-200/50 dark:border-gray-700/50">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                            <h3 class="text-xs font-black text-gray-900 dark:text-white font-sans">۵. محدودیت بازه زمانی و ماه‌های قابل رزرو برای مهمان</h3>
+                        </div>
+                        <span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 font-sans">Booking Window</span>
+                    </div>
+
+                    <p class="text-[11px] text-slate-600 dark:text-slate-300 font-sans leading-relaxed">
+                        تعیین کنید مهمان‌ها در صفحه اقامتگاه و تقویم جستجو حداکثر تا چند ماه آینده (شمسی) اجازه انتخاب و ثبت رزرو داشته باشند. عدد ۱ به معنی «فقط ماه جاری» و عدد ۲ (پیش‌فرض) به معنی «ماه جاری + ماه آینده» است. در بخش بازه‌های استثناء نیز می‌توانید تاریخ‌های خاصی (مانند ایام نوروز) را خارج از این سقف باز بگذارید.
+                    </p>
+
+                    <input type="hidden" name="rental_booking_extra_ranges_submitted" value="1">
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                        <div class="md:col-span-5">
+                            <label class="{{ $labelClass }}">تعداد ماه‌های شمسی مجاز از ماه جاری</label>
+                            <div class="flex items-center gap-2">
+                                <input type="number"
+                                       name="rental_booking_window_months"
+                                       x-model.number="bookingWindowMonths"
+                                       value="{{ old('rental_booking_window_months', $rental_booking_window_months ?? 2) }}"
+                                       min="1"
+                                       max="24"
+                                       class="{{ $inputClass }} w-28 dir-ltr text-center font-bold font-sans">
+                                <span class="text-xs font-bold text-slate-600 dark:text-slate-300 font-sans">ماه (پیش‌فرض: ۲ ماه)</span>
+                            </div>
+                            <p class="text-[11px] text-slate-600 dark:text-slate-300 font-sans mt-1.5"
+                               x-text="bookingWindowMonths <= 1 ? 'مهمان فقط به تاریخ‌های ماه جاری دسترسی دارد.' : ('مهمان به ماه جاری به همراه ' + (bookingWindowMonths - 1) + ' ماه آینده دسترسی دارد.')">
+                            </p>
+                        </div>
+
+                        <div class="md:col-span-7 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <label class="{{ $labelClass }} mb-0">بازه‌های تاریخ اضافه (خارج از محدوده ماه‌های پایه)</label>
+                                <button type="button"
+                                        @click="addBookingExtraRange()"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 dark:hover:bg-indigo-500/25 transition font-sans">
+                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+                                    افزودن بازه تاریخ
+                                </button>
+                            </div>
+
+                            <template x-if="bookingExtraRanges.length === 0">
+                                <div class="p-3 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 text-[11px] text-slate-600 dark:text-slate-300 text-center font-sans">
+                                    هیچ بازه استثنایی ثبت نشده است. برای باز کردن ایام خاص (مانند ۱ تا ۱۳ فروردین)، روی «افزودن بازه تاریخ» کلیک کنید.
+                                </div>
+                            </template>
+
+                            <div class="space-y-2.5">
+                                <template x-for="(range, idx) in bookingExtraRanges" :key="idx">
+                                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3 rounded-xl bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/70 items-end">
+                                        <div class="sm:col-span-4">
+                                            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 font-sans">عنوان بازه (اختیاری)</label>
+                                            <input type="text"
+                                                   :name="'rental_booking_extra_ranges[' + idx + '][title]'"
+                                                   x-model="range.title"
+                                                   placeholder="مثلاً: تعطیلات نوروز"
+                                                   class="{{ $inputClass }} py-2 font-sans">
+                                        </div>
+                                        <div class="sm:col-span-3">
+                                            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 font-sans">از تاریخ (شمسی)</label>
+                                            <input type="text"
+                                                   :name="'rental_booking_extra_ranges[' + idx + '][from_jalali]'"
+                                                   x-model="range.from_jalali"
+                                                   @change="range.from_jalali = $event.target.value"
+                                                   @jdp:change="range.from_jalali = $event.target.value"
+                                                   data-jdp-only-date
+                                                   placeholder="1406/01/01"
+                                                   class="{{ $inputClass }} py-2 dir-ltr text-center font-sans">
+                                        </div>
+                                        <div class="sm:col-span-3">
+                                            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 font-sans">تا تاریخ (شمسی)</label>
+                                            <input type="text"
+                                                   :name="'rental_booking_extra_ranges[' + idx + '][to_jalali]'"
+                                                   x-model="range.to_jalali"
+                                                   @change="range.to_jalali = $event.target.value"
+                                                   @jdp:change="range.to_jalali = $event.target.value"
+                                                   data-jdp-only-date
+                                                   placeholder="1406/01/13"
+                                                   class="{{ $inputClass }} py-2 dir-ltr text-center font-sans">
+                                        </div>
+                                        <div class="sm:col-span-2 flex justify-end">
+                                            <button type="button"
+                                                    @click="removeBookingExtraRange(idx)"
+                                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition font-sans"
+                                                    title="حذف بازه">
+                                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                                <span class="sm:hidden">حذف</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
             </div>
             </div>
 
@@ -2623,6 +2725,12 @@
             rentalSeoContentEnabled: Boolean(config.rentalSeoContentEnabled ?? true),
             rentalSeoContentTitle: config.rentalSeoContentTitle || '',
             rentalSeoContentBody: config.rentalSeoContentBody || '',
+            bookingWindowMonths: Number(config.bookingWindowMonths || 2),
+            bookingExtraRanges: Array.isArray(config.bookingExtraRanges) ? config.bookingExtraRanges.map(r => ({
+                title: r.title || '',
+                from_jalali: r.from_jalali || '',
+                to_jalali: r.to_jalali || ''
+            })) : [],
             seoPreviewExpanded: false,
             heroSlides: (config.heroSlides && Array.isArray(config.heroSlides)) ? config.heroSlides.map((s, idx) => ({
                 id: s.id || ('slide_' + Date.now() + '_' + idx),
@@ -2730,6 +2838,12 @@
                 setTimeout(() => {
                     this.initializeMap();
                 }, 200);
+
+                if (window.jalaliDatepicker) {
+                    try {
+                        window.jalaliDatepicker.startWatch({ selector: '[data-jdp-only-date]' });
+                    } catch (e) {}
+                }
             },
 
             setTab(tabName) {
@@ -2823,6 +2937,25 @@
                     title: '',
                     text: ''
                 });
+            },
+
+            addBookingExtraRange() {
+                this.bookingExtraRanges.push({
+                    title: '',
+                    from_jalali: '',
+                    to_jalali: ''
+                });
+                this.$nextTick(() => {
+                    if (window.jalaliDatepicker) {
+                        try {
+                            window.jalaliDatepicker.startWatch({ selector: '[data-jdp-only-date]' });
+                        } catch (e) {}
+                    }
+                });
+            },
+
+            removeBookingExtraRange(idx) {
+                this.bookingExtraRanges.splice(idx, 1);
             },
 
             removeRule(idx) {

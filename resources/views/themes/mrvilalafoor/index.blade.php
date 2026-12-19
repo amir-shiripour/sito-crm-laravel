@@ -419,22 +419,43 @@
                     $currentMonthDays = $jalaliNow ? $jalaliNow->getMonthDays() : 30;
                     $firstDayOfWeek = $jalaliNow ? (new \Morilog\Jalali\Jalalian($currentJalaliYear, $currentJalaliMonth, 1))->getDayOfWeek() : 0;
 
+                    $windowService = app(\Modules\Properties\Services\RentalBookingWindowService::class);
                     $calendarMonths = [];
                     if ($jalaliNow) {
-                        $baseMonth = new \Morilog\Jalali\Jalalian($currentJalaliYear, $currentJalaliMonth, 1);
-                        for ($m = 0; $m < 12; $m++) {
-                            $mDate = ($m === 0) ? $baseMonth : $baseMonth->addMonths($m);
-                            $y = $mDate->getYear();
-                            $mNum = $mDate->getMonth();
+                        $visibleMonths = $windowService->getVisibleJalaliMonths();
+                        $todayStart = now()->startOfDay();
+                        foreach ($visibleMonths as $mIdx => $mMeta) {
+                            $y = (int) $mMeta['year'];
+                            $mNum = (int) $mMeta['month'];
+                            $mDate = new \Morilog\Jalali\Jalalian($y, $mNum, 1);
+                            $daysCount = $mDate->getMonthDays();
+                            $isCurrentM = ($y === $currentJalaliYear && $mNum === $currentJalaliMonth);
+
+                            $daysInfo = [];
+                            for ($d = 1; $d <= $daysCount; $d++) {
+                                $cDate = (new \Morilog\Jalali\Jalalian($y, $mNum, $d))->toCarbon()->startOfDay();
+                                $isPastDay = $cDate->lt($todayStart);
+                                $canIn = !$isPastDay && $windowService->isNightAllowed($cDate);
+                                $prevNight = $cDate->copy()->subDay()->startOfDay();
+                                $canOut = !$isPastDay && ($canIn || $windowService->isNightAllowed($prevNight));
+                                $daysInfo[$d] = [
+                                    'iso' => $cDate->format('Y-m-d'),
+                                    'can_check_in' => $canIn,
+                                    'can_check_out' => $canOut,
+                                    'night_allowed' => $canIn,
+                                ];
+                            }
+
                             $calendarMonths[] = [
-                                'index' => $m,
+                                'index' => $mIdx,
                                 'year' => $y,
                                 'month' => $mNum,
                                 'name' => $mDate->format('%B'),
-                                'daysCount' => $mDate->getMonthDays(),
-                                'firstDayOfWeek' => (new \Morilog\Jalali\Jalalian($y, $mNum, 1))->getDayOfWeek(),
-                                'isCurrentMonth' => ($m === 0),
-                                'currentDay' => ($m === 0 ? $currentJalaliDay : 0),
+                                'daysCount' => $daysCount,
+                                'firstDayOfWeek' => $mDate->getDayOfWeek(),
+                                'isCurrentMonth' => $isCurrentM,
+                                'currentDay' => ($isCurrentM ? $currentJalaliDay : 0),
+                                'daysInfo' => $daysInfo,
                             ];
                         }
                     } else {
@@ -447,15 +468,27 @@
                             'firstDayOfWeek' => 6,
                             'isCurrentMonth' => true,
                             'currentDay' => 9,
+                            'daysInfo' => [],
                         ];
                     }
 
                     $defaultStartDay = $currentJalaliDay;
+                    $defaultEndMonthIndex = 0;
                     $defaultEndDay = min($currentMonthDays, $defaultStartDay + 3);
-                    if ($defaultEndDay <= $defaultStartDay && $defaultStartDay < $currentMonthDays) {
-                        $defaultEndDay = $defaultStartDay + 1;
+                    if ($defaultEndDay <= $defaultStartDay) {
+                        if ($defaultStartDay < $currentMonthDays) {
+                            $defaultEndDay = $defaultStartDay + 1;
+                        } elseif (count($calendarMonths) > 1 && !empty($calendarMonths[1]['daysInfo'][1]['can_check_out'])) {
+                            $defaultEndMonthIndex = 1;
+                            $defaultEndDay = 1;
+                        } else {
+                            $defaultEndMonthIndex = null;
+                            $defaultEndDay = null;
+                        }
                     }
-                    $defaultNights = max(1, $defaultEndDay - $defaultStartDay);
+                    $defaultNights = ($defaultEndDay !== null)
+                        ? ($defaultEndMonthIndex === 0 ? max(1, $defaultEndDay - $defaultStartDay) : 1)
+                        : 0;
                 @endphp
                 <div class="col-span-4 relative" id="desktop-dest-wrapper">
                     <button type="button" onclick="toggleDesktopPopup('dest', event)" class="w-full px-4 py-2.5 rounded-xl hover:bg-[#F7F8F9] dark:hover:bg-zinc-800 transition-colors text-right flex items-center justify-between gap-2 group">
@@ -1807,15 +1840,50 @@
         guests: 2,
         startMonthIndex: 0,
         startDay: {{ $defaultStartDay }},
-        endMonthIndex: 0,
-        endDay: {{ $defaultEndDay }},
+        endMonthIndex: {{ $defaultEndMonthIndex !== null ? $defaultEndMonthIndex : 'null' }},
+        endDay: {{ $defaultEndDay !== null ? $defaultEndDay : 'null' }},
         instantOnly: false,
         favorites: [],
         activeModalItem: null,
-        modalNights: {{ $defaultNights }}
+        modalNights: {{ max(1, $defaultNights) }}
     };
 
+    const ABS_DAY_MAP = {};
+    const ALLOWED_NIGHT_ABS_SET = new Set();
+    (function buildCalendarLookup() {
+        for (let mIdx = 0; mIdx < CALENDAR_MONTHS.length; mIdx++) {
+            const m = CALENDAR_MONTHS[mIdx];
+            if (!m || !m.daysInfo) continue;
+            for (const [dKey, info] of Object.entries(m.daysInfo)) {
+                if (!info || !info.iso) continue;
+                const dNum = parseInt(dKey, 10);
+                const abs = Math.floor(Date.parse(info.iso + 'T00:00:00Z') / 86400000);
+                info._abs = abs;
+                ABS_DAY_MAP[abs] = {
+                    monthIndex: mIdx,
+                    day: dNum,
+                    can_check_in: !!info.can_check_in,
+                    can_check_out: !!info.can_check_out,
+                    night_allowed: !!info.night_allowed
+                };
+                if (info.night_allowed) {
+                    ALLOWED_NIGHT_ABS_SET.add(abs);
+                }
+            }
+        }
+    })();
+
+    function getDayMeta(monthIdx, day) {
+        const m = CALENDAR_MONTHS[monthIdx];
+        if (!m || !m.daysInfo) return null;
+        return m.daysInfo[day] || m.daysInfo[String(day)] || null;
+    }
+
     function getAbsoluteDay(monthIdx, day) {
+        const meta = getDayMeta(monthIdx, day);
+        if (meta && typeof meta._abs === 'number') {
+            return meta._abs;
+        }
         let abs = 0;
         for (let i = 0; i < monthIdx; i++) {
             abs += (CALENDAR_MONTHS[i] ? CALENDAR_MONTHS[i].daysCount : 30);
@@ -1823,18 +1891,48 @@
         return abs + day;
     }
 
-    function getDateFromAbsoluteDay(absDay) {
-        let accumulated = 0;
-        for (let i = 0; i < CALENDAR_MONTHS.length; i++) {
-            const days = CALENDAR_MONTHS[i] ? CALENDAR_MONTHS[i].daysCount : 30;
-            if (absDay <= accumulated + days) {
-                return {
-                    monthIndex: i,
-                    day: Math.max(1, absDay - accumulated)
-                };
+    function hasWindowConflictBetween(startAbs, endAbs) {
+        for (let a = startAbs; a < endAbs; a++) {
+            if (!ALLOWED_NIGHT_ABS_SET.has(a)) {
+                return true;
             }
-            accumulated += days;
         }
+        return false;
+    }
+
+    function getDateFromAbsoluteDay(absDay, startAbs = null) {
+        if (startAbs !== null) {
+            let best = null;
+            for (let a = startAbs + 1; a <= absDay; a++) {
+                const candidate = ABS_DAY_MAP[a];
+                if (!candidate || !candidate.can_check_out || hasWindowConflictBetween(startAbs, a)) {
+                    break;
+                }
+                best = { monthIndex: candidate.monthIndex, day: candidate.day };
+            }
+            if (best) return best;
+        }
+
+        if (ABS_DAY_MAP[absDay]) {
+            return {
+                monthIndex: ABS_DAY_MAP[absDay].monthIndex,
+                day: ABS_DAY_MAP[absDay].day
+            };
+        }
+
+        let lastReachable = null;
+        for (let i = 0; i < CALENDAR_MONTHS.length; i++) {
+            const m = CALENDAR_MONTHS[i];
+            if (!m || !m.daysInfo) continue;
+            for (let d = 1; d <= m.daysCount; d++) {
+                const meta = getDayMeta(i, d);
+                if (meta && (meta.can_check_in || meta.can_check_out)) {
+                    lastReachable = { monthIndex: i, day: d };
+                }
+            }
+        }
+        if (lastReachable) return lastReachable;
+
         const lastIdx = Math.max(0, CALENDAR_MONTHS.length - 1);
         return {
             monthIndex: lastIdx,
@@ -3595,7 +3693,7 @@
         const todayAbs = getAbsoluteDay(0, currentJalaliDay);
         state.startMonthIndex = 0;
         state.startDay = currentJalaliDay;
-        const targetEnd = getDateFromAbsoluteDay(todayAbs + nights);
+        const targetEnd = getDateFromAbsoluteDay(todayAbs + nights, todayAbs);
         state.endMonthIndex = targetEnd.monthIndex;
         state.endDay = targetEnd.day;
         dateSelectionStep = 'start';
@@ -3618,8 +3716,10 @@
         state.guests = 2;
         state.startMonthIndex = 0;
         state.startDay = currentJalaliDay;
-        state.endMonthIndex = 0;
-        state.endDay = Math.min(totalMonthDays, currentJalaliDay + 3);
+        const defaultStartAbs = getAbsoluteDay(0, currentJalaliDay);
+        const defaultTarget = getDateFromAbsoluteDay(defaultStartAbs + 3, defaultStartAbs);
+        state.endMonthIndex = defaultTarget.monthIndex;
+        state.endDay = defaultTarget.day;
         state.instantOnly = false;
         dateSelectionStep = 'start';
         activeCalendarMonthIndex = 0;
@@ -3770,16 +3870,22 @@
 
             for (let d = 1; d <= monthDaysCount; d++) {
                 const currentDayAbs = getAbsoluteDay(activeCalendarMonthIndex, d);
+                const dMeta = getDayMeta(activeCalendarMonthIndex, d);
                 const isPast = isFirstMonth && (d < currentJalaliDay);
+                const canIn = dMeta ? !!dMeta.can_check_in : true;
+                const canOut = dMeta ? !!dMeta.can_check_out : true;
+                const isWindowClosed = !isPast && !canIn && !canOut;
+                const isCheckoutOnly = !isPast && !canIn && canOut;
                 const isCheckIn = (hasStart && currentDayAbs === absStart);
                 const isCheckOut = (hasEnd && currentDayAbs === absEnd);
                 const inRange = (hasStart && hasEnd && currentDayAbs > absStart && currentDayAbs < absEnd);
 
-                if (isPast) {
+                if (isPast || isWindowClosed) {
+                    const closedTitle = isPast ? 'امکان انتخاب تاریخ در گذشته وجود ندارد' : 'خارج از بازه زمانی مجاز برای رزرو';
                     html += `
                         <button type="button" disabled
-                                title="امکان انتخاب تاریخ در گذشته وجود ندارد"
-                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium bg-[#F8F9FA] dark:bg-zinc-800/40 border border-[#F1F3F5] dark:border-zinc-800/60 text-[#ADB5BD] dark:text-zinc-600 select-none cursor-not-allowed flex items-center justify-center font-sans">
+                                title="${closedTitle}"
+                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium bg-[#F8F9FA] dark:bg-zinc-800/40 border border-[#F1F3F5] dark:border-zinc-800/60 text-[#ADB5BD] dark:text-zinc-500 select-none cursor-not-allowed flex items-center justify-center font-sans opacity-60">
                             ${toPersianNum(d)}
                         </button>
                     `;
@@ -3816,6 +3922,14 @@
                             ${toPersianNum(d)}
                         </button>
                     `;
+                } else if (isCheckoutOnly) {
+                    html += `
+                        <button type="button" onclick="selectCalendarDay(${d})"
+                                title="فقط قابل انتخاب به عنوان تاریخ خروج"
+                                class="h-10 sm:h-11 w-full rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold bg-slate-50 dark:bg-zinc-800/70 border border-dashed border-slate-300 dark:border-zinc-600 text-slate-600 dark:text-slate-300 hover-border-theme-primary hover-text-theme-primary flex items-center justify-center transition-all active:scale-95 font-sans">
+                            ${toPersianNum(d)}
+                        </button>
+                    `;
                 } else {
                     html += `
                         <button type="button" onclick="selectCalendarDay(${d})"
@@ -3835,11 +3949,24 @@
             return;
         }
 
+        const dMeta = getDayMeta(activeCalendarMonthIndex, day);
+        const canIn = dMeta ? !!dMeta.can_check_in : true;
+        const canOut = dMeta ? !!dMeta.can_check_out : true;
+
+        if (!canIn && !canOut) {
+            showToast('تاریخ انتخاب‌شده خارج از بازه زمانی مجاز برای رزرو است');
+            return;
+        }
+
         const clickedAbs = getAbsoluteDay(activeCalendarMonthIndex, day);
         const hasStart = (state.startDay !== null && state.startMonthIndex !== null);
         const hasEnd = (state.endDay !== null && state.endMonthIndex !== null);
 
         if (!hasStart || (hasStart && hasEnd)) {
+            if (!canIn) {
+                showToast('این تاریخ فقط به عنوان تاریخ خروج قابل انتخاب است');
+                return;
+            }
             // First tap: Select Check-in date, reset Check-out (matching show.blade.php UX)
             state.startMonthIndex = activeCalendarMonthIndex;
             state.startDay = day;
@@ -3852,6 +3979,21 @@
             // Second tap: Check-in is selected, now selecting Check-out
             const startAbs = getAbsoluteDay(state.startMonthIndex, state.startDay);
             if (clickedAbs > startAbs) {
+                if (!canOut || hasWindowConflictBetween(startAbs, clickedAbs)) {
+                    if (canIn) {
+                        state.startMonthIndex = activeCalendarMonthIndex;
+                        state.startDay = day;
+                        state.endMonthIndex = null;
+                        state.endDay = null;
+                        dateSelectionStep = 'end';
+                        updateDateLabelsAndSummary();
+                        renderJalaliCalendars();
+                        showToast('بازه انتخاب‌شده دارای تاریخ‌های غیرمجاز بین مبدأ و مقصد است؛ تاریخ ورود جدید تنظیم شد');
+                    } else {
+                        showToast('بازه انتخاب‌شده خارج از محدوده مجاز رزرو است');
+                    }
+                    return;
+                }
                 state.endMonthIndex = activeCalendarMonthIndex;
                 state.endDay = day;
                 dateSelectionStep = 'start';
@@ -3863,6 +4005,10 @@
                     setMobileSearchSection('none');
                 }, 280);
             } else if (clickedAbs < startAbs) {
+                if (!canIn) {
+                    showToast('این تاریخ فقط به عنوان تاریخ خروج قابل انتخاب است');
+                    return;
+                }
                 // Clicked an earlier date: make it the new check-in date
                 state.startMonthIndex = activeCalendarMonthIndex;
                 state.startDay = day;

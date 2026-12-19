@@ -1,7 +1,10 @@
 @php
     $isPast = !empty($day['is_past']);
     $availStatus = $day['availability_status'] ?? (!empty($day['is_blocked']) ? 'full' : 'available');
+    $isWindowClosed = $availStatus === 'window_closed';
+    $isOutsideWindow = !empty($day['is_outside_window']);
     $isFullBlocked = $availStatus === 'full';
+    $isUnavailable = $isFullBlocked || $isWindowClosed;
     $isCheckinOnly = $availStatus === 'checkin_only';
     $isCheckoutOnly = $availStatus === 'checkout_only';
     $isHalfDay = $isCheckinOnly || $isCheckoutOnly;
@@ -24,12 +27,16 @@
     $priceTextClass = $priceTextClass ?? 'text-[11px] sm:text-xs';
 
     $cellTitle = '';
-    if ($isFullBlocked) {
+    if ($isWindowClosed) {
+        $cellTitle = 'خارج از بازه زمانی مجاز برای رزرو';
+    } elseif ($isFullBlocked) {
         $cellTitle = 'غیرقابل رزرو';
     } elseif ($isCheckinOnly) {
         $cellTitle = 'تخلیه مهمان قبلی تا ۱۲:۰۰ — قابل رزرو برای ورود از ۱۴:۰۰';
     } elseif ($isCheckoutOnly) {
-        $cellTitle = 'ورود مهمان بعدی از ۱۴:۰۰ — فقط قابل انتخاب به عنوان تاریخ خروج (تا ۱۲:۰۰)';
+        $cellTitle = $isOutsideWindow
+            ? 'فقط قابل انتخاب به عنوان تاریخ خروج (پایان بازه مجاز رزرو)'
+            : 'ورود مهمان بعدی از ۱۴:۰۰ — فقط قابل انتخاب به عنوان تاریخ خروج (تا ۱۲:۰۰)';
     }
 @endphp
 
@@ -43,10 +50,10 @@
             :disabled="!isDateSelectable('{{ $iso }}')"
             @if($cellTitle) title="{{ $cellTitle }}" @endif
             :class="[
-                getDayClasses('{{ $iso }}', false, {{ $isFullBlocked ? 'true' : 'false' }}),
+                getDayClasses('{{ $iso }}', false, {{ $isUnavailable ? 'true' : 'false' }}),
                 !isDateSelectable('{{ $iso }}') && !({{ $inVar }} === '{{ $iso }}' || {{ $outVar }} === '{{ $iso }}') ? 'cursor-not-allowed' : 'cursor-pointer'
             ]"
-            class="relative overflow-hidden rounded-2xl border border-dashed border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 {{ $hoverBorderClass }} transition-all flex flex-col items-center justify-center {{ $btnClass }} font-sans shadow-2xs {{ $isFullBlocked ? 'opacity-35 cursor-not-allowed bg-gray-50 dark:bg-zinc-800/40' : '' }}">
+            class="relative overflow-hidden rounded-2xl border border-dashed border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800/80 {{ $hoverBorderClass }} transition-all flex flex-col items-center justify-center {{ $btnClass }} font-sans shadow-2xs {{ $isWindowClosed ? 'opacity-30 cursor-not-allowed bg-slate-50/70 dark:bg-zinc-900/50 border-slate-200 dark:border-zinc-800' : ($isFullBlocked ? 'opacity-35 cursor-not-allowed bg-gray-50 dark:bg-zinc-800/40' : '') }}">
 
         {{-- لایه مثلثی قطری برای روزهای نیمه‌پر (خروج/ورود همزمان) --}}
         @if($isHalfDay)
@@ -71,7 +78,7 @@
             </svg>
         @endif
 
-        @if(!$isFullBlocked && !$isCheckoutOnly && $isPeakOrWeekend)
+        @if(!$isUnavailable && !$isCheckoutOnly && $isPeakOrWeekend)
             <span :class="({{ $inVar }} === '{{ $iso }}' || {{ $outVar }} === '{{ $iso }}') ? 'hidden' : ''"
                   class="absolute top-0 right-0 w-2.5 h-2.5 bg-amber-400 rounded-bl-md z-10"></span>
         @endif
@@ -81,7 +88,9 @@
             {{ $dayNum }}
         </span>
 
-        @if($isFullBlocked)
+        @if($isWindowClosed)
+            <span class="relative z-10 text-[9px] text-slate-500 dark:text-slate-300 mt-0.5">—</span>
+        @elseif($isFullBlocked)
             <span class="relative z-10 text-[9px] text-gray-400 line-through mt-0.5">مسدود</span>
         @elseif($isCheckoutOnly)
             <span class="relative z-10 text-[9px] font-bold mt-0.5 text-slate-500 dark:text-slate-300"
