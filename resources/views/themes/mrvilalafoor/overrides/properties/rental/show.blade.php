@@ -55,6 +55,8 @@
             'show_map' => \Modules\Properties\Entities\PropertySetting::get('rental_show_map', 'all'),
             'map_display_type' => \Modules\Properties\Entities\PropertySetting::get('rental_map_display_type', 'circle_then_exact'),
             'map_circle_radius' => (int) \Modules\Properties\Entities\PropertySetting::get('rental_map_circle_radius', 300),
+            'show_navigation_btns' => \Modules\Properties\Entities\PropertySetting::get('rental_show_navigation_btns', 'with_exact_location'),
+            'navigation_apps' => \Modules\Properties\Entities\PropertySetting::get('rental_navigation_apps', null),
             'show_direct_call_btn' => \Modules\Properties\Entities\PropertySetting::get('rental_show_direct_call_btn', 'all'),
         ];
 
@@ -82,6 +84,13 @@
         $mapDisplaySetting = $rSettings['map_display_type'] ?? 'circle_then_exact';
         $circleRadius = max(50, (int) ($rSettings['map_circle_radius'] ?? 300));
         $isMapExact = ($mapDisplaySetting === 'exact') ? true : (($mapDisplaySetting === 'circle') ? false : $isConfirmedOrPrivileged);
+        $navigationLinks = app(\Modules\Properties\Services\RentalPublicService::class)->resolveNavigationLinks(
+            $property->latitude,
+            $property->longitude,
+            $rSettings,
+            $isConfirmedOrPrivileged,
+            $canViewMapPermission
+        );
 
         $displayAgent = $property->agent ?? $property->creator;
         $host = $property->host;
@@ -1068,21 +1077,43 @@
                     @endif
                 </div>
 
-                {{-- ۱۱. محدوده مکانی و حریم خصوصی نقشه --}}
-                @if($canShowMap && $property->latitude && $property->longitude)
+                {{-- ۱۱. محدوده مکانی، آدرس، دکمه‌های مسیریابی و حریم خصوصی نقشه --}}
+                @php
+                    $hasVisibleMapBlock = $canShowMap && $property->latitude && $property->longitude;
+                    $hasVisibleAddressBlock = $canShowAddress && !empty($property->address);
+                @endphp
+                @if($hasVisibleMapBlock || $hasVisibleAddressBlock || !empty($navigationLinks))
                     <div class="space-y-3 pt-4 border-t border-gray-100 dark:border-zinc-800">
-                        <div class="flex items-center justify-between">
-                            <h3 class="text-base sm:text-lg font-black text-gray-900 dark:text-white">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-base sm:text-lg font-black text-gray-900 dark:text-white font-sans">
                                 موقعیت و دسترسی
                             </h3>
-                            <span class="text-xs text-gray-400">
-                                {{ $isMapExact ? 'موقعیت دقیق اقامتگاه' : 'محدوده تقریبی اقامتگاه' }}
-                            </span>
+                            @if($hasVisibleMapBlock)
+                                <span class="text-xs text-slate-600 dark:text-slate-300 font-sans">
+                                    {{ $isMapExact ? 'موقعیت دقیق اقامتگاه' : 'محدوده تقریبی اقامتگاه' }}
+                                </span>
+                            @endif
                         </div>
-                        <div id="map" class="w-full h-72 rounded-2xl overflow-hidden border border-gray-200 dark:border-zinc-800 z-10 shadow-xs"></div>
-                        <p class="text-[11px] text-gray-400 leading-relaxed">
-                            جهت حفظ امنیت و حریم خصوصی میزبان، آدرس و لوکیشن دقیق پس از نهایی شدن رزرو در پیش‌فاکتور و پیامک ارسال می‌گردد.
-                        </p>
+                        @if($hasVisibleAddressBlock)
+                            <div class="flex items-start gap-2 p-3 rounded-xl bg-gray-50/80 dark:bg-zinc-900/60 border border-gray-200/70 dark:border-zinc-800 text-xs text-slate-700 dark:text-slate-200 font-sans leading-relaxed">
+                                <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                <span class="min-w-0 break-words">{{ $property->address }}</span>
+                            </div>
+                        @endif
+                        @if($hasVisibleMapBlock)
+                            <div id="map" class="w-full h-72 rounded-2xl overflow-hidden border border-gray-200 dark:border-zinc-800 z-10 shadow-xs"></div>
+                        @endif
+                        @if(!empty($navigationLinks))
+                            @include('properties::rental.partials.navigation-buttons', [
+                                'navigationLinks' => $navigationLinks,
+                                'title' => 'مسیریابی مستقیم با:',
+                            ])
+                        @endif
+                        @if(!$isMapExact)
+                            <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed font-sans">
+                                جهت حفظ امنیت و حریم خصوصی میزبان، آدرس و لوکیشن دقیق پس از نهایی شدن رزرو در پیش‌فاکتور و پیامک ارسال می‌گردد.
+                            </p>
+                        @endif
                     </div>
                 @endif
 

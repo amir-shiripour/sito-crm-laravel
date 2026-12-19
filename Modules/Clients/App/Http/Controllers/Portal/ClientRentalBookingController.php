@@ -249,6 +249,8 @@ class ClientRentalBookingController extends Controller
             'show_map'             => PropertySetting::get('rental_show_map', 'all'),
             'map_display_type'     => PropertySetting::get('rental_map_display_type', 'circle_then_exact'),
             'map_circle_radius'    => (int) PropertySetting::get('rental_map_circle_radius', 300),
+            'show_navigation_btns' => PropertySetting::get('rental_show_navigation_btns', 'with_exact_location'),
+            'navigation_apps'      => PropertySetting::get('rental_navigation_apps', null),
             'show_direct_call_btn' => PropertySetting::get('rental_show_direct_call_btn', 'all'),
         ];
 

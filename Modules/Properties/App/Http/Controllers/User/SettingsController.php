@@ -149,6 +149,11 @@ class SettingsController extends Controller
         $rental_show_map = PropertySetting::get('rental_show_map', 'all');
         $rental_map_display_type = PropertySetting::get('rental_map_display_type', 'circle_then_exact');
         $rental_map_circle_radius = PropertySetting::get('rental_map_circle_radius', 300);
+        $rental_show_navigation_btns = PropertySetting::get('rental_show_navigation_btns', 'with_exact_location');
+        $rawNavApps = PropertySetting::get('rental_navigation_apps', null);
+        $rental_navigation_apps = $rawNavApps === null
+            ? ['google_maps', 'balad', 'neshan', 'waze']
+            : (is_array($rawNavApps) ? $rawNavApps : (is_array($decodedNav = json_decode((string) $rawNavApps, true)) ? $decodedNav : ['google_maps', 'balad', 'neshan', 'waze']));
 
         $rental_show_direct_call_btn = PropertySetting::get('rental_show_direct_call_btn', 'all');
         $rental_default_cancellation_policy = PropertySetting::get('rental_default_cancellation_policy', '');
@@ -300,7 +305,9 @@ class SettingsController extends Controller
             'rental_seo_content_title',
             'rental_seo_content_body',
             'rental_booking_window_months',
-            'rental_booking_extra_ranges'
+            'rental_booking_extra_ranges',
+            'rental_show_navigation_btns',
+            'rental_navigation_apps'
         ));
     }
 
@@ -369,6 +376,9 @@ class SettingsController extends Controller
             'rental_show_map' => 'nullable|in:all,confirmed_booking,none',
             'rental_map_display_type' => 'nullable|in:circle,exact,circle_then_exact',
             'rental_map_circle_radius' => 'nullable|integer|min:50|max:5000',
+            'rental_show_navigation_btns' => 'nullable|in:with_exact_location,confirmed_booking,none',
+            'rental_navigation_apps' => 'nullable|array',
+            'rental_navigation_apps.*' => 'in:google_maps,balad,neshan,waze',
             'rental_show_direct_call_btn' => 'nullable|in:all,confirmed_booking,none',
             'rental_default_cancellation_policy' => 'nullable|string',
             'rental_default_cancellation_policy_key' => 'nullable|in:easy,moderate,strict,peak,non_refundable',
@@ -595,6 +605,15 @@ class SettingsController extends Controller
         PropertySetting::set('rental_show_map', $request->input('rental_show_map', 'all'));
         PropertySetting::set('rental_map_display_type', $request->input('rental_map_display_type', 'circle_then_exact'));
         PropertySetting::set('rental_map_circle_radius', (int) $request->input('rental_map_circle_radius', 300));
+
+        if ($request->has('rental_show_navigation_btns')) {
+            PropertySetting::set('rental_show_navigation_btns', $request->input('rental_show_navigation_btns', 'with_exact_location'));
+        }
+        if ($request->has('rental_navigation_apps_submitted')) {
+            $allowedNavKeys = ['google_maps', 'balad', 'neshan', 'waze'];
+            $selectedNavApps = array_values(array_intersect($allowedNavKeys, (array) $request->input('rental_navigation_apps', [])));
+            PropertySetting::set('rental_navigation_apps', json_encode($selectedNavApps, JSON_UNESCAPED_UNICODE));
+        }
 
         PropertySetting::set('rental_show_direct_call_btn', $request->input('rental_show_direct_call_btn', 'all'));
         PropertySetting::set('rental_default_cancellation_policy', $request->input('rental_default_cancellation_policy'));
