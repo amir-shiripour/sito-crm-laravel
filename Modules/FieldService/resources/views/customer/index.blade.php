@@ -98,7 +98,8 @@
     {{-- 2. CENTER PIN: SNAPP-NATIVE BLUE TARGET BULLSEYE PIN                      --}}
     {{-- ========================================================================= --}}
     <div class="pointer-events-none fixed inset-0 flex items-center justify-center z-10"
-         x-show="!isTrackingActive && !isOriginConfirmed"
+         x-show="currentStep === 2 && !isTrackingActive && !isOriginConfirmed"
+         x-cloak
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="opacity-100 scale-100"
          x-transition:leave-end="opacity-0 scale-95">
@@ -134,14 +135,14 @@
     {{-- ========================================================================= --}}
     {{-- 3. FLOATING TOP HEADER: EXACT SNAPP TRIPLE FLOATING CONTROLS (RTL ORDER)   --}}
     {{-- ========================================================================= --}}
-    <header style="top: calc(env(safe-area-inset-top, 0px) + 1.5rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
+    <header x-show="currentStep >= 2" x-cloak style="top: calc(env(safe-area-inset-top, 0px) + 1.5rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
         <div class="max-w-md mx-auto flex items-center justify-between gap-2">
             
-            {{-- Element 1 (Right in RTL): Saved Addresses OR Back/Map Center Toggle --}}
+            {{-- Element 1 (Right in RTL): Back to Service Selection (Step 2) / Back to Map (Step 3) / Map Center Toggle (Step 4) --}}
             <button type="button" 
-                    @click="currentStep === 4 ? toggleSheet() : (currentStep > 1 ? $dispatch('return-to-map') : addressesModalOpen = true)"
+                    @click="currentStep === 4 ? toggleSheet() : (currentStep === 3 ? $dispatch('return-to-map') : $dispatch('return-to-service-selection'))"
                     class="pointer-events-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all active:scale-95 shrink-0"
-                    :title="currentStep === 4 ? (sheetExpanded ? 'مشاهده نقشه کامل' : 'مشاهده جزئیات سفارش') : (currentStep > 1 ? 'بازگشت به نقشه' : 'آدرس‌های منتخب')">
+                    :title="currentStep === 4 ? (sheetExpanded ? 'مشاهده نقشه کامل' : 'مشاهده جزئیات سفارش') : (currentStep === 3 ? 'بازگشت به نقشه' : 'بازگشت به انتخاب خدمت')">
                 <template x-if="currentStep === 4">
                     <span class="flex items-center justify-center">
                         <template x-if="sheetExpanded">
@@ -152,34 +153,39 @@
                         </template>
                     </span>
                 </template>
-                <template x-if="currentStep > 1 && currentStep < 4">
+                <template x-if="currentStep === 2 || currentStep === 3">
                     <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="9 18 15 12 9 6"></polyline>
                     </svg>
                 </template>
-                <template x-if="currentStep <= 1">
-                    <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-                        <polyline points="9 22 9 12 15 12 15 22"></polyline>
-                    </svg>
-                </template>
             </button>
 
-            {{-- Element 2 (Center): Segmented Capsule (Step 1-3) OR Live Tracking ETA Capsule (Step 4) --}}
+            {{-- Element 2 (Center): Saved Addresses shortcut (Step 2) / Segmented Capsule (Step 2-3) OR Live Tracking ETA Capsule (Step 4) --}}
             @if(!empty($allowOrderForOther))
-            <template x-if="currentStep < 4">
+            <template x-if="currentStep >= 2 && currentStep < 4">
                 <div class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl rounded-full p-1 border border-slate-200/80 dark:border-slate-800 flex items-center font-sans shrink-0">
                     <button type="button" @click="orderFor = 'other'; $dispatch('set-order-for', 'other')"
-                            :class="orderFor === 'other' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-black shadow-xs' : 'text-slate-600 dark:text-slate-400 font-bold hover:text-slate-900 dark:hover:text-white'"
+                            :class="orderFor === 'other' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-black shadow-xs' : 'text-slate-600 dark:text-slate-300 font-bold hover:text-slate-900 dark:hover:text-white'"
                             class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs transition-all whitespace-nowrap">
                         برای دیگری
                     </button>
                     <button type="button" @click="orderFor = 'self'; $dispatch('set-order-for', 'self')"
-                            :class="orderFor === 'self' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-black shadow-xs' : 'text-slate-600 dark:text-slate-400 font-bold hover:text-slate-900 dark:hover:text-white'"
+                            :class="orderFor === 'self' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-black shadow-xs' : 'text-slate-600 dark:text-slate-300 font-bold hover:text-slate-900 dark:hover:text-white'"
                             class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs transition-all whitespace-nowrap">
                         برای خودم
                     </button>
                 </div>
+            </template>
+            @else
+            <template x-if="currentStep === 2">
+                <button type="button" @click="addressesModalOpen = true"
+                        class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl rounded-full px-3.5 sm:px-4 py-2 border border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-300 transition active:scale-95">
+                    <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                        <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                    </svg>
+                    <span>آدرس‌های منتخب</span>
+                </button>
             </template>
             @endif
             <template x-if="currentStep === 4">
@@ -222,7 +228,8 @@
     {{-- ========================================================================= --}}
     {{-- 4. FLOATING GPS / LOCATE ME BUTTON (RIGHT-BOTTOM AS REQUESTED)            --}}
     {{-- ========================================================================= --}}
-    <div :class="sheetExpanded ? 'bottom-[330px] sm:bottom-[340px]' : (currentStep >= 2 ? 'bottom-24 sm:bottom-26' : 'bottom-44 sm:bottom-48')"
+    <div x-show="currentStep >= 2" x-cloak
+         :class="sheetExpanded ? 'bottom-[330px] sm:bottom-[340px]' : (currentStep >= 3 ? 'bottom-24 sm:bottom-26' : 'bottom-64 sm:bottom-68')"
          class="fixed right-4 sm:right-6 z-20 transition-all duration-300 ease-out">
         <button type="button" @click="locateMe()"
                 :class="isLocating ? 'ring-4 ring-indigo-500/30 animate-spin' : ''"
@@ -236,21 +243,37 @@
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- 5. FLOATING BOTTOM SHEET (EXACT SNAPP EXPERIENCE - COLLAPSIBLE ON BOTH)    --}}
+    {{-- 4.5 FULL-SCREEN BACKDROP FOR STEP 1 (SERVICE SELECTION CARD)              --}}
     {{-- ========================================================================= --}}
-    <section class="fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:right-6 lg:left-auto lg:w-[480px] pointer-events-none transition-all duration-300 ease-out">
-        <div class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-2xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-750 shadow-2xl flex flex-col transition-all duration-300 ease-out"
+    <div x-show="currentStep === 1"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-25 bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-md"></div>
+
+    {{-- ========================================================================= --}}
+    {{-- 5. STEP 1 CENTERED CARD OR STEPS 2-4 FLOATING BOTTOM SHEET                --}}
+    {{-- ========================================================================= --}}
+    <section :class="currentStep === 1
+                ? 'fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 overflow-y-auto pointer-events-auto'
+                : 'fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:right-6 lg:left-auto lg:w-[480px] pointer-events-none'"
+             class="transition-all duration-300 ease-out">
+        <div class="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl flex flex-col transition-all duration-300 ease-out"
              :class="{
-                 'h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': sheetExpanded,
-                 'h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': !sheetExpanded && currentStep >= 2,
-                 'h-auto max-h-[45vh] lg:h-auto lg:max-h-full': !sheetExpanded && currentStep < 2
+                 'w-full max-w-2xl rounded-3xl my-auto max-h-[92vh] overflow-hidden': currentStep === 1,
+                 'rounded-t-[32px] lg:rounded-3xl h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': currentStep >= 2 && sheetExpanded,
+                 'rounded-t-[32px] lg:rounded-3xl h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': currentStep >= 3 && !sheetExpanded,
+                 'rounded-t-[32px] lg:rounded-3xl h-auto max-h-[55vh] lg:h-auto lg:max-h-full': currentStep === 2 && !sheetExpanded
              }"
-             @touchstart="handleTouchStart($event)"
-             @touchmove="handleTouchMove($event)"
-             @touchend="handleTouchEnd()">
+             @touchstart="if (currentStep >= 2) handleTouchStart($event)"
+             @touchmove="if (currentStep >= 2) handleTouchMove($event)"
+             @touchend="if (currentStep >= 2) handleTouchEnd()">
             
-            {{-- Peek Bar: Visible when user collapses sheet in Step >= 2 (Both Mobile & Desktop) --}}
-            <div x-show="currentStep >= 2 && !sheetExpanded"
+            {{-- Peek Bar: Visible when user collapses sheet in Step >= 3 (Both Mobile & Desktop) --}}
+            <div x-show="currentStep >= 3 && !sheetExpanded"
                  @click="sheetExpanded = true"
                  class="px-4 py-2.5 cursor-pointer flex flex-col justify-between h-[84px] select-none">
                 {{-- Drag Handle --}}
@@ -352,10 +375,10 @@
             </div>
 
             {{-- Full Content Area: Wizard and details --}}
-            <div :class="(currentStep >= 2 && !sheetExpanded) ? 'hidden' : 'flex flex-col flex-1 min-h-0'"
+            <div :class="(currentStep >= 3 && !sheetExpanded) ? 'hidden' : 'flex flex-col flex-1 min-h-0'"
                  class="transition-all duration-200">
-                <div class="p-3 sm:p-5 custom-scrollbar flex-1 overflow-x-hidden"
-                     :class="sheetExpanded ? 'overflow-y-auto' : (currentStep >= 2 ? 'overflow-hidden' : 'overflow-visible')">
+                <div class="custom-scrollbar flex-1 overflow-x-hidden"
+                     :class="currentStep === 1 ? 'p-4 sm:p-6 overflow-y-auto' : (sheetExpanded ? 'p-3 sm:p-5 overflow-y-auto' : 'p-3 sm:p-5 overflow-visible')">
                     @livewire('fieldservice::order-wizard')
                 </div>
             </div>
@@ -816,10 +839,15 @@
                     window.addEventListener('order-step-changed', (e) => {
                         if (e.detail?.step) {
                             this.currentStep = e.detail.step;
-                            if (e.detail.step > 1) {
+                            if (e.detail.step >= 3) {
                                 this.sheetExpanded = true;
                             } else {
                                 this.sheetExpanded = false;
+                            }
+                            if (e.detail.step === 2 && rawMap) {
+                                setTimeout(() => {
+                                    try { rawMap.invalidateSize(); } catch (err) {}
+                                }, 120);
                             }
                         }
                     });
@@ -1152,7 +1180,7 @@
                     navigator.geolocation.getCurrentPosition(
                         (pos) => {
                             this.isLocating = false;
-                            if (silent && (this.userMovedMap || this.isOriginConfirmed || this.currentStep > 1)) {
+                            if (silent && (this.userMovedMap || this.isOriginConfirmed || this.currentStep > 2)) {
                                 return;
                             }
                             const lat = Number(pos.coords.latitude.toFixed(6));

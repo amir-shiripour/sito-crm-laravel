@@ -27,6 +27,7 @@ class CategoriesManager extends Component
     public ?int $editingCategoryId = null;
 
     public ?int $selectedSectionId = null;
+    public array $selectedSectionIds = [];
     public ?int $groupId = null;
     public string $name = '';
     public string $slug = '';
@@ -91,6 +92,7 @@ class CategoriesManager extends Component
         $this->reset([
             'editingCategoryId',
             'selectedSectionId',
+            'selectedSectionIds',
             'groupId',
             'name',
             'slug',
@@ -100,11 +102,15 @@ class CategoriesManager extends Component
         ]);
         if ($this->sectionFilter !== 'all') {
             $this->selectedSectionId = (int) $this->sectionFilter;
+            $this->selectedSectionIds = [(string) $this->sectionFilter];
         }
         if ($this->groupFilter !== 'all' && $this->groupFilter !== 'none') {
             $grp = ServiceGroup::find((int) $this->groupFilter);
             if ($grp) {
                 $this->selectedSectionId = $grp->section_id;
+                if ($grp->section_id) {
+                    $this->selectedSectionIds = [(string) $grp->section_id];
+                }
                 $this->groupId = $grp->id;
             }
         }
@@ -119,10 +125,15 @@ class CategoriesManager extends Component
 
     public function openEditModal(int $id)
     {
-        $cat = Category::with('group')->findOrFail($id);
+        $cat = Category::with(['group', 'sections'])->findOrFail($id);
         $this->editingCategoryId = $cat->id;
         $this->groupId = $cat->group_id;
-        $this->selectedSectionId = $cat->section_id ?: $cat->group?->section_id;
+        $pivotIds = $cat->sections->pluck('id')->map(fn ($v) => (string) $v)->values()->all();
+        if (empty($pivotIds) && ($cat->section_id || $cat->group?->section_id)) {
+            $pivotIds = [(string) ($cat->section_id ?: $cat->group?->section_id)];
+        }
+        $this->selectedSectionIds = $pivotIds;
+        $this->selectedSectionId = !empty($pivotIds) ? (int) $pivotIds[0] : null;
         $this->name = $cat->name;
         $this->slug = $cat->slug;
         $this->icon = $cat->icon ?? '🛠️';
@@ -193,7 +204,9 @@ class CategoriesManager extends Component
 
     public function saveCategory()
     {
-        $this->selectedSectionId = $this->selectedSectionId ?: null;
+        $normalizedSectionIds = array_values(array_unique(array_filter(array_map('intval', $this->selectedSectionIds))));
+        $this->selectedSectionIds = array_map('strval', $normalizedSectionIds);
+        $this->selectedSectionId = $normalizedSectionIds[0] ?? null;
         $this->groupId = $this->groupId ?: null;
 
         if (empty(trim($this->slug)) && !empty(trim($this->name))) {
@@ -208,26 +221,29 @@ class CategoriesManager extends Component
         }
 
         $this->validate([
-            'selectedSectionId' => 'nullable|integer|exists:field_service_sections,id',
-            'groupId'           => 'nullable|integer|exists:field_service_service_groups,id',
-            'name'              => 'required|string|max:100',
-            'slug'              => 'required|string|max:100|' . $uniqueRule,
-            'icon'              => 'nullable|string|max:20',
-            'warrantyDays'      => 'required|integer|min:0|max:3650',
-            'sortOrder'         => 'required|integer|min:0',
-            'description'       => 'nullable|string|max:1000',
+            'selectedSectionId'    => 'nullable|integer|exists:field_service_sections,id',
+            'selectedSectionIds'   => 'array',
+            'selectedSectionIds.*' => 'integer|exists:field_service_sections,id',
+            'groupId'              => 'nullable|integer|exists:field_service_service_groups,id',
+            'name'                 => 'required|string|max:100',
+            'slug'                 => 'required|string|max:100|' . $uniqueRule,
+            'icon'                 => 'nullable|string|max:20',
+            'warrantyDays'         => 'required|integer|min:0|max:3650',
+            'sortOrder'            => 'required|integer|min:0',
+            'description'          => 'nullable|string|max:1000',
         ], [
-            'selectedSectionId.exists' => 'بخش انتخاب‌شده معتبر نیست.',
-            'groupId.exists'           => 'دسته انتخاب‌شده معتبر نیست.',
-            'name.required'            => 'وارد کردن عنوان خدمت الزامی است.',
-            'slug.required'            => 'وارد کردن نامک الزامی است.',
-            'slug.unique'              => 'این نامک قبلاً ثبت شده است. لطفاً یک نامک یکتا وارد کنید.',
-            'warrantyDays.min'         => 'مدت گارانتی نمی‌تواند منفی باشد.',
-            'sortOrder.required'       => 'اولویت مرتب‌سازی الزامی است.',
+            'selectedSectionId.exists'    => 'بخش انتخاب‌شده معتبر نیست.',
+            'selectedSectionIds.*.exists' => 'یکی از بخش‌های انتخاب‌شده معتبر نیست.',
+            'groupId.exists'              => 'دسته انتخاب‌شده معتبر نیست.',
+            'name.required'               => 'وارد کردن عنوان خدمت الزامی است.',
+            'slug.required'               => 'وارد کردن نامک الزامی است.',
+            'slug.unique'                 => 'این نامک قبلاً ثبت شده است. لطفاً یک نامک یکتا وارد کنید.',
+            'warrantyDays.min'            => 'مدت گارانتی نمی‌تواند منفی باشد.',
+            'sortOrder.required'          => 'اولویت مرتب‌سازی الزامی است.',
         ]);
 
-        // Keep section_id and group_id completely independent on each service
-        $resolvedSectionId = $this->selectedSectionId ?: null;
+        // Keep primary section_id synced with the first selected section for legacy compatibility
+        $resolvedSectionId = $normalizedSectionIds[0] ?? null;
 
         // Convert cleaned Toman (including Persian/Arabic digits) to Rials for database storage
         $normalizedToman = strtr((string) $this->baseLaborFeeToman, [
@@ -255,9 +271,11 @@ class CategoriesManager extends Component
         if ($this->editingCategoryId) {
             $cat = Category::findOrFail($this->editingCategoryId);
             $cat->update($data);
+            $cat->sections()->sync($normalizedSectionIds);
             session()->flash('message', "خدمت «{$cat->name}» با موفقیت ویرایش شد.");
         } else {
             $newCat = Category::create($data);
+            $newCat->sections()->sync($normalizedSectionIds);
             session()->flash('message', "خدمت جدید «{$newCat->name}» با موفقیت افزوده شد.");
         }
 
@@ -316,7 +334,7 @@ class CategoriesManager extends Component
 
     public function render()
     {
-        $query = Category::with(['section', 'group.section'])->withCount(['technicians', 'orders']);
+        $query = Category::with(['section', 'sections', 'group.section'])->withCount(['technicians', 'orders']);
 
         if (!empty(trim($this->search))) {
             $search = trim($this->search);
@@ -337,6 +355,7 @@ class CategoriesManager extends Component
             $sectionId = (int) $this->sectionFilter;
             $query->where(function ($q) use ($sectionId) {
                 $q->where('section_id', $sectionId)
+                  ->orWhereHas('sections', fn ($sq) => $sq->where('field_service_sections.id', $sectionId))
                   ->orWhereHas('group', fn ($gq) => $gq->where('section_id', $sectionId));
             });
         }
