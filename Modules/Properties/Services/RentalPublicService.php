@@ -57,17 +57,8 @@ class RentalPublicService
         $lastMonthObj = new Jalalian($lastMeta['year'], $lastMeta['month'], 1);
         $endCarbon = (new Jalalian($lastMeta['year'], $lastMeta['month'], $lastMonthObj->getMonthDays()))->toCarbon()->addDays(2);
 
-        // نقشه مناسبت‌های ملی و تعطیلات رسمی
-        $officialHolidayMap = [];
-        if (class_exists(\App\Models\HolidayEvent::class)) {
-            $holidayRecords = \App\Models\HolidayEvent::where('is_holiday', true)
-                ->whereBetween('gregorian_date', [$startCarbon->format('Y-m-d 00:00:00'), $endCarbon->format('Y-m-d 23:59:59')])
-                ->get();
-            foreach ($holidayRecords as $hr) {
-                $gDate = substr((string) $hr->gregorian_date, 0, 10);
-                $officialHolidayMap[$gDate] = $hr->title;
-            }
-        }
+        // نقشه مناسبت‌های ملی و تعطیلات رسمی (منبع واحد هماهنگ با فاکتور رزرو)
+        $officialHolidayMap = \Modules\Properties\Entities\PropertyRentalConfig::getOfficialHolidayMap($startCarbon, $endCarbon);
 
         $months = [];
         $flatDates = [];

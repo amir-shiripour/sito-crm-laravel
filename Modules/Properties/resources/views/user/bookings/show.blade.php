@@ -165,30 +165,59 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {{-- مهمان / مشتری --}}
+                @php
+                    $showGuestInfo = isset($canViewGuestInfo)
+                        ? (bool) $canViewGuestInfo
+                        : (!empty($canManageAll) || $booking->isGuestInfoUnlockedForHost());
+                    $showClientProfileLink = isset($canViewClientProfile)
+                        ? (bool) $canViewClientProfile
+                        : !empty($canManageAll);
+                @endphp
                 <div class="bg-white dark:bg-gray-800 rounded-3xl p-5 border border-gray-100 dark:border-gray-700/80 shadow-xs space-y-3">
-                    <h4 class="text-xs font-black text-gray-400">مشخصات مهمان (کلاینت)</h4>
-                    <div class="space-y-2 text-xs font-bold text-gray-700 dark:text-gray-300">
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">نام کامل:</span>
-                            <span class="font-black text-gray-900 dark:text-white">{{ $booking->guest_full_name }}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-gray-400">شماره موبایل:</span>
-                            <span class="font-black dir-ltr">{{ $booking->guest_phone }}</span>
-                        </div>
-                        @if($booking->guest_national_code)
-                            <div class="flex justify-between">
-                                <span class="text-gray-400">کد ملی:</span>
-                                <span>{{ $booking->guest_national_code }}</span>
-                            </div>
-                        @endif
-                        @if($booking->client)
-                            <div class="pt-2 border-t border-gray-100 dark:border-gray-700/60 flex justify-between items-center text-indigo-600 dark:text-indigo-400">
-                                <span>پروفایل مشتری در پرتال:</span>
-                                <a href="{{ route('user.clients.show', $booking->client->id) }}" class="underline text-[11px] font-black">مشاهده پرونده مشتری &larr;</a>
-                            </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="text-xs font-black text-slate-600 dark:text-slate-300 font-sans">مشخصات مهمان (کلاینت)</h4>
+                        @if(!$showGuestInfo)
+                            <span class="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold font-sans">
+                                پس از پرداخت
+                            </span>
                         @endif
                     </div>
+
+                    @if($showGuestInfo)
+                        <div class="space-y-2 text-xs font-bold text-slate-700 dark:text-slate-200 font-sans">
+                            <div class="flex justify-between gap-2">
+                                <span class="text-slate-600 dark:text-slate-300">نام کامل:</span>
+                                <span class="font-black text-gray-900 dark:text-white">{{ $booking->guest_full_name }}</span>
+                            </div>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-slate-600 dark:text-slate-300">شماره موبایل:</span>
+                                <span class="font-black dir-ltr font-sans">{{ $booking->guest_phone }}</span>
+                            </div>
+                            @if($booking->guest_national_code)
+                                <div class="flex justify-between gap-2">
+                                    <span class="text-slate-600 dark:text-slate-300">کد ملی:</span>
+                                    <span class="font-sans">{{ $booking->guest_national_code }}</span>
+                                </div>
+                            @endif
+                            @if($booking->client && $showClientProfileLink)
+                                <div class="pt-2 border-t border-gray-100 dark:border-gray-700/60 flex justify-between items-center text-indigo-600 dark:text-indigo-300">
+                                    <span>پروفایل مشتری در پرتال:</span>
+                                    <a href="{{ route('user.clients.show', $booking->client->id) }}" class="underline text-[11px] font-black">مشاهده پرونده مشتری &larr;</a>
+                                </div>
+                            @endif
+                        </div>
+                    @else
+                        <div class="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/70 dark:border-amber-800/40 flex items-start gap-2.5 text-xs font-sans">
+                            <div class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                </svg>
+                            </div>
+                            <p class="text-[11px] text-slate-700 dark:text-slate-200 leading-relaxed font-medium">
+                                مشخصات هویتی و شماره تماس مهمان پس از پرداخت صورت‌حساب و قطعی شدن رزرو در این بخش نمایش داده می‌شود.
+                            </p>
+                        </div>
+                    @endif
                 </div>
 
                 {{-- میزبان --}}
@@ -254,7 +283,7 @@
                                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold {{ $isStaff ? 'bg-indigo-600 text-white dark:bg-indigo-500/30 dark:text-indigo-200' : 'bg-slate-200/80 dark:bg-gray-800 text-slate-700 dark:text-slate-200' }}">
                                         {{ $msg->sender_role_label }}
                                     </span>
-                                    <span class="font-black text-gray-900 dark:text-white">{{ $msg->sender_name ?: $msg->sender_role_label }}</span>
+                                    <span class="font-black text-gray-900 dark:text-white">{{ (!$isStaff && !$showGuestInfo) ? 'مهمان' : ($msg->sender_name ?: $msg->sender_role_label) }}</span>
                                 </div>
                                 <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
                                     <span>{{ CalendarUtils::convertNumbers(jdate($msg->created_at)->format('Y/m/d H:i')) }}</span>
@@ -342,10 +371,20 @@
                                 <div class="flex-1 space-y-1">
                                     <p class="font-bold text-slate-700 dark:text-slate-200 leading-relaxed font-sans">{{ $log['message'] ?? '' }}</p>
                                     <div class="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-                                        @if(!empty($log['actor_name']))
-                                            <span>ثبت‌کننده: {{ $log['actor_name'] }}</span>
+                                        @php
+                                            $rawActorName = trim((string) ($log['actor_name'] ?? ''));
+                                            $isGuestActor = !$showGuestInfo && $rawActorName !== '' && (
+                                                $logType === 'created'
+                                                || $rawActorName === trim((string) $booking->guest_full_name)
+                                                || $rawActorName === trim((string) ($booking->client?->full_name ?? ''))
+                                                || (!empty($booking->guest_phone) && str_contains($rawActorName, (string) $booking->guest_phone))
+                                            );
+                                            $displayActorName = $isGuestActor ? 'مهمان' : $rawActorName;
+                                        @endphp
+                                        @if($displayActorName !== '')
+                                            <span>ثبت‌کننده: {{ $displayActorName }}</span>
                                         @endif
-                                        @if(!empty($log['actor_name']) && $formattedTime)
+                                        @if($displayActorName !== '' && $formattedTime)
                                             <span>&bull;</span>
                                         @endif
                                         @if($formattedTime)

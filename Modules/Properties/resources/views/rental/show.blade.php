@@ -1040,7 +1040,7 @@
                                 <span class="flex items-center gap-1.5">
                                     <span class="w-3.5 h-3.5 rounded-md border border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden bg-white dark:bg-zinc-800">
                                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
-                                            <polygon points="0,0 100,0 100,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
+                                            <polygon points="100,0 100,100 0,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
                                         </svg>
                                     </span>
                                     <span>قابل انتخاب برای ورود (تخلیه قبلی تا ۱۲)</span>
@@ -1048,7 +1048,7 @@
                                 <span class="flex items-center gap-1.5">
                                     <span class="w-3.5 h-3.5 rounded-md border border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden bg-white dark:bg-zinc-800">
                                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
-                                            <polygon points="0,0 0,100 100,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
+                                            <polygon points="0,0 100,0 0,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
                                         </svg>
                                     </span>
                                     <span>فقط خروج تا ۱۲ (ورود بعدی از ۱۴)</span>
@@ -1363,7 +1363,8 @@
         <div class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-gray-200 dark:border-zinc-800 px-4 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] z-40 shadow-2xl">
             <div class="flex items-center justify-between gap-4">
                 <div>
-                    <span class="text-[10px] text-gray-400 block font-medium">مبلغ هر شب</span>
+                    <span class="text-[10px] text-slate-600 dark:text-slate-300 block font-medium font-sans"
+                          x-text="nightsCount > 0 ? 'مبلغ کل (' + formatNumber(nightsCount) + ' شب)' : 'مبلغ هر شب'">مبلغ هر شب</span>
                     <div class="flex items-baseline gap-1">
                         <span class="text-lg font-black text-emerald-600 dark:text-emerald-400 font-sans" x-text="nightsCount > 0 ? formatNumber(grandTotal) + ' ' + currencyLabel : '{{ number_format($payablePrice) }} {{ $currencyLabel }}'">
                             {{ number_format($payablePrice) }} {{ $currencyLabel }}

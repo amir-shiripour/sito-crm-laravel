@@ -556,12 +556,20 @@
 
                     {{-- اطلاعات مهمان، میزبان و بازه اقامت --}}
                     <div class="grid grid-cols-2 gap-2.5 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/60 text-xs">
+                        @php
+                            $showRowGuestInfo = !empty($canManageAll) || $booking->isGuestInfoUnlockedForHost();
+                        @endphp
                         <div class="space-y-0.5 min-w-0">
-                            <span class="text-[10px] text-gray-500 dark:text-gray-400 block">مهمان (کلاینت)</span>
-                            <div class="font-black text-gray-900 dark:text-white truncate">{{ $booking->guest_full_name }}</div>
-                            <div class="text-[11px] text-gray-600 dark:text-gray-300 dir-ltr inline-block">{{ $booking->guest_phone }}</div>
-                            @if($booking->client)
-                                <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">عضو پورتال کلاینت</div>
+                            <span class="text-[10px] text-slate-600 dark:text-slate-300 block">مهمان (کلاینت)</span>
+                            @if($showRowGuestInfo)
+                                <div class="font-black text-gray-900 dark:text-white truncate">{{ $booking->guest_full_name }}</div>
+                                <div class="text-[11px] text-slate-600 dark:text-slate-300 dir-ltr inline-block font-sans">{{ $booking->guest_phone }}</div>
+                                @if($booking->client)
+                                    <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">عضو پورتال کلاینت</div>
+                                @endif
+                            @else
+                                <div class="font-black text-gray-900 dark:text-white">مهمان</div>
+                                <div class="text-[10px] font-bold text-amber-700 dark:text-amber-300">مشخصات پس از پرداخت</div>
                             @endif
                             <div class="text-[10px] text-gray-500 dark:text-gray-400 pt-1">
                                 میزبان: <span class="font-bold text-gray-700 dark:text-gray-200">{{ $booking->host?->display_name ?? '---' }}</span>
@@ -712,11 +720,19 @@
                                 </td>
 
                                 <td class="py-4 px-5">
+                                    @php
+                                        $showRowGuestInfo = !empty($canManageAll) || $booking->isGuestInfoUnlockedForHost();
+                                    @endphp
                                     <div class="space-y-0.5">
-                                        <div class="text-gray-900 dark:text-white font-black">{{ $booking->guest_full_name }}</div>
-                                        <div class="text-gray-500 font-bold dir-ltr inline-block text-right text-[11px]">{{ $booking->guest_phone }}</div>
-                                        @if($booking->client)
-                                            <span class="inline-block text-[10px] text-emerald-600 font-bold">عضو پورتال کلاینت</span>
+                                        @if($showRowGuestInfo)
+                                            <div class="text-gray-900 dark:text-white font-black">{{ $booking->guest_full_name }}</div>
+                                            <div class="text-slate-600 dark:text-slate-300 font-bold dir-ltr inline-block text-right text-[11px] font-sans">{{ $booking->guest_phone }}</div>
+                                            @if($booking->client)
+                                                <span class="inline-block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">عضو پورتال کلاینت</span>
+                                            @endif
+                                        @else
+                                            <div class="text-gray-900 dark:text-white font-black">مهمان</div>
+                                            <span class="inline-block px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold font-sans">پس از پرداخت نمایان می‌شود</span>
                                         @endif
                                     </div>
                                 </td>

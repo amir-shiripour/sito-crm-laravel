@@ -127,10 +127,15 @@
                     {{-- اطلاعات مهمان و بازه اقامت --}}
                     <div class="grid grid-cols-2 gap-2.5 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/60 text-xs">
                         <div class="space-y-0.5 min-w-0">
-                            <span class="text-[10px] text-gray-500 dark:text-gray-400 block">مهمان</span>
-                            <div class="font-black text-gray-900 dark:text-white truncate">{{ $booking->guest_full_name }}</div>
-                            <div class="text-[11px] text-gray-600 dark:text-gray-300 dir-ltr inline-block">{{ $booking->guest_phone }}</div>
-                            <div class="text-[10px] text-gray-500 dark:text-gray-400">{{ CalendarUtils::convertNumbers($booking->guests_count) }} نفر</div>
+                            <span class="text-[10px] text-slate-600 dark:text-slate-300 block">مهمان</span>
+                            @if($booking->isGuestInfoUnlockedForHost())
+                                <div class="font-black text-gray-900 dark:text-white truncate">{{ $booking->guest_full_name }}</div>
+                                <div class="text-[11px] text-slate-600 dark:text-slate-300 dir-ltr inline-block font-sans">{{ $booking->guest_phone }}</div>
+                            @else
+                                <div class="font-black text-gray-900 dark:text-white">مهمان</div>
+                                <div class="text-[10px] font-bold text-amber-700 dark:text-amber-300">پس از پرداخت نمایان می‌شود</div>
+                            @endif
+                            <div class="text-[10px] text-slate-600 dark:text-slate-300">{{ CalendarUtils::convertNumbers($booking->guests_count) }} نفر</div>
                         </div>
                         <div class="space-y-0.5">
                             <span class="text-[10px] text-gray-500 dark:text-gray-400 block">بازه اقامت</span>
@@ -245,9 +250,14 @@
 
                                 <td class="py-4 px-5">
                                     <div class="space-y-1">
-                                        <div class="text-gray-900 dark:text-white font-black">{{ $booking->guest_full_name }}</div>
-                                        <div class="text-gray-500 font-bold dir-ltr inline-block text-right">{{ $booking->guest_phone }}</div>
-                                        <div class="text-[10px] text-gray-400">{{ CalendarUtils::convertNumbers($booking->guests_count) }} نفر مهمان</div>
+                                        @if($booking->isGuestInfoUnlockedForHost())
+                                            <div class="text-gray-900 dark:text-white font-black">{{ $booking->guest_full_name }}</div>
+                                            <div class="text-slate-600 dark:text-slate-300 font-bold dir-ltr inline-block text-right font-sans">{{ $booking->guest_phone }}</div>
+                                        @else
+                                            <div class="text-gray-900 dark:text-white font-black">مهمان</div>
+                                            <span class="inline-block px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/40 text-amber-800 dark:text-amber-300 text-[10px] font-bold font-sans">پس از پرداخت نمایان می‌شود</span>
+                                        @endif
+                                        <div class="text-[10px] text-slate-600 dark:text-slate-300">{{ CalendarUtils::convertNumbers($booking->guests_count) }} نفر مهمان</div>
                                     </div>
                                 </td>
 
