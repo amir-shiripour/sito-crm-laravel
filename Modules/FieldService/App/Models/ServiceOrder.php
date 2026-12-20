@@ -22,6 +22,7 @@ class ServiceOrder extends Model
         'client_id',
         'technician_id',
         'category_id',
+        'section_id',
         'building_id',
         'vendor_id',
         'appliance_brand_model',
@@ -54,6 +55,7 @@ class ServiceOrder extends Model
     ];
 
     protected $casts = [
+        'section_id'               => 'integer',
         'status'                   => OrderStatus::class,
         'is_emergency'             => 'boolean',
         'lat'                      => 'float',
@@ -87,6 +89,11 @@ class ServiceOrder extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class, 'category_id');
+    }
+
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(Section::class, 'section_id');
     }
 
     public function building(): BelongsTo

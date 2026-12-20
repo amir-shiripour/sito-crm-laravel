@@ -214,25 +214,40 @@
                             </div>
                         </td>
 
-                        {{-- Section > Group Badge --}}
+                        {{-- Group & Multi-Section Badges --}}
                         <td class="py-3.5 px-4">
-                            @if($category->group)
-                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-medium border border-indigo-500/20">
-                                <span>{{ $category->group->section?->name ?? $category->section?->name }}</span>
-                                <span class="text-indigo-400">›</span>
-                                <span class="font-bold">{{ $category->group->name }}</span>
+                            @php
+                                $linkedSections = $category->sections->isNotEmpty()
+                                    ? $category->sections
+                                    : ($category->section ? collect([$category->section]) : ($category->group?->section ? collect([$category->group->section]) : collect()));
+                            @endphp
+                            <div class="flex flex-col items-start gap-1.5">
+                                @if($category->group)
+                                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold border border-indigo-500/20">
+                                    <span>{{ $category->group->icon ?: '📂' }}</span>
+                                    <span>{{ $category->group->name }}</span>
+                                </div>
+                                @else
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 text-[11px] font-medium">
+                                    بدون دسته
+                                </span>
+                                @endif
+
+                                @if($linkedSections->isNotEmpty())
+                                <div class="flex flex-wrap gap-1">
+                                    @foreach($linkedSections as $sec)
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 text-[10px] font-bold">
+                                        <span>{{ $sec->icon ?: '🧩' }}</span>
+                                        <span>{{ $sec->name }}</span>
+                                    </span>
+                                    @endforeach
+                                </div>
+                                @else
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-medium border border-amber-500/20">
+                                    بدون بخش
+                                </span>
+                                @endif
                             </div>
-                            @elseif($category->section)
-                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 font-medium border border-sky-500/20">
-                                <span class="font-bold">{{ $category->section->name }}</span>
-                                <span class="text-sky-400">›</span>
-                                <span class="text-slate-600 dark:text-slate-300">بدون دسته</span>
-                            </div>
-                            @else
-                            <span class="inline-flex items-center px-2.5 py-1 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 font-medium border border-amber-500/20">
-                                بدون بخش و دسته
-                            </span>
-                            @endif
                         </td>
 
                         {{-- Base Labor Fee --}}
@@ -366,33 +381,47 @@
             {{-- Modal Form Body --}}
             <form wire:submit.prevent="saveCategory" class="p-6 space-y-4">
 
-                {{-- Row 0: Section & Group --}}
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {{-- Row 0: Group & Multi-Section Selection --}}
+                <div class="space-y-3.5">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            بخش / تایپ خدمات
-                        </label>
-                        <select wire:model.live="selectedSectionId"
-                                class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-                            <option value="">بدون بخش (اختیاری)</option>
-                            @foreach($sections as $sec)
-                                <option value="{{ $sec->id }}">{{ $sec->icon }} {{ $sec->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            دسته مرتبط
+                            دسته مرتبط (مرحله اول مشتری)
                         </label>
                         <select wire:model.live="groupId"
                                 class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-                            <option value="">بدون دسته (اختیاری)</option>
+                            <option value="">بدون دسته (نمایش در سایر خدمات)</option>
                             @foreach($modalGroups as $grp)
                                 <option value="{{ $grp->id }}">{{ $grp->icon }} {{ $grp->name }}</option>
                             @endforeach
                         </select>
                         @error('groupId') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                                بخش‌ها / تایپ‌های مرتبط (چندانتخابی)
+                            </label>
+                            <span class="text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                                در صورت انتخاب بیش از ۱ بخش، مشتری بین آن‌ها انتخاب می‌کند
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            @forelse($sections as $sec)
+                                @php $checked = in_array((string) $sec->id, array_map('strval', $selectedSectionIds), true); @endphp
+                                <label class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition select-none {{ $checked ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-500 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300' : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-300 dark:hover:border-indigo-500/30' }}">
+                                    <input type="checkbox" wire:model.live="selectedSectionIds" value="{{ $sec->id }}"
+                                           class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-600 cursor-pointer">
+                                    <span class="text-sm shrink-0">{{ $sec->icon ?: '🧩' }}</span>
+                                    <span class="text-xs font-bold truncate">{{ $sec->name }}</span>
+                                </label>
+                            @empty
+                                <div class="col-span-full text-[11px] text-slate-600 dark:text-slate-300 py-2">
+                                    هنوز هیچ بخشی تعریف نشده است.
+                                </div>
+                            @endforelse
+                        </div>
+                        @error('selectedSectionIds.*') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
                     </div>
                 </div>
 

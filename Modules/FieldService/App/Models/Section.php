@@ -4,6 +4,7 @@ namespace Modules\FieldService\App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Section extends Model
@@ -34,5 +35,15 @@ class Section extends Model
     public function services(): HasMany
     {
         return $this->hasMany(Category::class, 'section_id');
+    }
+
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Category::class,
+            'field_service_category_section',
+            'section_id',
+            'category_id'
+        )->withTimestamps();
     }
 }
