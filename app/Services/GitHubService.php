@@ -17,18 +17,37 @@ class GitHubService
     public function getLatestRemoteInfo()
     {
         try {
-            $response = Http::withHeaders([
-                'Accept' => 'application/vnd.github.v3+json',
-                'User-Agent' => 'Sito-CRM-Agent'
-            ])->get("https://api.github.com/repos/{$this->repo}/branches/{$this->branch}");
+            $repo = config('services.github.repo', $this->repo);
+            $branch = config('services.github.branch', $this->branch);
+            $token = config('services.github.token');
+
+            $request = Http::connectTimeout(8)
+                ->timeout(15)
+                ->withHeaders([
+                    'Accept' => 'application/vnd.github.v3+json',
+                    'User-Agent' => 'Sito-CRM-Agent',
+                ]);
+
+            if (!empty($token)) {
+                $request = $request->withToken($token);
+            }
+
+            $response = $request->get("https://api.github.com/repos/{$repo}/branches/{$branch}");
 
             if ($response->successful()) {
                 return $response->json();
             }
-        } catch (\Exception $e) {
-            Log::error("GitHub API Error: " . $e->getMessage());
-            return null;
+
+            Log::warning('GitHub API returned non-success status', [
+                'repo' => $repo,
+                'branch' => $branch,
+                'status' => $response->status(),
+                'body' => mb_substr($response->body(), 0, 500),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('GitHub API Error: ' . $e->getMessage());
         }
+
         return null;
     }
 

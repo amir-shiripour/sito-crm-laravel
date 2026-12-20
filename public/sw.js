@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const STATIC_CACHE = `ag-crm-static-${CACHE_VERSION}`;
 const OFFLINE_URL = '/offline';
 
@@ -11,6 +11,8 @@ const NETWORK_ONLY_PREFIXES = [
     '/api/',
     '/broadcasting/',
     '/sanctum/',
+    '/admin/version-control',
+    '/sw.js',
     '/pwa/launch',
     '/pwa/version',
     '/manifest.webmanifest',

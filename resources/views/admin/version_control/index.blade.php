@@ -36,7 +36,7 @@
                             </div>
                             <h3 class="font-bold text-slate-800 dark:text-slate-200 text-sm">نسخه نصب شده</h3>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white font-mono leading-none tracking-tighter">
+                        <div class="text-3xl font-black text-slate-900 dark:text-white font-sans leading-none tracking-tighter">
                             v{{ $currentLocal ? $currentLocal->version_number : '1.0.0' }}
                         </div>
                     </div>
@@ -50,7 +50,7 @@
                         </div>
                         <div class="flex items-center justify-between text-[10px] font-bold border-t border-slate-100 dark:border-slate-800 pt-2">
                             <span class="text-slate-500 dark:text-slate-400">نسخه فایل (app.php):</span>
-                            <span dir="ltr" class="text-amber-600 dark:text-amber-400 font-mono">
+                            <span dir="ltr" class="text-amber-600 dark:text-amber-400 font-sans">
                             v{{ config('app.version', '1.0.0') }}
                         </span>
                         </div>
@@ -73,7 +73,7 @@
                                 <h2 class="text-2xl font-black">برنچ عملیاتی: <span class="text-emerald-400">main</span></h2>
                                 <div class="mt-4 p-4 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-sm">
                                     <p class="text-xs text-slate-300 font-bold mb-1 italic text-right">آخرین کامیت آنلاین:</p>
-                                    <p class="text-sm text-white font-medium leading-relaxed text-right" dir="ltr">{{ Str::limit($remote['commit']['commit']['message'], 80) }}</p>
+                                    <p class="text-sm text-white font-medium leading-relaxed text-right" dir="ltr">{{ Str::limit(data_get($remote, 'commit.commit.message', 'نامشخص'), 80) }}</p>
                                 </div>
                             @else
                                 <h2 class="text-2xl font-black text-right">وضعیت مخزن آنلاین نامشخص</h2>
@@ -114,7 +114,7 @@
                             <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-all group">
                                 <td class="px-8 py-6">
                                     <div class="flex items-center gap-4">
-                                        <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-mono font-black text-sm border border-indigo-100 dark:border-indigo-500/20 shadow-sm">
+                                        <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-sans font-black text-sm border border-indigo-100 dark:border-indigo-500/20 shadow-sm">
                                             v{{ $version->version_number }}
                                         </div>
                                         <div>

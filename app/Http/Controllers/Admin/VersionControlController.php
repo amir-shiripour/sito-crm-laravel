@@ -35,9 +35,9 @@ class VersionControlController extends Controller
         $info = $this->gitService->getLatestRemoteInfo();
         if ($info) {
             session(['remote_version_info' => $info]);
-            return redirect()->back()->with('success', 'اطلاعات مخزن با موفقیت دریافت شد.');
+            return redirect()->route('admin.version-control.index')->with('success', 'اطلاعات مخزن با موفقیت دریافت شد.');
         }
-        return redirect()->back()->with('error', 'امکان برقراری ارتباط با گیت‌هاب وجود ندارد.');
+        return redirect()->route('admin.version-control.index')->with('error', 'امکان برقراری ارتباط با گیت‌هاب وجود ندارد. جزئیات در فایل لاگ سیستم ثبت شده است.');
     }
 
     /**
@@ -50,7 +50,7 @@ class VersionControlController extends Controller
         if ($result['success']) {
             return redirect()->route('admin.version-control.index')->with('success', $result['message']);
         }
-        return redirect()->back()->with('error', $result['message']);
+        return redirect()->route('admin.version-control.index')->with('error', $result['message']);
     }
 
     // ... متدهای قبلی (create, store, edit, update, destroy) دقیقاً طبق فایل قبلی حفظ شوند ...
