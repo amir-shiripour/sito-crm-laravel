@@ -932,7 +932,7 @@
                             <span class="flex items-center gap-1.5">
                                 <span class="w-3.5 h-3.5 rounded-md border border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden bg-white dark:bg-zinc-800">
                                     <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
-                                        <polygon points="0,0 100,0 100,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
+                                        <polygon points="100,0 100,100 0,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
                                     </svg>
                                 </span>
                                 <span>قابل انتخاب برای ورود (تخلیه قبلی تا ۱۲)</span>
@@ -940,7 +940,7 @@
                             <span class="flex items-center gap-1.5">
                                 <span class="w-3.5 h-3.5 rounded-md border border-dashed border-gray-300 dark:border-zinc-700 overflow-hidden bg-white dark:bg-zinc-800">
                                     <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
-                                        <polygon points="0,0 0,100 100,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
+                                        <polygon points="0,0 100,0 0,100" class="fill-gray-300 dark:fill-zinc-600"></polygon>
                                     </svg>
                                 </span>
                                 <span>فقط خروج تا ۱۲ (ورود بعدی از ۱۴)</span>

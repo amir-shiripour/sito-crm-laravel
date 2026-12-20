@@ -75,16 +75,7 @@ class RentalCalendarController extends Controller
         $startCarbon = (new Jalalian($currentYear, $currentMonth, 1))->toCarbon()->subDays(2);
         $endCarbon = (new Jalalian($currentYear, $currentMonth, $daysInMonth))->toCarbon()->addDays(3);
         
-        $officialHolidayMap = [];
-        if (class_exists(\App\Models\HolidayEvent::class)) {
-            $holidayRecords = \App\Models\HolidayEvent::where('is_holiday', true)
-                ->whereBetween('gregorian_date', [$startCarbon->format('Y-m-d 00:00:00'), $endCarbon->format('Y-m-d 23:59:59')])
-                ->get();
-            foreach ($holidayRecords as $hr) {
-                $gDate = substr((string) $hr->gregorian_date, 0, 10);
-                $officialHolidayMap[$gDate] = $hr->title;
-            }
-        }
+        $officialHolidayMap = PropertyRentalConfig::getOfficialHolidayMap($startCarbon, $endCarbon);
 
         for ($day = 1; $day <= $daysInMonth; $day++) {
             $jDate = new Jalalian($currentYear, $currentMonth, $day);

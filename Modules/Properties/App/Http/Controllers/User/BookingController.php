@@ -115,10 +115,24 @@ class BookingController extends Controller
         }
 
         if ($search = $request->get('search')) {
-            $query->where(function ($q) use ($search) {
+            $query->where(function ($q) use ($search, $canManageAll) {
                 $q->where('booking_code', 'like', "%{$search}%")
-                  ->orWhere('guest_full_name', 'like', "%{$search}%")
-                  ->orWhere('guest_phone', 'like', "%{$search}%")
+                  ->orWhere(function ($gq) use ($search, $canManageAll) {
+                      if (!$canManageAll) {
+                          $gq->where(function ($unlockQ) {
+                              $unlockQ->where('payment_status', 'paid')
+                                      ->orWhereIn('status', [
+                                          PropertyRentalBooking::STATUS_CONFIRMED,
+                                          PropertyRentalBooking::STATUS_CHECKED_IN,
+                                          PropertyRentalBooking::STATUS_COMPLETED,
+                                      ]);
+                          });
+                      }
+                      $gq->where(function ($matchQ) use ($search) {
+                          $matchQ->where('guest_full_name', 'like', "%{$search}%")
+                                 ->orWhere('guest_phone', 'like', "%{$search}%");
+                      });
+                  })
                   ->orWhereHas('property', function ($pq) use ($search) {
                       $pq->where('title', 'like', "%{$search}%")
                          ->orWhere('code', 'like', "%{$search}%");
@@ -230,8 +244,19 @@ class BookingController extends Controller
 
         $currency = PropertySetting::getCurrency();
         $currencyLabel = PropertySetting::getCurrencyLabel();
+        $canViewGuestInfo = $canManageAll || $booking->isGuestInfoUnlockedForHost();
+        $canViewClientProfile = $canManageAll || $user->can('clients.view');
 
-        return view('properties::user.bookings.show', compact('booking', 'currencyLabel', 'canManageAll', 'host', 'canConfirmPayment', 'canReplyBooking'));
+        return view('properties::user.bookings.show', compact(
+            'booking',
+            'currencyLabel',
+            'canManageAll',
+            'host',
+            'canConfirmPayment',
+            'canReplyBooking',
+            'canViewGuestInfo',
+            'canViewClientProfile'
+        ));
     }
 
     /**

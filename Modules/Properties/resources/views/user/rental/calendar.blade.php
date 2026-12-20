@@ -104,7 +104,7 @@
                 <div class="flex items-center gap-1.5">
                     <span class="w-3.5 h-3.5 rounded-md border border-indigo-300 dark:border-indigo-700 overflow-hidden relative bg-white dark:bg-gray-800 shadow-xs">
                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
-                            <polygon points="0,0 100,0 100,100" class="fill-indigo-500/35 dark:fill-indigo-400/35"></polygon>
+                            <polygon points="100,0 100,100 0,100" class="fill-indigo-500/35 dark:fill-indigo-400/35"></polygon>
                         </svg>
                     </span>
                     <span class="text-indigo-700 dark:text-indigo-300 font-medium">خروج ۱۲:۰۰ (آزاد از ۱۴)</span>
@@ -112,7 +112,7 @@
                 <div class="flex items-center gap-1.5">
                     <span class="w-3.5 h-3.5 rounded-md border border-indigo-300 dark:border-indigo-700 overflow-hidden relative bg-white dark:bg-gray-800 shadow-xs">
                         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-full">
-                            <polygon points="0,0 0,100 100,100" class="fill-indigo-500/35 dark:fill-indigo-400/35"></polygon>
+                            <polygon points="0,0 100,0 0,100" class="fill-indigo-500/35 dark:fill-indigo-400/35"></polygon>
                         </svg>
                     </span>
                     <span class="text-indigo-700 dark:text-indigo-300 font-medium">ورود ۱۴:۰۰ (آزاد تا ۱۲)</span>
@@ -230,14 +230,14 @@
                             @if($isHalfDay || $isTurnover)
                                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-0">
                                     @if($morningOccupied)
-                                        <polygon points="0,0 100,0 100,100"
+                                        <polygon points="100,0 100,100 0,100"
                                                  class="{{ $morningIsBooking ? 'fill-indigo-500/20 dark:fill-indigo-500/30' : 'fill-red-500/20 dark:fill-red-500/25' }}"></polygon>
                                     @endif
                                     @if($nightOccupied)
-                                        <polygon points="0,0 0,100 100,100"
+                                        <polygon points="0,0 100,0 0,100"
                                                  class="{{ $nightIsBooking ? 'fill-indigo-600/25 dark:fill-indigo-400/30' : 'fill-red-500/25 dark:fill-red-500/30' }}"></polygon>
                                     @endif
-                                    <line x1="0" y1="0" x2="100" y2="100" stroke="currentColor" stroke-width="1.5"
+                                    <line x1="100" y1="0" x2="0" y2="100" stroke="currentColor" stroke-width="1.5"
                                           class="text-indigo-300/80 dark:text-indigo-600/70" />
                                 </svg>
                             @endif

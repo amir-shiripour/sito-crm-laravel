@@ -59,21 +59,21 @@
         @if($isHalfDay)
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-0">
                 @if($isCheckinOnly)
-                    {{-- مثلث بالا-راست (صبح تا ۱۲): اشغال‌شده توسط تخلیه مهمان قبلی --}}
-                    <polygon points="0,0 100,0 100,100" class="fill-gray-200/90 dark:fill-zinc-700/85"></polygon>
-                    {{-- مثلث پایین-چپ (عصر از ۱۴): آزاد، یا پرشده با رنگ تم در صورت انتخاب به عنوان ورود --}}
-                    <polygon points="0,0 0,100 100,100"
+                    {{-- مثلث پایین-راست (صبح تا ۱۲): اشغال‌شده توسط تخلیه مهمان قبلی --}}
+                    <polygon points="100,0 100,100 0,100" class="fill-gray-200/90 dark:fill-zinc-700/85"></polygon>
+                    {{-- مثلث بالا-چپ (عصر از ۱۴): آزاد، یا پرشده با رنگ تم در صورت انتخاب به عنوان ورود --}}
+                    <polygon points="0,0 100,0 0,100"
                              :style="{{ $inVar }} === '{{ $iso }}' ? 'fill: {{ $selectedColor }}' : ''"
                              :class="{{ $inVar }} === '{{ $iso }}' ? '' : 'fill-transparent'"></polygon>
                 @elseif($isCheckoutOnly)
-                    {{-- مثلث بالا-راست (صبح تا ۱۲): آزاد برای خروج، یا پرشده با رنگ تم در صورت انتخاب به عنوان خروج --}}
-                    <polygon points="0,0 100,0 100,100"
+                    {{-- مثلث پایین-راست (صبح تا ۱۲): آزاد برای خروج، یا پرشده با رنگ تم در صورت انتخاب به عنوان خروج --}}
+                    <polygon points="100,0 100,100 0,100"
                              :style="{{ $outVar }} === '{{ $iso }}' ? 'fill: {{ $selectedColor }}' : ''"
                              :class="{{ $outVar }} === '{{ $iso }}' ? '' : 'fill-transparent'"></polygon>
-                    {{-- مثلث پایین-چپ (عصر از ۱۴): اشغال‌شده توسط ورود مهمان بعدی --}}
-                    <polygon points="0,0 0,100 100,100" class="fill-gray-200/90 dark:fill-zinc-700/85"></polygon>
+                    {{-- مثلث بالا-چپ (عصر از ۱۴): اشغال‌شده توسط ورود مهمان بعدی --}}
+                    <polygon points="0,0 100,0 0,100" class="fill-gray-200/90 dark:fill-zinc-700/85"></polygon>
                 @endif
-                <line x1="0" y1="0" x2="100" y2="100" stroke="currentColor" stroke-width="1.5"
+                <line x1="100" y1="0" x2="0" y2="100" stroke="currentColor" stroke-width="1.5"
                       class="text-gray-300 dark:text-zinc-600" />
             </svg>
         @endif

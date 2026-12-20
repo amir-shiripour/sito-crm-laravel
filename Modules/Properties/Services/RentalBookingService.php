@@ -114,14 +114,12 @@ class RentalBookingService
             ->where('end_date', '>=', $checkIn->format('Y-m-d'))
             ->get();
 
-        // واکشی تعطیلات رسمی پلتفرم
-        $officialHolidayMap = [];
-        try {
-            $officialHolidays = PropertySetting::get('official_holidays', []);
-            if (is_array($officialHolidays)) {
-                $officialHolidayMap = $officialHolidays;
-            }
-        } catch (\Throwable $e) {}
+        // واکشی یکپارچه تعطیلات رسمی پلتفرم از جدول holiday_events (هماهنگ با تقویم)
+        // افزودن یک روز به انتهای بازه برای تشخیص دقیق «شبِ قبل از تعطیل رسمی» در آخرین شب اقامت
+        $officialHolidayMap = PropertyRentalConfig::getOfficialHolidayMap(
+            $checkIn->copy()->startOfDay(),
+            $checkOut->copy()->addDay()->endOfDay()
+        );
 
         $nightsBreakdown = [];
         $nightsTotal = 0;

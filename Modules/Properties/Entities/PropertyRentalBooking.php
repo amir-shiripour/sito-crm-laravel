@@ -134,6 +134,23 @@ class PropertyRentalBooking extends Model
     }
 
     /**
+     * بررسی اینکه آیا مشخصات هویتی و تماس مهمان (کلاینت) برای میزبان باز شده است یا خیر
+     * (صرفاً پس از پرداخت موفق یا رسیدن رزرو به وضعیت‌های قطعی)
+     */
+    public function isGuestInfoUnlockedForHost(): bool
+    {
+        if ($this->payment_status === 'paid') {
+            return true;
+        }
+
+        return in_array($this->status, [
+            self::STATUS_CONFIRMED,
+            self::STATUS_CHECKED_IN,
+            self::STATUS_COMPLETED,
+        ], true);
+    }
+
+    /**
      * استخراج لیست ساختاریافته یادداشت‌ها و تاریخچه سیستمی رزرو
      *
      * @return array<int, array<string, mixed>>

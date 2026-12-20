@@ -135,6 +135,63 @@ class PropertyRentalConfig extends Model
     }
 
     /**
+     * کش درون‌درخواستی نقشه تعطیلات رسمی جهت جلوگیری از کوئری تکراری در لیست کارت‌ها و تقویم
+     *
+     * @var array<string, array<string, string>>
+     */
+    protected static array $officialHolidayCache = [];
+
+    /**
+     * پاک‌سازی کش درون‌درخواستی تعطیلات رسمی (مفید برای تست‌ها یا پس از بروزرسانی تقویم)
+     */
+    public static function clearOfficialHolidayCache(): void
+    {
+        static::$officialHolidayCache = [];
+    }
+
+    /**
+     * واکشی یکپارچه تعطیلات رسمی ملی از جدول holiday_events به‌عنوان منبع واحد (Single Source of Truth)
+     *
+     * @param \Carbon\CarbonInterface $startDate
+     * @param \Carbon\CarbonInterface $endDate
+     * @return array<string, string> ['YYYY-MM-DD' => 'عنوان مناسبت']
+     */
+    public static function getOfficialHolidayMap(\Carbon\CarbonInterface $startDate, \Carbon\CarbonInterface $endDate): array
+    {
+        if (!class_exists(\App\Models\HolidayEvent::class)) {
+            return [];
+        }
+
+        $startKey = $startDate->format('Y-m-d');
+        $endKey = $endDate->format('Y-m-d');
+        $cacheKey = "{$startKey}_{$endKey}";
+
+        if (array_key_exists($cacheKey, static::$officialHolidayCache)) {
+            return static::$officialHolidayCache[$cacheKey];
+        }
+
+        $map = [];
+        try {
+            $holidayRecords = \App\Models\HolidayEvent::where('is_holiday', true)
+                ->whereBetween('gregorian_date', ["{$startKey} 00:00:00", "{$endKey} 23:59:59"])
+                ->get(['gregorian_date', 'title']);
+
+            foreach ($holidayRecords as $hr) {
+                $gDate = substr((string) $hr->gregorian_date, 0, 10);
+                if ($gDate !== '') {
+                    $map[$gDate] = (string) $hr->title;
+                }
+            }
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        static::$officialHolidayCache[$cacheKey] = $map;
+
+        return $map;
+    }
+
+    /**
      * تشخیص هوشمند رده قیمت و مناسبت برای شب اقامت یک تاریخ معین (منطبق با استانداردهای جاجیگا، جاباما و شب)
      *
      * @param \Carbon\CarbonInterface $cDate تاریخ شب اقامت
@@ -363,15 +420,51 @@ class PropertyRentalConfig extends Model
         }
 
         // اولویت تعیین نرخ: اگر امروز خالی باشد، نرخ امروز؛ در غیر این صورت نرخ فردا
+        // پیروی کامل از سلسله‌مراتب ۴ سطحی تقویم و فاکتور:
+        // ۱. قیمت ویژه تاریخ خاص | ۲. ایام پیک و تعطیلات رسمی | ۳. آخر هفته | ۴. نرخ پایه عادی
         $targetDate = $availability['today_available'] ? \Carbon\Carbon::today() : \Carbon\Carbon::tomorrow();
+        $targetDateStr = $targetDate->format('Y-m-d');
         $targetRate = $baseNightPrice;
 
-        // بررسی آیا روز هدف جزء روزهای آخر هفته اقامتگاه است
-        if ($this->price_weekend > 0) {
-            $jDate = \Morilog\Jalali\Jalalian::fromCarbon($targetDate);
-            $dayOfWeek = $jDate->getDayOfWeek(); // ۰ تا ۶
-            if ($this->isWeekendDay($dayOfWeek)) {
+        $seasonalPrices = collect();
+        if ($prop) {
+            if ($prop->relationLoaded('seasonalPrices')) {
+                $seasonalPrices = $prop->seasonalPrices;
+            } elseif (!empty($prop->id)) {
+                $seasonalPrices = PropertyRentalPrice::where('property_id', $prop->id)
+                    ->where('start_date', '<=', $targetDateStr)
+                    ->where('end_date', '>=', $targetDateStr)
+                    ->get();
+            }
+        }
+
+        $customPrice = $seasonalPrices->first(function ($p) use ($targetDateStr) {
+            $start = $p->start_date instanceof \Carbon\CarbonInterface
+                ? $p->start_date->format('Y-m-d')
+                : substr((string) $p->start_date, 0, 10);
+            $end = $p->end_date instanceof \Carbon\CarbonInterface
+                ? $p->end_date->format('Y-m-d')
+                : substr((string) $p->end_date, 0, 10);
+
+            return $targetDateStr >= $start && $targetDateStr <= $end;
+        });
+
+        if ($customPrice) {
+            $targetRate = (float) $customPrice->price_per_night;
+        } else {
+            $officialHolidayMap = self::getOfficialHolidayMap(
+                \Carbon\Carbon::today(),
+                \Carbon\Carbon::today()->addDays(2)
+            );
+            $rateInfo = $this->resolveNightRateCategory($targetDate, $officialHolidayMap);
+            $priceType = $rateInfo['price_type'];
+
+            if ($priceType === 'holiday' && (float) $this->price_holiday > 0) {
+                $targetRate = (float) $this->price_holiday;
+            } elseif ($priceType === 'weekend' && (float) $this->price_weekend > 0) {
                 $targetRate = (float) $this->price_weekend;
+            } else {
+                $targetRate = $baseNightPrice;
             }
         }
 
