@@ -17,6 +17,7 @@
     $isFriday = ($day['day_of_week'] ?? 0) == 6;
     $isHolidayOrFriday = $isOfficialHoliday || $isFriday;
     $isPeakOrWeekend = in_array($day['price_type'] ?? '', ['weekend', 'holiday', 'custom']) || !empty($day['is_weekend']) || !empty($day['is_holiday']);
+    $isLastMinuteDay = !empty($day['is_last_minute']) && !empty($day['discount_amount']) && !$isUnavailable && !$isCheckoutOnly;
 
     $inVar = $inVar ?? 'checkIn';
     $outVar = $outVar ?? 'checkOut';
@@ -33,10 +34,15 @@
         $cellTitle = 'غیرقابل رزرو';
     } elseif ($isCheckinOnly) {
         $cellTitle = 'تخلیه مهمان قبلی تا ۱۲:۰۰ — قابل رزرو برای ورود از ۱۴:۰۰';
+        if ($isLastMinuteDay) {
+            $cellTitle .= ' (شامل تخفیف لحظه آخری)';
+        }
     } elseif ($isCheckoutOnly) {
         $cellTitle = $isOutsideWindow
             ? 'فقط قابل انتخاب به عنوان تاریخ خروج (پایان بازه مجاز رزرو)'
             : 'ورود مهمان بعدی از ۱۴:۰۰ — فقط قابل انتخاب به عنوان تاریخ خروج (تا ۱۲:۰۰)';
+    } elseif ($isLastMinuteDay) {
+        $cellTitle = 'شامل تخفیف لحظه آخری (ویژه امشب / فرداشب)';
     }
 @endphp
 
@@ -82,6 +88,11 @@
             <span :class="({{ $inVar }} === '{{ $iso }}' || {{ $outVar }} === '{{ $iso }}') ? 'hidden' : ''"
                   class="absolute top-0 right-0 w-2.5 h-2.5 bg-amber-400 rounded-bl-md z-10"></span>
         @endif
+        @if($isLastMinuteDay)
+            <span :class="({{ $inVar }} === '{{ $iso }}' || {{ $outVar }} === '{{ $iso }}') ? 'hidden' : ''"
+                  class="absolute top-0 left-0 w-2.5 h-2.5 bg-rose-500 rounded-br-md z-10"
+                  title="تخفیف لحظه آخری"></span>
+        @endif
 
         <span class="relative z-10 text-xs sm:text-sm font-black font-sans {{ $isHolidayOrFriday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-100' }}"
               :class="({{ $inVar }} === '{{ $iso }}' || {{ $outVar }} === '{{ $iso }}') ? ({{ $isHalfDay ? 'false' : 'true' }} ? '!text-white' : ({{ $isCheckoutOnly ? 'true' : 'false' }} ? '!text-white' : '!text-gray-900 dark:!text-white')) : ''">
@@ -98,7 +109,7 @@
                 خروج تا ۱۲
             </span>
         @elseif($priceVal > 0)
-            <span class="relative z-10 {{ $priceTextClass }} font-black font-sans mt-0.5 tracking-tight text-gray-900 dark:text-white"
+            <span class="relative z-10 {{ $priceTextClass }} font-black font-sans mt-0.5 tracking-tight {{ $isLastMinuteDay ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white' }}"
                   :class="({{ $inVar }} === '{{ $iso }}' || {{ $outVar }} === '{{ $iso }}') ? '!text-white' : ''">
                 {{ $priceThousands }}
             </span>

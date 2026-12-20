@@ -179,7 +179,8 @@ class RentalBookingService
             $curr->addDay();
         }
 
-        // مجموع کل تخفیف اعمال‌شده
+        // مجموع قیمت قبل از تخفیف و مجموع کل تخفیف اعمال‌شده
+        $originalNightsTotal = array_sum(array_column($nightsBreakdown, 'original_price'));
         $discountTotal = array_sum(array_column($nightsBreakdown, 'discount_amount'));
 
         // محاسبه نفرات اضافه
@@ -218,6 +219,7 @@ class RentalBookingService
             'base_guests'          => $baseGuests,
             'extra_guests_count'   => $extraGuestsCount,
             'nights_breakdown'     => $nightsBreakdown,
+            'original_nights_total'=> $originalNightsTotal,
             'nights_total'         => $nightsTotal,
             'extra_guests_fee'     => $extraGuestsFeeTotal,
             'cleaning_fee'         => $cleaningFee,

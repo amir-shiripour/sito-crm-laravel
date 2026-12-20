@@ -1060,6 +1060,12 @@
                                     <span class="w-2.5 h-2.5 rounded-bl-md bg-amber-400"></span>
                                     <span>نرخ آخر هفته و پیک</span>
                                 </span>
+                                @if($hasDiscount)
+                                    <span class="flex items-center gap-1.5">
+                                        <span class="w-2.5 h-2.5 rounded-br-md bg-rose-500"></span>
+                                        <span class="text-emerald-700 dark:text-emerald-400 font-bold">تخفیف لحظه آخری (امشب / فرداشب)</span>
+                                    </span>
+                                @endif
                                 <span class="hidden md:flex items-center gap-1.5">
                                     <span class="w-3.5 h-3.5 rounded-lg bg-rose-500 shadow-2xs"></span>
                                     <span>جمعه و تعطیلات رسمی</span>
@@ -1275,29 +1281,25 @@
             <div class="hidden lg:block lg:col-span-5 xl:col-span-4 sticky top-24">
                 <div class="max-w-[380px] w-full ms-auto border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-xl shadow-gray-200/50 dark:shadow-none space-y-5">
                     
-                    {{-- هدر قیمت و تخفیف --}}
+                    {{-- هدر قیمت و تخفیف (پویا بر اساس تاریخ انتخابی) --}}
                     <div class="pb-4 border-b border-gray-100 dark:border-zinc-800">
                         <div class="flex items-baseline justify-between">
-                            <div>
-                                @if($hasDiscount)
-                                    <div class="flex items-center gap-2 mb-1">
-                                        <span class="text-xs text-gray-400 line-through font-sans">{{ number_format($displayOriginalPrice) }}</span>
-                                        <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[11px] font-bold border border-rose-200/60 dark:border-rose-800/40 font-sans">
-                                            {{ $discountBadge }}
-                                        </span>
+                            <div class="font-sans">
+                                <template x-if="headerPricing.showDiscount">
+                                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                                        <span class="text-xs text-slate-600 dark:text-slate-300 line-through font-sans"
+                                              x-text="formatNumber(toDisplayPrice(headerPricing.original))"></span>
+                                        <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[11px] font-bold border border-rose-200/60 dark:border-rose-800/40 font-sans"
+                                              x-text="headerPricing.badge"></span>
                                     </div>
-                                    <div class="flex items-baseline gap-1">
-                                        <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-sans">
-                                            {{ number_format($displayPayablePrice) }}
-                                        </span>
-                                        <span class="text-xs font-bold text-gray-400 mr-1 font-sans">{{ $currencyLabel }} / هر شب</span>
-                                    </div>
-                                @else
-                                    <span class="text-2xl font-black text-gray-900 dark:text-white font-sans">
-                                        {{ number_format($displayBaseNightPrice) }}
-                                    </span>
-                                    <span class="text-xs font-bold text-gray-400 mr-1 font-sans">{{ $currencyLabel }} / هر شب</span>
-                                @endif
+                                </template>
+                                <div class="flex items-baseline gap-1 flex-wrap">
+                                    <span class="text-2xl font-black font-sans"
+                                          :class="headerPricing.showDiscount ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'"
+                                          x-text="formatNumber(toDisplayPrice(headerPricing.payable))">{{ number_format($hasDiscount ? $displayPayablePrice : $displayBaseNightPrice) }}</span>
+                                    <span class="text-xs font-bold text-slate-600 dark:text-slate-300 mr-1 font-sans"
+                                          x-text="currencyLabel + ' / ' + headerPricing.caption">{{ $currencyLabel }} / هر شب</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1407,9 +1409,9 @@
             <div class="flex items-center justify-between gap-4">
                 <div>
                     <span class="text-[10px] text-slate-600 dark:text-slate-300 block font-medium font-sans"
-                          x-text="nightsCount > 0 ? 'مبلغ کل (' + formatNumber(nightsCount) + ' شب)' : 'مبلغ هر شب'">مبلغ هر شب</span>
+                          x-text="nightsCount > 0 ? 'مبلغ کل (' + formatNumber(nightsCount) + ' شب)' : (checkIn ? 'نرخ تاریخ ورود' : 'مبلغ هر شب')">مبلغ هر شب</span>
                     <div class="flex items-baseline gap-1">
-                        <span class="text-lg font-black text-theme-primary font-sans" x-text="nightsCount > 0 ? formatNumber(toDisplayPrice(grandTotal)) + ' ' + currencyLabel : '{{ number_format($displayPayablePrice) }} {{ $currencyLabel }}'">
+                        <span class="text-lg font-black text-theme-primary font-sans" x-text="formatNumber(toDisplayPrice(nightsCount > 0 ? grandTotal : headerPricing.payable)) + ' ' + currencyLabel">
                             {{ number_format($displayPayablePrice) }} {{ $currencyLabel }}
                         </span>
                     </div>
@@ -1495,6 +1497,52 @@
                 hasDiscount: hasDiscountInitial,
                 discountType: discountType || 'percent',
                 discountValue: Number(discountValue || 0),
+                defaultOriginalPrice: {{ (float) ($lastMinuteInfo['original_price'] ?? $baseNightPrice) }},
+                defaultPayablePrice: {{ (float) $payablePrice }},
+                defaultDiscountBadge: @json($discountBadge ?? ''),
+
+                get headerPricing() {
+                    const cIn = this.normalizeDate(this.checkIn);
+                    const cOut = this.normalizeDate(this.checkOut);
+                    const hasFullRange = this.nightsCount > 0 && cIn && cOut;
+
+                    if (hasFullRange) {
+                        const avgOrig = Math.round(this.originalNightsTotal / this.nightsCount);
+                        const avgPayable = Math.round(this.nightsTotal / this.nightsCount);
+                        const hasRangeDiscount = this.totalDiscount > 0;
+                        const pct = avgOrig > 0 ? Math.round(((avgOrig - avgPayable) / avgOrig) * 100) : 0;
+                        return {
+                            showDiscount: hasRangeDiscount,
+                            original: avgOrig,
+                            payable: avgPayable,
+                            badge: hasRangeDiscount ? (pct > 0 ? `${this.formatNumber(pct)}٪ تخفیف لحظه آخری` : 'تخفیف لحظه آخری') : '',
+                            caption: 'میانگین هر شب انتخابی'
+                        };
+                    }
+
+                    if (cIn && this.flatDates[cIn]) {
+                        const d = this.flatDates[cIn];
+                        const isLm = !!(d.is_last_minute && Number(d.discount_amount || 0) > 0);
+                        const orig = Number(d.original_price || d.price || this.basePrice);
+                        const eff = Number(d.price || this.basePrice);
+                        const pct = orig > 0 ? Math.round(((orig - eff) / orig) * 100) : 0;
+                        return {
+                            showDiscount: isLm,
+                            original: orig,
+                            payable: eff,
+                            badge: isLm ? (pct > 0 ? `${this.formatNumber(pct)}٪ تخفیف لحظه آخری` : 'تخفیف لحظه آخری') : '',
+                            caption: 'هر شب (تاریخ ورود)'
+                        };
+                    }
+
+                    return {
+                        showDiscount: !!this.hasDiscount,
+                        original: this.defaultOriginalPrice,
+                        payable: this.defaultPayablePrice,
+                        badge: this.defaultDiscountBadge,
+                        caption: this.hasDiscount ? 'هر شب (امشب / فرداشب)' : 'هر شب'
+                    };
+                },
 
                 mobileMonthIndex: 0,
                 desktopMonthIndex: 0,
@@ -1542,14 +1590,14 @@
                 },
 
                 hasNightConflictBetween(startIso, endIso) {
-                    let curr = new Date(startIso + 'T00:00:00');
-                    let end = new Date(endIso + 'T00:00:00');
+                    let curr = new Date(startIso + 'T00:00:00Z');
+                    let end = new Date(endIso + 'T00:00:00Z');
                     while (curr < end) {
-                        let y = curr.getFullYear();
-                        let m = String(curr.getMonth() + 1).padStart(2, '0');
-                        let d = String(curr.getDate()).padStart(2, '0');
+                        let y = curr.getUTCFullYear();
+                        let m = String(curr.getUTCMonth() + 1).padStart(2, '0');
+                        let d = String(curr.getUTCDate()).padStart(2, '0');
                         if (this.isNightOccupied(`${y}-${m}-${d}`)) return true;
-                        curr.setDate(curr.getDate() + 1);
+                        curr.setUTCDate(curr.getUTCDate() + 1);
                     }
                     return false;
                 },
@@ -1675,8 +1723,8 @@
                     let checkOutDay = this.flatDates[cOut];
                     if (!checkInDay || !checkOutDay) return;
 
-                    let startCarbon = new Date(checkInDay.carbon_date);
-                    let endCarbon = new Date(checkOutDay.carbon_date);
+                    let startCarbon = new Date(checkInDay.carbon_date + 'T00:00:00Z');
+                    let endCarbon = new Date(checkOutDay.carbon_date + 'T00:00:00Z');
                     let daysDiff = Math.round((endCarbon - startCarbon) / (1000 * 3600 * 24));
                     if (daysDiff <= 0) return;
 
@@ -1687,9 +1735,9 @@
 
                     let curr = new Date(startCarbon);
                     for (let i = 0; i < daysDiff; i++) {
-                        let y = curr.getFullYear();
-                        let m = String(curr.getMonth() + 1).padStart(2, '0');
-                        let d = String(curr.getDate()).padStart(2, '0');
+                        let y = curr.getUTCFullYear();
+                        let m = String(curr.getUTCMonth() + 1).padStart(2, '0');
+                        let d = String(curr.getUTCDate()).padStart(2, '0');
                         let isoKey = `${y}-${m}-${d}`;
 
                         let dayData = this.flatDates[isoKey];
@@ -1705,7 +1753,7 @@
                             sumEffective += this.basePrice;
                             sumOriginal += this.basePrice;
                         }
-                        curr.setDate(curr.getDate() + 1);
+                        curr.setUTCDate(curr.getUTCDate() + 1);
                     }
 
                     this.hasBlockedDays = blocked;
