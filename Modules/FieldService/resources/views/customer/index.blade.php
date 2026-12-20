@@ -243,30 +243,17 @@
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- 4.5 FULL-SCREEN BACKDROP FOR STEP 1 (SERVICE SELECTION CARD)              --}}
-    {{-- ========================================================================= --}}
-    <div x-show="currentStep === 1"
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         class="fixed inset-0 z-25 bg-slate-100/95 dark:bg-slate-950/95 backdrop-blur-md"></div>
-
-    {{-- ========================================================================= --}}
-    {{-- 5. STEP 1 CENTERED CARD OR STEPS 2-4 FLOATING BOTTOM SHEET                --}}
+    {{-- 4.5 / 5. STEP 1 FLAT FULL-PAGE CANVAS OR STEPS 2-4 FLOATING BOTTOM SHEET  --}}
     {{-- ========================================================================= --}}
     <section :class="currentStep === 1
-                ? 'fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 overflow-y-auto pointer-events-auto'
-                : 'fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:right-6 lg:left-auto lg:w-[480px] pointer-events-none'"
-             class="transition-all duration-300 ease-out">
-        <div class="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xl flex flex-col transition-all duration-300 ease-out"
-             :class="{
-                 'w-full max-w-2xl rounded-3xl my-auto max-h-[92vh] overflow-hidden': currentStep === 1,
-                 'rounded-t-[32px] lg:rounded-3xl h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': currentStep >= 2 && sheetExpanded,
-                 'rounded-t-[32px] lg:rounded-3xl h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': currentStep >= 3 && !sheetExpanded,
-                 'rounded-t-[32px] lg:rounded-3xl h-auto max-h-[55vh] lg:h-auto lg:max-h-full': currentStep === 2 && !sheetExpanded
+                ? 'fixed inset-0 z-30 bg-white dark:bg-slate-950 overflow-y-auto pointer-events-auto'
+                : 'fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:right-6 lg:left-auto lg:w-[440px] pointer-events-none'"
+             class="transition-colors duration-200">
+        <div :class="{
+                 'w-full max-w-3xl mx-auto min-h-dvh flex flex-col px-5 sm:px-8 py-5 sm:py-8': currentStep === 1,
+                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': currentStep >= 2 && sheetExpanded,
+                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': currentStep >= 3 && !sheetExpanded,
+                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[55vh] lg:h-auto lg:max-h-full': currentStep === 2 && !sheetExpanded
              }"
              @touchstart="if (currentStep >= 2) handleTouchStart($event)"
              @touchmove="if (currentStep >= 2) handleTouchMove($event)"
@@ -375,10 +362,9 @@
             </div>
 
             {{-- Full Content Area: Wizard and details --}}
-            <div :class="(currentStep >= 3 && !sheetExpanded) ? 'hidden' : 'flex flex-col flex-1 min-h-0'"
-                 class="transition-all duration-200">
-                <div class="custom-scrollbar flex-1 overflow-x-hidden"
-                     :class="currentStep === 1 ? 'p-4 sm:p-6 overflow-y-auto' : (sheetExpanded ? 'p-3 sm:p-5 overflow-y-auto' : 'p-3 sm:p-5 overflow-visible')">
+            <div :class="(currentStep >= 3 && !sheetExpanded) ? 'hidden' : 'flex flex-col flex-1 min-h-0'">
+                <div class="flex-1 overflow-x-hidden"
+                     :class="currentStep === 1 ? 'overflow-visible' : (sheetExpanded ? 'p-4 sm:p-5 overflow-y-auto custom-scrollbar' : 'p-4 sm:p-5 overflow-visible')">
                     @livewire('fieldservice::order-wizard')
                 </div>
             </div>
