@@ -30,14 +30,34 @@
             let swReg = null;
             let lastVersionCheckAt = Date.now();
             let isReloading = false;
+            let forceReloadRequested = false;
 
-            const safeReload = () => {
+            const withTimeout = (promise, ms) => Promise.race([
+                Promise.resolve(promise).catch(() => {}),
+                new Promise((resolve) => setTimeout(resolve, ms)),
+            ]);
+
+            const clearStaticCaches = async () => {
+                if (!('caches' in window)) return;
+                try {
+                    const keys = await caches.keys();
+                    await Promise.all(
+                        keys
+                            .filter((key) => key.startsWith('ag-crm-static-'))
+                            .map((key) => caches.delete(key))
+                    );
+                } catch (e) {}
+            };
+
+            const safeReload = (force = false) => {
                 if (isReloading) return;
-                const activeEl = document.activeElement;
-                const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
-                if (isTyping) {
-                    window.dispatchEvent(new CustomEvent('pwa-update-available'));
-                    return;
+                if (!force) {
+                    const activeEl = document.activeElement;
+                    const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
+                    if (isTyping) {
+                        window.dispatchEvent(new CustomEvent('pwa-update-available'));
+                        return;
+                    }
                 }
                 isReloading = true;
                 window.location.reload();
@@ -87,12 +107,40 @@
                     window.dispatchEvent(new CustomEvent('open-pwa-install'));
                     return false;
                 },
-                applyUpdate() {
-                    if (this.waitingWorker) {
-                        this.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-                    } else {
-                        safeReload();
+                async applyUpdate() {
+                    forceReloadRequested = true;
+                    await withTimeout(clearStaticCaches(), 1000);
+
+                    let reg = swReg;
+                    if (!reg && 'serviceWorker' in navigator) {
+                        try {
+                            reg = await withTimeout(navigator.serviceWorker.getRegistration(), 1000);
+                            if (reg) swReg = reg;
+                        } catch (e) {}
                     }
+
+                    const candidate = (reg && reg.waiting) || this.waitingWorker;
+                    if (candidate && candidate.state === 'installed') {
+                        try {
+                            candidate.postMessage({ type: 'SKIP_WAITING' });
+                        } catch (e) {}
+                        setTimeout(() => safeReload(true), 800);
+                        return;
+                    }
+
+                    if (reg && typeof reg.update === 'function') {
+                        await withTimeout(reg.update(), 1500);
+                        const updatedWaiting = reg.waiting || this.waitingWorker;
+                        if (updatedWaiting && updatedWaiting.state === 'installed') {
+                            try {
+                                updatedWaiting.postMessage({ type: 'SKIP_WAITING' });
+                            } catch (e) {}
+                            setTimeout(() => safeReload(true), 800);
+                            return;
+                        }
+                    }
+
+                    safeReload(true);
                 },
             };
 
@@ -136,7 +184,10 @@
                                 newWorker.addEventListener('statechange', () => {
                                     if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
                                         window.__agPwa.waitingWorker = newWorker;
+                                        window.dispatchEvent(new CustomEvent('pwa-update-available'));
                                         newWorker.postMessage({ type: 'SKIP_WAITING' });
+                                    } else if (newWorker.state === 'redundant' && window.__agPwa.waitingWorker === newWorker) {
+                                        window.__agPwa.waitingWorker = null;
                                     }
                                 });
                             });
@@ -145,8 +196,9 @@
                         .catch(() => {});
 
                     navigator.serviceWorker.addEventListener('controllerchange', () => {
-                        if (hadController) {
-                            safeReload();
+                        window.__agPwa.waitingWorker = null;
+                        if (forceReloadRequested || hadController) {
+                            safeReload(forceReloadRequested);
                         }
                     });
                 });

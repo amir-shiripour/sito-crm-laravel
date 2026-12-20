@@ -7,6 +7,7 @@
         showBanner: false,
         showIosModal: false,
         showUpdateBar: false,
+        isUpdating: false,
         canNativeInstall: false,
         isIos: false,
         isIosSafari: false,
@@ -80,10 +81,21 @@
                 this.showIosModal = true;
             }
         },
-        applyUpdate() {
-            if (window.__agPwa) {
-                window.__agPwa.applyUpdate();
+        async applyUpdate() {
+            if (this.isUpdating) return;
+            this.isUpdating = true;
+            try {
+                if (window.__agPwa && typeof window.__agPwa.applyUpdate === 'function') {
+                    await window.__agPwa.applyUpdate();
+                } else {
+                    window.location.reload();
+                }
+            } catch (e) {
+                window.location.reload();
             }
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
         }
      }"
      class="font-sans">
@@ -97,9 +109,9 @@
          class="fixed inset-x-3 sm:inset-x-auto sm:left-4 z-[70] flex justify-center sm:justify-start pointer-events-none">
         <div class="pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-indigo-200 dark:border-indigo-500/30 shadow-xl text-xs">
             <span class="text-slate-700 dark:text-slate-200 font-bold">نسخه جدید برنامه آماده است</span>
-            <button type="button" @click="applyUpdate()"
-                    class="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition cursor-pointer">
-                به‌روزرسانی
+            <button type="button" @click="applyUpdate()" :disabled="isUpdating"
+                    class="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-wait text-white font-bold transition cursor-pointer">
+                <span x-text="isUpdating ? 'در حال به‌روزرسانی...' : 'به‌روزرسانی'">به‌روزرسانی</span>
             </button>
         </div>
     </div>
