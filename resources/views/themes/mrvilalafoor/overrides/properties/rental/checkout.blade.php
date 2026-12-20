@@ -54,7 +54,8 @@
     $prepaymentAmount = (float) ($quote['prepayment_amount'] ?? $grandTotal);
     $currencyLabel = \Modules\Properties\Entities\PropertySetting::getFrontendCurrencyLabel();
     $priceDivisor = \Modules\Properties\Entities\PropertySetting::getFrontendPriceDivisor();
-    $displayNightsTotal = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($quote['nights_total'] ?? 0);
+    $originalNightsTotalRaw = (float) ($quote['original_nights_total'] ?? (($quote['nights_total'] ?? 0) + ($quote['discount_amount'] ?? 0)));
+    $displayNightsTotal = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($originalNightsTotalRaw);
     $displayGrandTotal = \Modules\Properties\Entities\PropertySetting::formatFrontendPrice($grandTotal);
     $isInstant = !empty($quote['instant_booking']);
 
@@ -564,16 +565,50 @@
                         {{-- Line Items --}}
                         <div class="space-y-3 text-xs font-sans">
                             
-                            {{-- Base Nights Fee --}}
-                            <div class="flex items-center justify-between text-zinc-600 dark:text-zinc-400">
-                                <span>
-                                    <span x-text="formatNumber(nightsCount)">{{ $nightsCount }}</span> شب × 
-                                    <span x-text="formatNumber(pricePerNightDisplay()) + ' ' + currencyLabel"></span>
-                                </span>
-                                <span class="font-bold text-[#18181B] dark:text-zinc-200" x-text="formatNumber(nightsTotalDisplay()) + ' ' + currencyLabel">
-                                    {{ number_format($displayNightsTotal) }} {{ $currencyLabel }}
-                                </span>
-                            </div>
+                            {{-- Base Nights Fee: تک‌خطی در صورت یکسان بودن نرخ، و تفکیک بر اساس تاریخ در صورت تفاوت قیمت شب‌ها --}}
+                            <template x-if="!hasVaryingNightPrices()">
+                                <div class="flex items-center justify-between text-slate-600 dark:text-slate-300 font-sans">
+                                    <span>
+                                        <span x-text="formatNumber(nightsCount)">{{ $nightsCount }}</span> شب × 
+                                        <span x-text="formatNumber(pricePerNightDisplay()) + ' ' + currencyLabel"></span>
+                                    </span>
+                                    <span class="font-bold text-[#18181B] dark:text-zinc-200" x-text="formatNumber(nightsTotalDisplay()) + ' ' + currencyLabel">
+                                        {{ number_format($displayNightsTotal) }} {{ $currencyLabel }}
+                                    </span>
+                                </div>
+                            </template>
+
+                            <template x-if="hasVaryingNightPrices()">
+                                <div class="space-y-2 font-sans">
+                                    <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                                        <span>هزینه اقامت (<span x-text="formatNumber(nightsCount)">{{ $nightsCount }}</span> شب):</span>
+                                        <span class="font-bold text-[#18181B] dark:text-zinc-200" x-text="formatNumber(nightsTotalDisplay()) + ' ' + currencyLabel">
+                                            {{ number_format($displayNightsTotal) }} {{ $currencyLabel }}
+                                        </span>
+                                    </div>
+                                    <div class="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70 space-y-1.5 text-[11px]">
+                                        <template x-for="(night, idx) in nightsBreakdown()" :key="night.date || idx">
+                                            <div x-show="nightsBreakdown().length <= 5 || showAllNights || idx < 3"
+                                                 class="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                                                <div class="flex items-center gap-1.5 min-w-0">
+                                                    <span class="font-bold font-sans" x-text="toPersianDigits(night.jalali_date || night.date)"></span>
+                                                    <template x-if="nightHasDiscount(night)">
+                                                        <span class="px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[10px] font-bold border border-rose-200/60 dark:border-rose-800/40 font-sans">تخفیف</span>
+                                                    </template>
+                                                </div>
+                                                <span class="font-bold text-slate-800 dark:text-slate-100 shrink-0 font-sans"
+                                                      x-text="formatNumber(nightOriginalDisplay(night)) + ' ' + currencyLabel"></span>
+                                            </div>
+                                        </template>
+                                        <template x-if="nightsBreakdown().length > 5">
+                                            <button type="button"
+                                                    @click="showAllNights = !showAllNights"
+                                                    class="w-full pt-1.5 mt-1 border-t border-slate-200/70 dark:border-zinc-700/70 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline text-center font-sans cursor-pointer"
+                                                    x-text="showAllNights ? 'بستن جزئیات' : ('مشاهده همه ' + formatNumber(nightsBreakdown().length) + ' شب')"></button>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
 
                             {{-- Discounts if applicable --}}
                             <template x-if="totalDiscountDisplay() > 0">
@@ -1307,6 +1342,27 @@
                 },
 
                 // Pricing accessors
+                showAllNights: false,
+                nightsBreakdown() {
+                    const list = this.quote?.nights_breakdown;
+                    return Array.isArray(list) ? list : [];
+                },
+                hasVaryingNightPrices() {
+                    const list = this.nightsBreakdown();
+                    if (list.length <= 1) return false;
+                    const first = Number(list[0].original_price ?? list[0].price ?? 0);
+                    return list.some(item => Number(item.original_price ?? item.price ?? 0) !== first);
+                },
+                toPersianDigits(str) {
+                    const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                    return String(str ?? '').replace(/\d/g, d => fa[d]);
+                },
+                nightOriginalDisplay(night) {
+                    return this.toDisplayPrice(Number(night?.original_price ?? night?.price ?? 0));
+                },
+                nightHasDiscount(night) {
+                    return Number(night?.discount_amount || 0) > 0;
+                },
                 originalNightsTotalRaw() {
                     if (this.quote && typeof this.quote.original_nights_total !== 'undefined' && this.quote.original_nights_total !== null) {
                         return Number(this.quote.original_nights_total || 0);

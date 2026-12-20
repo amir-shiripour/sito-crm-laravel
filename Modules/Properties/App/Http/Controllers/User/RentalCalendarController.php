@@ -6,6 +6,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Http\Request;
 use Modules\Properties\Entities\Property;
 use Modules\Properties\Entities\PropertyRentalBlock;
+use Modules\Properties\Entities\PropertyRentalConfig;
 use Modules\Properties\Entities\PropertyRentalPrice;
 use Modules\Properties\Entities\PropertySetting;
 use Modules\Properties\Services\RentalAvailabilityService;
