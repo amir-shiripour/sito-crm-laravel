@@ -578,7 +578,7 @@
                             {{-- Discounts if applicable --}}
                             <template x-if="totalDiscountDisplay() > 0">
                                 <div class="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-bold">
-                                    <span>تخفیف اقامتگاه:</span>
+                                    <span>تخفیف لحظه آخری:</span>
                                     <span>- <span x-text="formatNumber(totalDiscountDisplay()) + ' ' + currencyLabel"></span></span>
                                 </div>
                             </template>
@@ -1307,13 +1307,19 @@
                 },
 
                 // Pricing accessors
+                originalNightsTotalRaw() {
+                    if (this.quote && typeof this.quote.original_nights_total !== 'undefined' && this.quote.original_nights_total !== null) {
+                        return Number(this.quote.original_nights_total || 0);
+                    }
+                    return Number(this.quote?.nights_total || 0) + Number(this.quote?.discount_amount || 0);
+                },
                 pricePerNightDisplay() {
-                    let total = this.toDisplayPrice(this.quote?.nights_total || 0);
+                    let total = this.toDisplayPrice(this.originalNightsTotalRaw());
                     let count = Math.max(1, Number(this.nightsCount || 1));
                     return Math.round(total / count);
                 },
                 nightsTotalDisplay() {
-                    return this.toDisplayPrice(this.quote?.nights_total || 0);
+                    return this.toDisplayPrice(this.originalNightsTotalRaw());
                 },
                 totalDiscountDisplay() {
                     return this.toDisplayPrice(this.quote?.discount_amount || 0);
