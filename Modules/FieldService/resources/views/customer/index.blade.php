@@ -104,13 +104,6 @@
          x-transition:leave-start="opacity-100 scale-100"
          x-transition:leave-end="opacity-0 scale-95">
         <div class="center-pin-wrapper relative flex flex-col items-center select-none -translate-y-4 pointer-events-none px-4 max-w-full">
-            {{-- Floating status address pill above pin --}}
-            <div :class="isMoving ? 'opacity-0 -translate-y-2 scale-95' : 'opacity-100 translate-y-0 scale-100'"
-                 class="transition-transform transition-opacity duration-150 ease-out mb-2 px-3.5 py-1.5 rounded-2xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-bold shadow-lg border border-slate-700/80 flex items-center gap-2 max-w-[calc(100vw-2rem)] sm:max-w-md">
-                <span class="w-2 h-2 rounded-full shrink-0" :class="isGeocoding ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'"></span>
-                <span class="line-clamp-2 text-center leading-relaxed break-words" x-text="selectedLocationLabel || 'محل اعزام تکنسین (نقشه را تنظیم کنید)'"></span>
-            </div>
-            
             {{-- Snapp Blue Concentric Target Dot with Animated Wave --}}
             <div class="relative flex items-center justify-center transition-transform duration-150 ease-out"
                  :class="isMoving ? '-translate-y-3 scale-110' : 'translate-y-0 scale-100'">
@@ -253,7 +246,7 @@
                  'w-full max-w-3xl mx-auto min-h-dvh flex flex-col px-5 sm:px-8 py-5 sm:py-8': currentStep === 1,
                  'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': currentStep >= 2 && sheetExpanded,
                  'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': currentStep >= 3 && !sheetExpanded,
-                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[55vh] lg:h-auto lg:max-h-full': currentStep === 2 && !sheetExpanded
+                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': currentStep === 2 && !sheetExpanded
              }"
              @touchstart="if (currentStep >= 2) handleTouchStart($event)"
              @touchmove="if (currentStep >= 2) handleTouchMove($event)"
@@ -363,8 +356,8 @@
 
             {{-- Full Content Area: Wizard and details --}}
             <div :class="(currentStep >= 3 && !sheetExpanded) ? 'hidden' : 'flex flex-col flex-1 min-h-0'">
-                <div class="flex-1 overflow-x-hidden"
-                     :class="currentStep === 1 ? 'overflow-visible' : (sheetExpanded ? 'p-4 sm:p-5 overflow-y-auto custom-scrollbar' : 'p-4 sm:p-5 overflow-visible')">
+                <div class="flex-1"
+                     :class="currentStep === 1 ? 'overflow-visible' : (currentStep === 2 ? 'p-4 sm:p-5 overflow-visible' : (sheetExpanded ? 'p-4 sm:p-5 overflow-y-auto overflow-x-hidden custom-scrollbar' : 'p-4 sm:p-5 overflow-visible'))">
                     @livewire('fieldservice::order-wizard')
                 </div>
             </div>
@@ -627,7 +620,9 @@
                 activeOrder: activeOrder,
                 appLogoUrl: appLogoUrl || null,
                 activeTechAvatarUrl: activeTechAvatarUrl || null,
+                currentProvince: 'مازندران',
                 currentCity: 'بابل',
+                _lastGeocodedKey: null,
                 isMoving: false,
                 isLocating: false,
                 isGeocoding: false,
@@ -839,6 +834,7 @@
                     });
 
                     const handleLocationConfirmed = (e) => {
+                        if (e.detail?.lat && e.detail?.lng) {
                         this.isOriginConfirmed = true;
                         this.confirmedOrigin = {
                             lat: e.detail.lat,
@@ -846,6 +842,7 @@
                             locationText: e.detail.locationText
                         };
                         this.renderConfirmedOrigin(e.detail.lat, e.detail.lng, e.detail.locationText);
+                    }
                     };
 
                     const handleLocationCleared = () => {
@@ -951,6 +948,7 @@
                     const c = this.cities[cityName];
                     this.map.setView([c.lat, c.lng], c.zoom || 16, { animate: true });
                     this.selectedLocationLabel = `مازندران، ${c.name}`;
+                    this._lastGeocodedKey = null;
                     this.$dispatch('city-selected', cityName);
                 },
 
@@ -959,6 +957,8 @@
                     this.map.setView([addr.lat, addr.lng], 16, { animate: true });
                     this.selectedLocationLabel = `مازندران، ${addr.city || this.currentCity} - ${addr.title || addr.address}`;
                     if (addr.city) this.currentCity = addr.city;
+                    if (addr.province) this.currentProvince = addr.province;
+                    this._lastGeocodedKey = null;
                     this.addressesModalOpen = false;
                 },
 
@@ -1051,6 +1051,10 @@
                     if (place.city) {
                         this.currentCity = place.city;
                     }
+                    if (place.province) {
+                        this.currentProvince = place.province;
+                    }
+                    this._lastGeocodedKey = `${Number(place.lat).toFixed(4)},${Number(place.lng).toFixed(4)}`;
                     this.searchModalOpen = false;
                     this.searchQuery = '';
                 },
@@ -1081,6 +1085,8 @@
                         const cached = this._geoCache[cacheKey];
                         this.selectedLocationLabel = cached.formatted_address;
                         if (cached.city) this.currentCity = cached.city;
+                        if (cached.province) this.currentProvince = cached.province;
+                        this._lastGeocodedKey = cacheKey;
                         this.isGeocoding = false;
                         return;
                     }
@@ -1103,8 +1109,12 @@
                                     if (!this._geoCache) this._geoCache = {};
                                     this._geoCache[cacheKey] = data;
                                     this.selectedLocationLabel = data.formatted_address;
+                                    this._lastGeocodedKey = cacheKey;
                                     if (data.city) {
                                         this.currentCity = data.city;
+                                    }
+                                    if (data.province) {
+                                        this.currentProvince = data.province;
                                     }
                                 }
                             }
