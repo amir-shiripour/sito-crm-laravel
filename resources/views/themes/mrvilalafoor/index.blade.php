@@ -1688,7 +1688,8 @@
                 // بررسی مستقیم تیک «آگهی ویژه» برای سکشن «اقامتگاه‌های خاص»
                 $isSpecial = !empty($prop->meta['is_special']);
 
-                $hostName = $prop->host?->display_name ?: ($prop->host?->user?->name ?: null);
+                $canShowHostOnHomeCards = \Modules\Properties\Entities\PropertySetting::get('rental_show_host_box', 'all') === 'all';
+                $hostName = $canShowHostOnHomeCards ? ($prop->host?->display_name ?: ($prop->host?->user?->name ?: null)) : null;
                 $isVerified = (bool) ($prop->host?->kyc_status === 'approved' || $prop->host?->is_verified);
 
                 // تخصیص منطقی و هماهنگ با ماژول املاک به سکشن‌ها

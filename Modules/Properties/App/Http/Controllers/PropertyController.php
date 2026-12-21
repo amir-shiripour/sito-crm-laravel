@@ -149,7 +149,8 @@ class PropertyController extends Controller
 
         // Check if user has permission to see all properties and requested to do so
         $user = auth()->user();
-        if ($user && ($user->hasRole(['super-admin', 'admin']) || $user->can('properties.view.all') || $user->can('properties.manage'))) {
+        $isCrmUser = $user && !($user instanceof \Modules\Clients\Entities\Client);
+        if ($isCrmUser && method_exists($user, 'hasRole') && ($user->hasRole(['super-admin', 'admin']) || $user->can('properties.view.all') || $user->can('properties.manage'))) {
             if ($request->has('show_all') && $request->show_all == '0') {
                 $query->where(function ($q) use ($user) {
                     $q->where('created_by', $user->id)
@@ -158,7 +159,7 @@ class PropertyController extends Controller
             }
         } elseif (!$isLafoorTheme) {
             // Guest user or restricted user (CRM mode only; storefront shows all publishedAndApproved)
-            if ($user) {
+            if ($isCrmUser) {
                 // User CANNOT see all (e.g. Agent). Always restrict.
                 $query->where(function ($q) use ($user) {
                     $q->where('created_by', $user->id)
@@ -175,12 +176,12 @@ class PropertyController extends Controller
              // If empty, it's public (default for map info)
              $canViewMap = true;
         } else {
-            if ($user) {
+            if ($isCrmUser && method_exists($user, 'hasRole')) {
                 if ($user->hasRole('super-admin') || $user->hasAnyRole($visibilityMapInfo)) {
                     $canViewMap = true;
                 }
             } else {
-                // Guest
+                // Guest or Client portal user
                 if (in_array('guest', $visibilityMapInfo)) {
                     $canViewMap = true;
                 }
@@ -253,6 +254,66 @@ class PropertyController extends Controller
         $rentalPropertyTypes = Property::getRentalPropertyTypes(true);
         $activeHosts = $multiHostEnabled ? \Modules\Properties\Entities\PropertyHost::where('status', 'active')->get() : collect();
 
+        $rentalDisplaySettings = [
+            'show_host_box' => PropertySetting::get('rental_show_host_box', 'all'),
+            'host_show_avatar' => (bool) PropertySetting::get('rental_host_show_avatar', 1),
+            'host_show_badge' => (bool) PropertySetting::get('rental_host_show_badge', 1),
+            'host_show_about' => (bool) PropertySetting::get('rental_host_show_about', 1),
+            'host_show_phone' => PropertySetting::get('rental_host_show_phone', 'confirmed_booking'),
+            'show_address' => PropertySetting::get('rental_show_address', 'all'),
+            'show_map' => PropertySetting::get('rental_show_map', 'all'),
+            'map_display_type' => PropertySetting::get('rental_map_display_type', 'circle_then_exact'),
+            'map_circle_radius' => (int) PropertySetting::get('rental_map_circle_radius', 300),
+            'show_navigation_btns' => PropertySetting::get('rental_show_navigation_btns', 'with_exact_location'),
+            'navigation_apps' => PropertySetting::get('rental_navigation_apps', null),
+            'show_direct_call_btn' => PropertySetting::get('rental_show_direct_call_btn', 'all'),
+        ];
+
+        $isPrivilegedViewer = false;
+        $unlockedPropertyIds = [];
+        if ($isCrmUser && method_exists($user, 'hasRole')) {
+            if ($user->hasRole(['super-admin', 'admin']) ||
+                (method_exists($user, 'can') && ($user->can('properties.view.all') || $user->can('properties.manage')))) {
+                $isPrivilegedViewer = true;
+            }
+        }
+        if (!$isPrivilegedViewer && $properties->isNotEmpty()) {
+            if ($isCrmUser && isset($user->id)) {
+                foreach ($properties as $prop) {
+                    if ($prop->created_by === $user->id ||
+                        $prop->agent_id === $user->id ||
+                        ($prop->host && $prop->host->user_id === $user->id)) {
+                        $unlockedPropertyIds[] = (int) $prop->id;
+                    }
+                }
+            }
+            $client = null;
+            if ($user instanceof \Modules\Clients\Entities\Client) {
+                $client = $user;
+            } elseif (auth('client')->check()) {
+                $client = auth('client')->user();
+            } elseif ($user) {
+                $client = \Modules\Clients\Entities\Client::where(function ($q) use ($user) {
+                    if (!empty($user->mobile)) $q->orWhere('phone', $user->mobile);
+                    if (!empty($user->phone)) $q->orWhere('phone', $user->phone);
+                    if (!empty($user->email)) $q->orWhere('email', $user->email);
+                })->first();
+            }
+            if ($client) {
+                $bookedIds = \Modules\Properties\Entities\PropertyRentalBooking::where('client_id', $client->id)
+                    ->whereIn('property_id', $properties->pluck('id')->all())
+                    ->whereIn('status', [
+                        \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CONFIRMED,
+                        \Modules\Properties\Entities\PropertyRentalBooking::STATUS_CHECKED_IN,
+                    ])
+                    ->whereDate('check_out_date', '>=', now()->toDateString())
+                    ->pluck('property_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                $unlockedPropertyIds = array_values(array_unique(array_merge($unlockedPropertyIds, $bookedIds)));
+            }
+        }
+
         return view('properties::map', compact(
             'properties',
             'filterableAttributes',
@@ -266,7 +327,11 @@ class PropertyController extends Controller
             'rentalModeEnabled',
             'multiHostEnabled',
             'rentalPropertyTypes',
-            'activeHosts'
+            'activeHosts',
+            'canViewMap',
+            'rentalDisplaySettings',
+            'unlockedPropertyIds',
+            'isPrivilegedViewer'
         ));
     }
 
@@ -347,11 +412,12 @@ class PropertyController extends Controller
                 $query->where('rent_price', '<=', $v * $priceMultiplier);
             }
         } else {
+            $effectivePriceSql = "COALESCE((SELECT NULLIF(prc.price_per_night, 0) FROM property_rental_configs prc WHERE prc.property_id = properties.id LIMIT 1), NULLIF(properties.price, 0), 0)";
             if ($request->filled('min_price') && ($v = $cleanNumber($request->min_price)) !== null) {
-                $query->where('price', '>=', $v * $priceMultiplier);
+                $query->whereRaw("({$effectivePriceSql}) >= ?", [$v * $priceMultiplier]);
             }
             if ($request->filled('max_price') && ($v = $cleanNumber($request->max_price)) !== null) {
-                $query->where('price', '<=', $v * $priceMultiplier);
+                $query->whereRaw("({$effectivePriceSql}) <= ?", [$v * $priceMultiplier]);
             }
         }
 
@@ -540,13 +606,17 @@ class PropertyController extends Controller
         }
 
         // 15. Sorting
+        $effectivePriceSql = $effectivePriceSql ?? "COALESCE((SELECT NULLIF(prc.price_per_night, 0) FROM property_rental_configs prc WHERE prc.property_id = properties.id LIMIT 1), NULLIF(properties.price, 0), 0)";
         $sort = $request->get('sort', 'newest');
         switch ($sort) {
             case 'price_asc':
-                $query->orderBy('price', 'asc')->orderBy('id', 'desc');
+                $query->orderByRaw("CASE WHEN ({$effectivePriceSql}) > 0 THEN 0 ELSE 1 END ASC")
+                      ->orderByRaw("({$effectivePriceSql}) ASC")
+                      ->orderBy('id', 'desc');
                 break;
             case 'price_desc':
-                $query->orderBy('price', 'desc')->orderBy('id', 'desc');
+                $query->orderByRaw("({$effectivePriceSql}) DESC")
+                      ->orderBy('id', 'desc');
                 break;
             case 'rating':
                 if (\Illuminate\Support\Facades\Schema::hasColumn('properties', 'rating')) {
