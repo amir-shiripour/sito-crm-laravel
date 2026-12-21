@@ -133,9 +133,9 @@
             
             {{-- Element 1 (Right in RTL): Back to Service Selection (Step 2) / Back to Map (Step 3) / Map Center Toggle (Step 4) --}}
             <button type="button" 
-                    @click="currentStep === 4 ? toggleSheet() : (currentStep === 3 ? $dispatch('return-to-map') : $dispatch('return-to-service-selection'))"
+                    @click="currentStep === 4 ? toggleSheet() : $dispatch('step-back')"
                     class="pointer-events-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all active:scale-95 shrink-0"
-                    :title="currentStep === 4 ? (sheetExpanded ? 'مشاهده نقشه کامل' : 'مشاهده جزئیات سفارش') : (currentStep === 3 ? 'بازگشت به نقشه' : 'بازگشت به انتخاب خدمت')">
+                    :title="currentStep === 4 ? (sheetExpanded ? 'مشاهده نقشه کامل' : 'مشاهده جزئیات سفارش') : 'مرحله قبل'">
                 <template x-if="currentStep === 4">
                     <span class="flex items-center justify-center">
                         <template x-if="sheetExpanded">

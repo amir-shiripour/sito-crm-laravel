@@ -86,7 +86,9 @@ class OrderWizard extends Component
         'confirm-origin'              => 'confirmLocation',
         'confirm-location'            => 'confirmLocation',
         'return-to-map'               => 'returnToMap',
+        'return-to-address-details'   => 'returnToAddressDetails',
         'return-to-service-selection' => 'backToServiceSelection',
+        'step-back'                   => 'goBackOneStep',
         'start-new-order'             => 'startNewOrder',
         'order-cancelled-by-customer' => '$refresh',
     ];
@@ -577,6 +579,45 @@ class OrderWizard extends Component
     public function confirmOrigin()
     {
         $this->confirmLocation();
+    }
+
+    public function returnToAddressDetails(): void
+    {
+        $this->step = 2;
+        $this->addressDetailsOpen = true;
+        $this->activeSubTab = 'main';
+        $this->dispatch('collapse-sheet');
+        $this->dispatch('order-step-changed', step: 2);
+        $this->dispatch('location-confirmed', lat: $this->lat, lng: $this->lng, locationText: $this->address ?: $this->location_name);
+        $this->dispatch('origin-confirmed', lat: $this->lat, lng: $this->lng, locationText: $this->address ?: $this->location_name);
+    }
+
+    public function goBackOneStep(): void
+    {
+        if ($this->step === 3) {
+            $this->returnToAddressDetails();
+            return;
+        }
+
+        if ($this->step === 2) {
+            if ($this->addressDetailsOpen) {
+                $this->editMapLocation();
+                return;
+            }
+            $this->backToServiceSelection();
+            return;
+        }
+
+        if ($this->step === 1) {
+            if ($this->selectionStage === 'section') {
+                $this->backToCategories();
+                return;
+            }
+            if ($this->selectionStage === 'category' && $this->hasActiveGroupsWithCategories()) {
+                $this->backToGroups();
+                return;
+            }
+        }
     }
 
     public function returnToMap()
