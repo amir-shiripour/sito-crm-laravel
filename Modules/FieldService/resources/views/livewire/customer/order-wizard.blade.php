@@ -180,7 +180,6 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-10">
                 @forelse($groupCategories as $cat)
                     @php
-                        $catBaseToman = $cat->base_labor_fee ? round($cat->base_labor_fee / 10) : 350000;
                         $catSecCount = $cat->resolveActiveSections()->count();
                     @endphp
                     <button type="button" wire:click="selectCategory({{ $cat->id }})"
@@ -190,10 +189,13 @@
                             <div class="text-sm font-bold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 truncate transition-colors">
                                 {{ $cat->name }}
                             </div>
+                            @if($cat->group || $catSecCount > 1)
                             <div class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate font-sans">
-                                @if($cat->group){{ $cat->group->name }} · @endif از {{ number_format($catBaseToman) }} تومان
-                                @if($catSecCount > 1) · {{ number_format($catSecCount) }} بخش @endif
+                                @if($cat->group){{ $cat->group->name }}@endif
+                                @if($cat->group && $catSecCount > 1) · @endif
+                                @if($catSecCount > 1){{ number_format($catSecCount) }} بخش@endif
                             </div>
+                            @endif
                         </div>
                         <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:-translate-x-0.5 transition-all shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     </button>
@@ -215,9 +217,6 @@
                             <div class="text-[15px] font-bold truncate transition-colors {{ $selectedGroupId === $grp->id ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-300' }}">
                                 {{ $grp->name }}
                             </div>
-                            <div class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate font-sans">
-                                {{ number_format($groupCounts[$grp->id] ?? 0) }} خدمت
-                            </div>
                         </div>
                         <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:-translate-x-0.5 transition-all shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     </button>
@@ -231,9 +230,6 @@
                             <div class="text-[15px] font-bold truncate transition-colors {{ $selectedGroupId === 0 ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-300' }}">
                                 سایر خدمات
                             </div>
-                            <div class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate font-sans">
-                                {{ number_format($ungroupedCount ?? 0) }} خدمت
-                            </div>
                         </div>
                         <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:-translate-x-0.5 transition-all shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     </button>
@@ -245,7 +241,6 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-10">
                 @forelse($groupCategories as $cat)
                     @php
-                        $catBaseToman = $cat->base_labor_fee ? round($cat->base_labor_fee / 10) : 350000;
                         $catSections = $cat->resolveActiveSections();
                     @endphp
                     <button type="button" wire:click="selectCategory({{ $cat->id }})"
@@ -255,12 +250,11 @@
                             <div class="text-[15px] font-bold truncate transition-colors {{ $selectedCategoryId === $cat->id ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-300' }}">
                                 {{ $cat->name }}
                             </div>
-                            <div class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate font-sans">
-                                از {{ number_format($catBaseToman) }} تومان
-                                @if($catSections->count() > 1)
-                                    <span class="text-indigo-600 dark:text-indigo-300 font-medium">· {{ number_format($catSections->count()) }} بخش</span>
-                                @endif
+                            @if($catSections->count() > 1)
+                            <div class="text-xs text-indigo-600 dark:text-indigo-300 font-medium mt-0.5 truncate font-sans">
+                                {{ number_format($catSections->count()) }} بخش
                             </div>
+                            @endif
                         </div>
                         <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 opacity-50 group-hover:opacity-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:-translate-x-0.5 transition-all shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     </button>
@@ -308,66 +302,233 @@
         {{-- STEP 2: FLAT MAP ORIGIN BAR (انتخاب محل روی نقشه)                     --}}
         {{-- ===================================================================== --}}
         @if($step === 2)
-        <div class="space-y-3">
+        <div class="space-y-4">
             {{-- Minimal Drag Handle --}}
-            <div class="flex justify-center pb-0.5">
+            <div class="flex justify-center pt-0.5 pb-1">
                 <span class="w-9 h-1 rounded-full bg-slate-200 dark:bg-slate-700"></span>
             </div>
 
-            {{-- Selected Service Flat Row --}}
-            @if($selectedCategory)
-            <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="text-lg shrink-0">{{ $selectedCategory->icon ?: '🛠️' }}</span>
-                    <div class="min-w-0 text-right">
-                        <div class="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {{ $selectedCategory->name }}
-                        </div>
-                        @if($selectedGroup || $selectedSection)
-                        <div class="text-[11px] text-slate-600 dark:text-slate-300 truncate">
-                            @if($selectedGroup){{ $selectedGroup->name }}@endif
-                            @if($selectedGroup && $selectedSection) · @endif
-                            @if($selectedSection){{ $selectedSection->name }}@endif
-                        </div>
-                        @endif
-                    </div>
-                </div>
-                <button type="button" wire:click="backToServiceSelection"
-                        class="shrink-0 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline px-1">
-                    تغییر
-                </button>
-            </div>
-            @endif
-
-            {{-- Flat Address Search Row --}}
+            {{-- Flat Address Search Row (hidden once location is confirmed) --}}
+            @if(!$addressDetailsOpen)
             <div @click="$dispatch('open-search-modal')"
-                 class="h-12 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 flex items-center gap-3 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
-                <span class="w-2.5 h-2.5 rounded-full bg-indigo-600 dark:bg-indigo-400 shrink-0"></span>
-                <div class="min-w-0 flex-1 text-right text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                    <span x-text="selectedLocationLabel || '{{ $location_name ?: 'مازندران، بابل' }}'">{{ $location_name ?: 'مازندران، بابل' }}</span>
-                </div>
+                 class="h-12 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
                 <svg class="w-4 h-4 text-slate-500 dark:text-slate-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
+                <span class="min-w-0 flex-1 text-right text-xs sm:text-sm text-slate-500 dark:text-slate-400">جستجو...</span>
             </div>
+            @endif
+
+            {{-- INLINE ADDRESS DETAILS (Opens right under search bar after pin confirmation) --}}
+            @if($addressDetailsOpen)
+            <div class="space-y-3 pt-1"
+                 x-data="{
+                     data: @js($allProvincesCities),
+                     provinceOpen: false,
+                     cityOpen: false,
+                     provinceSearch: '',
+                     citySearch: '',
+                     selectedProvince: @entangle('province'),
+                     selectedCity: @entangle('city'),
+                     normalize(str) {
+                         return String(str || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim().toLowerCase();
+                     },
+                     get provinces() {
+                         const list = Object.keys(this.data || {});
+                         if (this.selectedProvince && !list.includes(this.selectedProvince)) {
+                             list.unshift(this.selectedProvince);
+                         }
+                         const q = this.normalize(this.provinceSearch);
+                         if (!q) return list;
+                         return list.filter(p => this.normalize(p).includes(q));
+                     },
+                     get cities() {
+                         const list = [...((this.data && this.data[this.selectedProvince]) ? this.data[this.selectedProvince] : [])];
+                         if (this.selectedCity && !list.includes(this.selectedCity)) {
+                             list.unshift(this.selectedCity);
+                         }
+                         const q = this.normalize(this.citySearch);
+                         if (!q) return list;
+                         return list.filter(c => this.normalize(c).includes(q));
+                     },
+                     pickProvince(p) {
+                         this.selectedProvince = p;
+                         this.provinceOpen = false;
+                         this.provinceSearch = '';
+                         const nextCities = (this.data && this.data[p]) ? this.data[p] : [];
+                         if (nextCities.length && !nextCities.includes(this.selectedCity)) {
+                             this.selectedCity = nextCities[0];
+                         }
+                         $wire.setAddressProvince(p);
+                     },
+                     pickCity(c) {
+                         this.selectedCity = c;
+                         this.cityOpen = false;
+                         this.citySearch = '';
+                         $wire.setAddressCity(c);
+                     }
+                 }">
+                {{-- Two Searchable Comboboxes: Province & City --}}
+                <div class="grid grid-cols-2 gap-2.5">
+                    {{-- Province Searchable Select --}}
+                    <div class="relative" @click.outside="provinceOpen = false; provinceSearch = ''" @keydown.escape.window="provinceOpen = false; provinceSearch = ''">
+                        <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">استان</label>
+                        <button type="button" @click="provinceOpen = !provinceOpen; cityOpen = false; if (provinceOpen) $nextTick(() => $refs.provInput?.focus())"
+                                class="w-full h-11 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs font-bold text-slate-900 dark:text-white flex items-center justify-between gap-1.5 text-right hover:bg-slate-200/70 dark:hover:bg-slate-800 transition focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <span class="truncate" x-text="selectedProvince || 'انتخاب استان'"></span>
+                            <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 shrink-0 transition-transform" :class="provinceOpen ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+
+                        <div x-show="provinceOpen" x-cloak
+                             x-transition:enter="transition ease-out duration-120"
+                             x-transition:enter-start="opacity-0 scale-95"
+                             x-transition:enter-end="opacity-100 scale-100"
+                             class="absolute inset-x-0 bottom-full mb-1.5 lg:bottom-auto lg:top-full lg:mt-1.5 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+                            <div class="p-2 border-b border-slate-100 dark:border-slate-800">
+                                <input x-ref="provInput" type="text" x-model="provinceSearch" placeholder="جستجوی استان..."
+                                       class="w-full h-9 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans">
+                            </div>
+                            <ul class="max-h-48 overflow-y-auto py-1 divide-y divide-slate-50 dark:divide-slate-800/60 custom-scrollbar">
+                                <template x-for="prov in provinces" :key="prov">
+                                    <li>
+                                        <button type="button" @click="pickProvince(prov)"
+                                                class="w-full px-3 py-2.5 text-right text-xs flex items-center justify-between transition font-sans"
+                                                :class="selectedProvince === prov ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">
+                                            <span class="truncate" x-text="prov"></span>
+                                            <svg x-show="selectedProvince === prov" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                        </button>
+                                    </li>
+                                </template>
+                                <li x-show="provinces.length === 0" class="px-3 py-3 text-center text-xs text-slate-600 dark:text-slate-300">
+                                    استانی یافت نشد
+                                </li>
+                            </ul>
+                        </div>
+                        @error('province') <span class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+
+                    {{-- City Searchable Select --}}
+                    <div class="relative" @click.outside="cityOpen = false; citySearch = ''" @keydown.escape.window="cityOpen = false; citySearch = ''">
+                        <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">شهر</label>
+                        <button type="button" @click="cityOpen = !cityOpen; provinceOpen = false; if (cityOpen) $nextTick(() => $refs.cityInput?.focus())"
+                                class="w-full h-11 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs font-bold text-slate-900 dark:text-white flex items-center justify-between gap-1.5 text-right hover:bg-slate-200/70 dark:hover:bg-slate-800 transition focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <span class="truncate" x-text="selectedCity || 'انتخاب شهر'"></span>
+                            <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 shrink-0 transition-transform" :class="cityOpen ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+
+                        <div x-show="cityOpen" x-cloak
+                             x-transition:enter="transition ease-out duration-120"
+                             x-transition:enter-start="opacity-0 scale-95"
+                             x-transition:enter-end="opacity-100 scale-100"
+                             class="absolute inset-x-0 bottom-full mb-1.5 lg:bottom-auto lg:top-full lg:mt-1.5 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+                            <div class="p-2 border-b border-slate-100 dark:border-slate-800">
+                                <input x-ref="cityInput" type="text" x-model="citySearch" placeholder="جستجوی شهر..."
+                                       class="w-full h-9 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans">
+                            </div>
+                            <ul class="max-h-48 overflow-y-auto py-1 divide-y divide-slate-50 dark:divide-slate-800/60 custom-scrollbar">
+                                <template x-for="ct in cities" :key="ct">
+                                    <li>
+                                        <button type="button" @click="pickCity(ct)"
+                                                class="w-full px-3 py-2.5 text-right text-xs flex items-center justify-between transition font-sans"
+                                                :class="selectedCity === ct ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">
+                                            <span class="truncate" x-text="ct"></span>
+                                            <svg x-show="selectedCity === ct" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                        </button>
+                                    </li>
+                                </template>
+                                <li x-show="cities.length === 0" class="px-3 py-3 text-center text-xs text-slate-600 dark:text-slate-300">
+                                    شهری یافت نشد
+                                </li>
+                            </ul>
+                        </div>
+                        @error('city') <span class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 block">{{ $message }}</span> @enderror
+                    </div>
+                </div>
+
+                {{-- Editable Full Address Field --}}
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label class="text-[11px] font-medium text-slate-600 dark:text-slate-300">آدرس کامل</label>
+                        <button type="button" wire:click="editMapLocation"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium transition active:scale-[0.98] cursor-pointer">
+                            <svg class="w-3.5 h-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                                <circle cx="12" cy="10" r="3"></circle>
+                            </svg>
+                            <span>ویرایش موقعیت</span>
+                        </button>
+                    </div>
+                    <input type="text" wire:model="address" placeholder="آدرس دقیق محل را وارد یا ویرایش کنید..."
+                           class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans">
+                    @error('address') <span class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 block">{{ $message }}</span> @enderror
+                </div>
+            </div>
+            @endif
+
+            {{-- Selected Service Flat Row (Moved below address section) --}}
+            @if($selectedCategory)
+            <div class="flex items-center gap-3 pt-4 pb-1 border-t border-slate-100 dark:border-slate-800">
+                <span class="text-xl leading-none shrink-0">{{ $selectedCategory->icon ?: '🛠️' }}</span>
+                <div class="min-w-0 flex-1 text-right space-y-0.5">
+                    <div class="text-sm font-bold text-slate-900 dark:text-white truncate">
+                        {{ $selectedCategory->name }}
+                    </div>
+                    @if($selectedGroup || $selectedSection)
+                    <div class="text-xs text-slate-600 dark:text-slate-300 truncate">
+                        @if($selectedGroup){{ $selectedGroup->name }}@endif
+                        @if($selectedGroup && $selectedSection) · @endif
+                        @if($selectedSection){{ $selectedSection->name }}@endif
+                    </div>
+                    @endif
+                </div>
+            </div>
+            @endif
 
             {{-- Order For 'Other' flat note --}}
             @if($order_for === 'other')
             <div class="flex items-center justify-between text-xs text-indigo-700 dark:text-indigo-300 px-1">
                 <span class="font-medium">ثبت سفارش برای دیگری</span>
-                <button type="button" wire:click="setOrderFor('self')" class="font-bold hover:underline">
+                <button type="button" wire:click="setOrderFor('self')" class="font-bold">
                     تغییر به خودم
                 </button>
             </div>
             @endif
 
-            {{-- Flat Primary Action Button --}}
-            <button type="button"
-                    @click="$wire.confirmLocationWithAddress(map ? map.getCenter().lat : {{ $lat }}, map ? map.getCenter().lng : {{ $lng }}, selectedLocationLabel, currentCity)"
-                    class="w-full h-12 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition flex items-center justify-center gap-2">
-                <span>تأیید محل و ادامه</span>
-            </button>
+            {{-- Bottom Action Row: Primary Confirm (right) + Previous Step (left) --}}
+            <div class="flex items-center gap-2.5 pt-1">
+                @if(!$addressDetailsOpen)
+                <button type="button"
+                        wire:loading.attr="disabled"
+                        wire:target="confirmPinWithAddress"
+                        @click="
+                            const c = map ? map.getCenter() : { lat: {{ $lat }}, lng: {{ $lng }} };
+                            const cKey = `${Number(c.lat).toFixed(4)},${Number(c.lng).toFixed(4)}`;
+                            const needsFresh = isGeocoding || isMoving || !selectedLocationLabel || _lastGeocodedKey !== cKey;
+                            $wire.confirmPinWithAddress(c.lat, c.lng, needsFresh ? null : selectedLocationLabel, needsFresh ? null : currentCity, needsFresh ? null : currentProvince, needsFresh);
+                        "
+                        class="flex-1 h-12 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition flex items-center justify-center gap-2">
+                    <span wire:loading.remove wire:target="confirmPinWithAddress">تأیید محل</span>
+                    <span wire:loading.flex wire:target="confirmPinWithAddress" class="items-center gap-2">
+                        <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                        <span>در حال دریافت آدرس...</span>
+                    </span>
+                </button>
+                @else
+                <button type="button"
+                        wire:click="confirmLocation"
+                        class="flex-1 h-12 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition flex items-center justify-center gap-2">
+                    <span>تأیید آدرس و ادامه</span>
+                </button>
+                @endif
+
+                <button type="button"
+                        wire:click="backToServiceSelection"
+                        class="shrink-0 h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center justify-center gap-1 transition active:scale-[0.98]">
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    <span>مرحله قبل</span>
+                </button>
+            </div>
         </div>
         @endif
 
@@ -386,15 +547,15 @@
             <div class="space-y-3.5">
                 {{-- Selected Service Flat Header --}}
                 @if($selectedCategory)
-                <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="text-lg shrink-0">{{ $selectedCategory->icon ?: '🛠️' }}</span>
-                        <div class="min-w-0 text-right">
-                            <div class="text-xs font-bold text-slate-900 dark:text-white truncate">
+                <div class="flex items-center justify-between gap-3 pt-1 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="text-xl leading-none shrink-0">{{ $selectedCategory->icon ?: '🛠️' }}</span>
+                        <div class="min-w-0 text-right space-y-1">
+                            <div class="text-sm font-bold text-slate-900 dark:text-white truncate">
                                 {{ $selectedCategory->name }}
                             </div>
                             @if($selectedGroup || $selectedSection)
-                            <div class="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                            <div class="text-xs text-slate-600 dark:text-slate-300 truncate">
                                 @if($selectedGroup){{ $selectedGroup->name }}@endif
                                 @if($selectedGroup && $selectedSection) · @endif
                                 @if($selectedSection){{ $selectedSection->name }}@endif
@@ -402,12 +563,15 @@
                             @endif
                         </div>
                     </div>
-                    <div class="flex items-center gap-3 shrink-0 text-[11px] font-bold">
-                        <button type="button" wire:click="returnToMap" class="text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400">
-                            محل
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" wire:click="returnToMap"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition">
+                            ویرایش محل
                         </button>
-                        <button type="button" wire:click="backToServiceSelection" class="text-indigo-600 dark:text-indigo-400 hover:underline">
-                            تغییر خدمت
+                        <button type="button" wire:click="backToServiceSelection"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                            <span>مرحله قبل</span>
                         </button>
                     </div>
                 </div>
@@ -434,7 +598,7 @@
                            class="w-full h-10 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans">
                 </div>
 
-                {{-- Flat Priority Rows --}}
+                {{-- Flat Priority Rows (No prices displayed) --}}
                 <div class="divide-y divide-slate-100 dark:divide-slate-800 border-y border-slate-100 dark:border-slate-800">
                     <button type="button" wire:click="setPriority('normal')"
                             class="w-full py-3 px-2 flex items-center justify-between text-right transition-colors {{ $priority === 'normal' ? 'bg-indigo-50/70 dark:bg-indigo-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50' }}">
@@ -445,9 +609,9 @@
                                 <div class="text-[11px] text-slate-600 dark:text-slate-300">نوبت استاندارد</div>
                             </div>
                         </div>
-                        <div class="text-xs font-bold text-slate-900 dark:text-white font-sans">
-                            {{ number_format($baseFee) }} <span class="font-normal text-slate-600 dark:text-slate-300">تومان</span>
-                        </div>
+                        @if($priority === 'normal')
+                        <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        @endif
                     </button>
 
                     <button type="button" wire:click="setPriority('emergency')"
@@ -459,9 +623,9 @@
                                 <div class="text-[11px] text-slate-600 dark:text-slate-300">اعزام فوری زیر ۳۰ دقیقه</div>
                             </div>
                         </div>
-                        <div class="text-xs font-bold text-slate-900 dark:text-white font-sans">
-                            {{ number_format($baseFee + 100000) }} <span class="font-normal text-slate-600 dark:text-slate-300">تومان</span>
-                        </div>
+                        @if($priority === 'emergency')
+                        <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        @endif
                     </button>
                 </div>
 

@@ -32,6 +32,9 @@ class OrderWizard extends Component
     // Selection sub-stage inside Step 1: 'group' | 'category' | 'section'
     public string $selectionStage = 'group';
 
+    // Whether inline address details (province, city, editable address) are open under search bar in Step 2
+    public bool $addressDetailsOpen = false;
+
     // Form inputs
     public ?int $selectedGroupId = null;
     public ?int $selectedCategoryId = null;
@@ -314,6 +317,7 @@ class OrderWizard extends Component
     protected function goToMapStep(): void
     {
         $this->step = 2;
+        $this->addressDetailsOpen = false;
         $this->activeSubTab = 'main';
         $this->dispatch('location-cleared');
         $this->dispatch('origin-cleared');
@@ -338,6 +342,7 @@ class OrderWizard extends Component
     public function backToServiceSelection(): void
     {
         $this->step = 1;
+        $this->addressDetailsOpen = false;
         $this->activeSubTab = 'main';
 
         if ($this->selectedCategoryId) {
@@ -359,6 +364,161 @@ class OrderWizard extends Component
     // =========================================================================
     // STEP 2: MAP LOCATION CONFIRMATION -> STEP 3: DETAILS & DISPATCH
     // =========================================================================
+
+    protected function normalizeLocationLabel(?string $value): string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return '';
+        }
+
+        $value = strtr($value, ['ي' => 'ی', 'ك' => 'ک', 'ة' => 'ه']);
+        $value = (string) preg_replace('/^(استان|شهرستان|شهر)\s+/u', '', $value);
+        $value = (string) preg_replace('/\s+/u', ' ', $value);
+
+        return trim($value);
+    }
+
+    protected function matchProvinceAndCity(?string $rawProvince, ?string $rawCity): void
+    {
+        $all = ProvinceCity::getAll();
+        if (empty($all)) {
+            return;
+        }
+
+        $normProv = $this->normalizeLocationLabel($rawProvince);
+        $normCity = $this->normalizeLocationLabel($rawCity);
+
+        $matchedProvince = null;
+        $matchedCity = null;
+
+        if ($normProv !== '') {
+            foreach (array_keys($all) as $provName) {
+                $n = $this->normalizeLocationLabel($provName);
+                if ($n === $normProv || str_contains($normProv, $n) || str_contains($n, $normProv)) {
+                    $matchedProvince = $provName;
+                    break;
+                }
+            }
+        }
+
+        if ($matchedProvince && $normCity !== '') {
+            foreach ($all[$matchedProvince] as $cityName) {
+                $n = $this->normalizeLocationLabel($cityName);
+                if ($n === $normCity) {
+                    $matchedCity = $cityName;
+                    break;
+                }
+            }
+            if (!$matchedCity) {
+                foreach ($all[$matchedProvince] as $cityName) {
+                    $n = $this->normalizeLocationLabel($cityName);
+                    if (str_contains($normCity, $n) || str_contains($n, $normCity)) {
+                        $matchedCity = $cityName;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // If province wasn't matched or city wasn't found in it, search all provinces by city
+        if (!$matchedCity && $normCity !== '') {
+            foreach ($all as $provName => $cityList) {
+                foreach ($cityList as $cityName) {
+                    if ($this->normalizeLocationLabel($cityName) === $normCity) {
+                        $matchedProvince = $provName;
+                        $matchedCity = $cityName;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        if ($matchedProvince) {
+            $this->province = $matchedProvince;
+        } elseif ($normProv !== '') {
+            $this->province = $normProv;
+        }
+
+        if ($matchedCity) {
+            $this->city = $matchedCity;
+        } elseif ($normCity !== '') {
+            $this->city = $normCity;
+        }
+    }
+
+    public function confirmPinWithAddress(float $lat, float $lng, ?string $locationText = null, ?string $cityName = null, ?string $provinceName = null, bool $forceRefresh = false): void
+    {
+        if (!$this->isAuthenticated) {
+            $this->dispatch('open-customer-auth');
+            return;
+        }
+
+        if (!$this->selectedCategoryId) {
+            $this->backToGroups();
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'text' => 'لطفاً ابتدا دسته و زیر دسته خدمت مورد نظر خود را انتخاب کنید.',
+            ]);
+            return;
+        }
+
+        $this->lat = $lat;
+        $this->lng = $lng;
+
+        $geoProvince = $provinceName;
+        $geoCity = $cityName;
+        $geoAddress = trim((string) $locationText);
+
+        $isInvalidLabel = $geoAddress === ''
+            || str_contains($geoAddress, 'در حال')
+            || str_contains($geoAddress, 'خارج از محدوده');
+
+        if ($forceRefresh || $isInvalidLabel || empty($geoProvince) || empty($geoCity)) {
+            $geo = app(ReverseGeocodingService::class)->reverse($lat, $lng);
+            if (!empty($geo['formatted_address'])) {
+                $geoAddress = (string) $geo['formatted_address'];
+            }
+            if (!empty($geo['province'])) {
+                $geoProvince = $geo['province'];
+            }
+            if (!empty($geo['city'])) {
+                $geoCity = $geo['city'];
+            }
+        }
+
+        $this->matchProvinceAndCity($geoProvince, $geoCity);
+
+        if ($geoAddress !== '') {
+            $this->location_name = $geoAddress;
+            $this->address = $geoAddress;
+        }
+
+        $this->addressDetailsOpen = true;
+        $this->dispatch('location-confirmed', lat: $this->lat, lng: $this->lng, locationText: $this->location_name);
+        $this->dispatch('origin-confirmed', lat: $this->lat, lng: $this->lng, locationText: $this->location_name);
+    }
+
+    public function editMapLocation(): void
+    {
+        $this->addressDetailsOpen = false;
+        $this->dispatch('location-cleared');
+        $this->dispatch('origin-cleared');
+    }
+
+    public function setAddressProvince(string $province): void
+    {
+        $this->province = trim($province);
+        $cities = ProvinceCity::getCities($this->province);
+        if (!empty($cities) && !in_array($this->city, $cities, true)) {
+            $this->city = $cities[0];
+        }
+    }
+
+    public function setAddressCity(string $city): void
+    {
+        $this->city = trim($city);
+    }
 
     public function confirmLocationWithAddress(float $lat, float $lng, ?string $locationText = null, ?string $cityName = null)
     {
@@ -393,6 +553,18 @@ class OrderWizard extends Component
             return;
         }
 
+        $this->validate([
+            'province' => 'required|string|min:2',
+            'city'     => 'required|string|min:2',
+            'address'  => 'required|string|min:3',
+        ], [
+            'province.required' => 'لطفاً استان را انتخاب کنید.',
+            'city.required'     => 'لطفاً شهر را انتخاب کنید.',
+            'address.required'  => 'لطفاً آدرس کامل را وارد کنید.',
+            'address.min'       => 'آدرس کامل باید حداقل ۳ کاراکتر باشد.',
+        ]);
+
+        $this->location_name = trim($this->address);
         $this->step = 3;
         $this->activeSubTab = 'main';
         $this->calculatePricing();
@@ -410,6 +582,7 @@ class OrderWizard extends Component
     public function returnToMap()
     {
         $this->step = 2;
+        $this->addressDetailsOpen = false;
         $this->activeSubTab = 'main';
         $this->dispatch('location-cleared');
         $this->dispatch('origin-cleared');
@@ -807,6 +980,7 @@ class OrderWizard extends Component
             'referralStatusMessage',
             'activeSubTab',
             'categorySearch',
+            'addressDetailsOpen',
         ]);
         $this->selectionStage = $this->hasActiveGroupsWithCategories() ? 'group' : 'category';
         $this->priority = 'normal';
@@ -889,13 +1063,17 @@ class OrderWizard extends Component
             ? ($categorySections->firstWhere('id', $this->selectedSectionId) ?: Section::find($this->selectedSectionId))
             : null;
 
-        $coveredProvinces = FieldServiceSetting::getCoveredProvinces();
-        $provinces = !empty($coveredProvinces) ? $coveredProvinces : ProvinceCity::getProvinces();
+        $allProvincesCities = ProvinceCity::getAll();
+        $provinces = array_keys($allProvincesCities);
+        if (!empty($this->province) && !in_array($this->province, $provinces, true)) {
+            array_unshift($provinces, $this->province);
+            $allProvincesCities[$this->province] = $allProvincesCities[$this->province] ?? [];
+        }
 
-        $provinceCities = ProvinceCity::getCities($this->province);
-        $coveredCities = FieldServiceSetting::getCoveredCities();
-        $intersectCities = array_values(array_intersect($provinceCities, $coveredCities));
-        $cities = !empty($intersectCities) ? $intersectCities : $provinceCities;
+        $cities = $allProvincesCities[$this->province] ?? [];
+        if (!empty($this->city) && !in_array($this->city, $cities, true)) {
+            array_unshift($cities, $this->city);
+        }
 
         return view('fieldservice::livewire.customer.order-wizard', [
             'groups'              => $activeGroups,
@@ -911,6 +1089,7 @@ class OrderWizard extends Component
             'categories'          => $allCategories,
             'provinces'           => $provinces,
             'cities'              => $cities,
+            'allProvincesCities'  => $allProvincesCities,
         ]);
     }
 }
