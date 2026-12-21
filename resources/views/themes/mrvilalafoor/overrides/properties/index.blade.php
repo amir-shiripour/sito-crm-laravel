@@ -52,6 +52,8 @@
 @php
     $rentalModeEnabled = $rentalModeEnabled ?? (bool) \Modules\Properties\Entities\PropertySetting::get('rental_mode_enabled', 1);
     $multiHostEnabled = $multiHostEnabled ?? (bool) \Modules\Properties\Entities\PropertySetting::get('rental_multi_host_enabled', 0);
+    $showHostBoxSetting = \Modules\Properties\Entities\PropertySetting::get('rental_show_host_box', 'all');
+    $canShowHostOnCards = ($showHostBoxSetting === 'all');
     $rentalPropertyTypes = $rentalPropertyTypes ?? \Modules\Properties\Entities\Property::getRentalPropertyTypes(true);
     $activeHosts = $activeHosts ?? ($multiHostEnabled ? \Modules\Properties\Entities\PropertyHost::where('status', 'active')->get() : collect());
     $categoriesList = $categories ?? \Modules\Properties\Entities\PropertyCategory::all();
@@ -113,7 +115,7 @@
         $priceText .= $currLabel;
         $activeFilterPills[] = ['label' => $priceText, 'param' => 'price_range'];
     }
-    if ($multiHostEnabled && request()->filled('host_id')) {
+    if ($multiHostEnabled && $canShowHostOnCards && request()->filled('host_id')) {
         $foundHost = $activeHosts->firstWhere('id', request('host_id'));
         $hostLabel = $foundHost ? $foundHost->display_name : ('میزبان #' . request('host_id'));
         $activeFilterPills[] = ['label' => 'میزبان: ' . $hostLabel, 'param' => 'host_id'];
@@ -651,8 +653,8 @@
                                 {{ $property->title }}
                             </h3>
 
-                            {{-- Multi-Host Info (When Multi-Host Enabled) --}}
-                            @if($multiHostEnabled && $property->host)
+                            {{-- Multi-Host Info (هماهنگ با تنظیمات حریم خصوصی و نمایش جزئیات) --}}
+                            @if($multiHostEnabled && $canShowHostOnCards && $property->host)
                                 <div class="flex items-center gap-1 mt-1 px-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
                                     <svg class="w-3 h-3 text-[#007A5E] dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
@@ -862,8 +864,8 @@
                 </div>
             </div>
 
-            {{-- Multi-Host Filter (اگر فعال باشد) --}}
-            @if($multiHostEnabled && $activeHosts->isNotEmpty())
+            {{-- Multi-Host Filter (اگر فعال باشد و نمایش میزبان در حریم خصوصی عمومی باشد) --}}
+            @if($multiHostEnabled && $canShowHostOnCards && $activeHosts->isNotEmpty())
                 <div class="space-y-3 pt-3 border-t border-[#ECECEE] dark:border-zinc-800">
                     <h4 class="font-bold text-zinc-400 text-[11px]">انتخاب میزبان اقامتگاه</h4>
                     <select name="host_id" class="w-full bg-[#F7F8F9] dark:bg-zinc-800 border border-[#ECECEE] dark:border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-[#18181B] dark:text-zinc-100 outline-none focus:border-[#007A5E]">
