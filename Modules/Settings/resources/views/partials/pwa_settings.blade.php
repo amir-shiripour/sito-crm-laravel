@@ -1,6 +1,6 @@
 {{-- تب تنظیمات وب‌اپلیکیشن (PWA) --}}
 @php
-    $pwaEnabled = ($settings['pwa_enabled'] ?? '1') !== '0';
+    $pwaEnabled = ($settings['pwa_enabled'] ?? '0') === '1';
     $pwaPromptEnabled = ($settings['pwa_install_prompt_enabled'] ?? '1') !== '0';
     $currentStartUrl = $settings['pwa_start_url'] ?? ($pwaConfig['start_url'] ?? '/');
     $isCustomStart = $currentStartUrl === 'custom' || (!array_key_exists($currentStartUrl, $pwaStartUrlOptions ?? []) && $currentStartUrl !== '');

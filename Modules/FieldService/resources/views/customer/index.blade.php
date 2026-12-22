@@ -31,11 +31,19 @@
                 opacity: 0;
             }
         }
+        @keyframes search-bar-slide {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-260%); }
+        }
+        .search-progress-segment {
+            width: 38%;
+            animation: search-bar-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
         .radar-wave-ring {
             position: absolute;
             border-radius: 50%;
-            border: 2px solid #2563eb;
-            background: rgba(37, 99, 235, 0.15);
+            border: 1.5px solid rgba(79, 70, 229, 0.55);
+            background: rgba(79, 70, 229, 0.08);
             animation: radar-pulse 2.2s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
             pointer-events: none;
         }
@@ -129,28 +137,17 @@
     {{-- 3. FLOATING TOP HEADER: EXACT SNAPP TRIPLE FLOATING CONTROLS (RTL ORDER)   --}}
     {{-- ========================================================================= --}}
     <header x-show="currentStep === 2 || currentStep === 4" x-cloak style="top: calc(env(safe-area-inset-top, 0px) + 1.5rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
-        <div class="max-w-md mx-auto flex items-center justify-between gap-2">
+        <div class="max-w-md mx-auto flex items-center gap-2" :class="currentStep === 4 ? 'justify-end' : 'justify-between'">
             
-            {{-- Element 1 (Right in RTL): Back to Service Selection (Step 2) / Back to Map (Step 3) / Map Center Toggle (Step 4) --}}
-            <button type="button" 
-                    @click="currentStep === 4 ? toggleSheet() : $dispatch('step-back')"
+            {{-- Element 1 (Right in RTL): Back to Service Selection (Step 2 only) --}}
+            <button type="button"
+                    x-show="currentStep === 2"
+                    @click="$dispatch('step-back')"
                     class="pointer-events-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all active:scale-95 shrink-0"
-                    :title="currentStep === 4 ? (sheetExpanded ? 'مشاهده نقشه کامل' : 'مشاهده جزئیات سفارش') : 'مرحله قبل'">
-                <template x-if="currentStep === 4">
-                    <span class="flex items-center justify-center">
-                        <template x-if="sheetExpanded">
-                            <svg class="w-5 h-5 text-indigo-600 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
-                        </template>
-                        <template x-if="!sheetExpanded">
-                            <svg class="w-5 h-5 text-indigo-600 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
-                        </template>
-                    </span>
-                </template>
-                <template x-if="currentStep === 2">
-                    <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="9 18 15 12 9 6"></polyline>
-                    </svg>
-                </template>
+                    title="مرحله قبل">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
             </button>
 
             {{-- Element 2 (Center): Saved Addresses shortcut (Step 2) / Segmented Capsule (Step 2-3) OR Live Tracking ETA Capsule (Step 4) --}}
@@ -181,15 +178,6 @@
                 </button>
             </template>
             @endif
-            <template x-if="currentStep === 4">
-                <div @click="toggleSheet()"
-                     class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl rounded-full px-3.5 sm:px-4 py-1.5 sm:py-2 border border-slate-200/80 dark:border-slate-800 flex items-center gap-2 font-sans shrink-0 cursor-pointer hover:border-indigo-400 transition-all active:scale-95">
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-                    <span class="text-xs font-black text-slate-800 dark:text-slate-100">رهگیری زنده</span>
-                    <span class="text-slate-300 dark:text-slate-600">•</span>
-                    <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400" x-text="etaText || 'در حال رصد'"></span>
-                </div>
-            </template>
 
             {{-- Element 3 (Left in RTL): User Profile Circular Button --}}
             @php
@@ -222,8 +210,8 @@
     {{-- 4. FLOATING GPS / LOCATE ME BUTTON (RIGHT-BOTTOM AS REQUESTED)            --}}
     {{-- ========================================================================= --}}
     <div x-show="currentStep === 2 || currentStep === 4" x-cloak
-         :class="sheetExpanded ? 'bottom-[330px] sm:bottom-[340px]' : (currentStep === 4 ? 'bottom-24 sm:bottom-26' : 'bottom-64 sm:bottom-68')"
-         class="fixed right-4 sm:right-6 z-20 transition-all duration-300 ease-out">
+         :style="`bottom: ${isDesktop ? 24 : Math.max(24, sheetHeight + 14)}px;`"
+         class="fixed right-4 lg:left-6 lg:right-auto z-20 transition-[bottom] duration-200 ease-out">
         <button type="button" @click="locateMe()"
                 :class="isLocating ? 'ring-4 ring-indigo-500/30 animate-spin' : ''"
                 title="موقعیت فعلی من"
@@ -242,7 +230,8 @@
                 ? 'fixed inset-0 z-30 bg-white dark:bg-slate-950 overflow-y-auto pointer-events-auto'
                 : 'fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:right-6 lg:left-auto lg:w-[440px] pointer-events-none'"
              class="transition-colors duration-200">
-        <div :class="{
+        <div x-ref="wizardSheet"
+             :class="{
                  'w-full max-w-3xl mx-auto min-h-dvh flex flex-col px-5 sm:px-8 py-5 sm:py-8': currentStep === 1 || currentStep === 3,
                  'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': currentStep === 4 && sheetExpanded,
                  'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': currentStep === 4 && !sheetExpanded,
@@ -665,21 +654,152 @@
 
                 // Mobile & Desktop Sheet State
                 sheetExpanded: !!activeOrder,
+                sheetHeight: 170,
+                isDesktop: window.innerWidth >= 1024,
+                _focusTimer: null,
+                _sheetResizeObserver: null,
                 touchStartY: 0,
                 touchStartX: 0,
                 touchEndY: 0,
                 touchEndX: 0,
 
+                updateSheetMetrics() {
+                    this.isDesktop = window.innerWidth >= 1024;
+                    const sheetEl = this.$refs.wizardSheet;
+                    if (sheetEl && (this.currentStep === 2 || this.currentStep === 4)) {
+                        const rect = sheetEl.getBoundingClientRect();
+                        if (rect.height > 0) {
+                            this.sheetHeight = Math.round(rect.height);
+                        }
+                    }
+                },
+
+                observeSheetMetrics() {
+                    if (this._sheetResizeObserver) return;
+                    const sheetEl = this.$refs.wizardSheet;
+                    if (sheetEl && typeof ResizeObserver !== 'undefined') {
+                        this._sheetResizeObserver = new ResizeObserver(() => {
+                            this.updateSheetMetrics();
+                            if ((this.currentStep === 4 || (this.currentStep === 2 && this.isOriginConfirmed)) && !this.userMovedMap) {
+                                this.refocusActiveLocation();
+                            }
+                        });
+                        this._sheetResizeObserver.observe(sheetEl);
+                    }
+                    window.addEventListener('resize', () => {
+                        this.updateSheetMetrics();
+                        if ((this.currentStep === 4 || (this.currentStep === 2 && this.isOriginConfirmed)) && !this.userMovedMap) {
+                            this.refocusActiveLocation();
+                        }
+                    });
+                    this.updateSheetMetrics();
+                },
+
                 toggleSheet() {
                     this.sheetExpanded = !this.sheetExpanded;
+                    this.userMovedMap = false;
+                    this.refocusActiveLocation();
                 },
 
                 openSheet() {
                     this.sheetExpanded = true;
+                    this.userMovedMap = false;
+                    this.refocusActiveLocation();
                 },
 
                 closeSheet() {
                     this.sheetExpanded = false;
+                    this.userMovedMap = false;
+                    this.refocusActiveLocation();
+                },
+
+                focusOnLocation(lat, lng, zoom = null) {
+                    if (!rawMap || !lat || !lng) return;
+                    const pLat = parseFloat(lat);
+                    const pLng = parseFloat(lng);
+                    if (Number.isNaN(pLat) || Number.isNaN(pLng)) return;
+
+                    if (this._focusTimer) {
+                        clearTimeout(this._focusTimer);
+                        this._focusTimer = null;
+                    }
+
+                    const applyCenter = () => {
+                        if (!rawMap) return;
+                        this.updateSheetMetrics();
+                        try { rawMap.invalidateSize({ pan: false }); } catch (e) {}
+
+                        const mapRect = rawMap.getContainer().getBoundingClientRect();
+                        const mapW = mapRect.width || window.innerWidth;
+                        const mapH = mapRect.height || window.innerHeight;
+                        const targetZoom = zoom !== null ? zoom : Math.max(rawMap.getZoom(), 15);
+                        const sheetEl = this.$refs.wizardSheet;
+
+                        let offsetX = 0;
+                        let offsetY = 0;
+
+                        if (sheetEl && (this.currentStep === 2 || this.currentStep === 4)) {
+                            const rect = sheetEl.getBoundingClientRect();
+                            if (rect.width > 0 && rect.height > 0) {
+                                if (window.innerWidth < 1024) {
+                                    // Visible map area is from below floating header down to top of bottom sheet
+                                    const headerBottom = this.currentStep === 4 ? 20 : 80;
+                                    const visibleBottom = Math.max(headerBottom + 60, Math.min(rect.top - mapRect.top, mapH));
+                                    const visibleCenterY = (headerBottom + visibleBottom) / 2;
+                                    offsetY = (mapH / 2) - visibleCenterY;
+                                } else {
+                                    // Desktop: visible area is left of the docked right-hand panel
+                                    const visibleRight = rect.left - mapRect.left;
+                                    if (visibleRight > 160 && visibleRight < mapW) {
+                                        const visibleCenterX = visibleRight / 2;
+                                        offsetX = (mapW / 2) - visibleCenterX;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Deterministic two-step center + pixel pan (immune to Leaflet zoom-animation cancellation)
+                        rawMap.stop();
+                        rawMap.setView([pLat, pLng], targetZoom, { animate: false });
+                        if (offsetX !== 0 || offsetY !== 0) {
+                            rawMap.panBy([Math.round(offsetX), Math.round(offsetY)], { animate: false });
+                        }
+                    };
+
+                    this._focusTimer = setTimeout(() => {
+                        this._focusTimer = null;
+                        requestAnimationFrame(applyCenter);
+                    }, 90);
+                },
+
+                refocusActiveLocation() {
+                    if (this.assignedTech && rawAssignedTechMarker && rawRoutePolyline) {
+                        try {
+                            this.fitRouteInVisibleArea(rawRoutePolyline.getBounds());
+                            return;
+                        } catch (e) {}
+                    }
+                    const lat = this.confirmedOrigin?.lat || (this.activeOrder ? parseFloat(this.activeOrder.lat) : null);
+                    const lng = this.confirmedOrigin?.lng || (this.activeOrder ? parseFloat(this.activeOrder.lng) : null);
+                    if (lat && lng) {
+                        this.focusOnLocation(lat, lng);
+                    }
+                },
+
+                fitRouteInVisibleArea(bounds) {
+                    if (!rawMap || !bounds) return;
+                    const sheetEl = this.$refs.wizardSheet;
+                    let padTopLeft = [48, 96];
+                    let padBottomRight = [48, 48];
+                    if (sheetEl && (this.currentStep === 2 || this.currentStep === 4)) {
+                        const rect = sheetEl.getBoundingClientRect();
+                        if (window.innerWidth < 1024 && rect.top < window.innerHeight) {
+                            padBottomRight = [48, Math.max(48, (window.innerHeight - rect.top) + 32)];
+                        } else if (window.innerWidth >= 1024 && rect.left < window.innerWidth) {
+                            padBottomRight = [Math.max(48, (window.innerWidth - rect.left) + 32), 48];
+                        }
+                    }
+                    rawMap.fitBounds(bounds, { paddingTopLeft: padTopLeft, paddingBottomRight: padBottomRight, maxZoom: 16 });
                 },
 
                 handleTouchStart(e) {
@@ -793,11 +913,11 @@
                     });
 
                     // Initial location sync or restore active order view
+                    this.observeSheetMetrics();
                     if (this.activeOrder && this.activeOrder.lat && this.activeOrder.lng) {
                         const oLat = parseFloat(this.activeOrder.lat);
                         const oLng = parseFloat(this.activeOrder.lng);
-                        rawMap.setView([oLat, oLng], 16);
-                        this.renderConfirmedOrigin(oLat, oLng, this.activeOrder.address || 'محل سفارش');
+                        this.renderConfirmedOrigin(oLat, oLng, this.activeOrder.address || 'موقعیت شما');
                         
                         if (this.activeOrder.technician && this.activeOrder.technician.lat && this.activeOrder.technician.lng) {
                             const tLat = parseFloat(this.activeOrder.technician.lat);
@@ -825,7 +945,10 @@
                             if ((e.detail.step === 2 || e.detail.step === 4) && rawMap) {
                                 setTimeout(() => {
                                     try { rawMap.invalidateSize(); } catch (err) {}
-                                }, 120);
+                                    if (e.detail.step === 4) {
+                                        this.refocusActiveLocation();
+                                    }
+                                }, 140);
                             }
                         }
                     });
@@ -869,10 +992,12 @@
 
                     window.addEventListener('expand-sheet', () => {
                         this.sheetExpanded = true;
+                        this.refocusActiveLocation();
                     });
 
                     window.addEventListener('collapse-sheet', () => {
                         this.sheetExpanded = false;
+                        this.refocusActiveLocation();
                     });
 
                     window.addEventListener('open-search-modal', () => {
@@ -1308,7 +1433,7 @@
 
                     try {
                         const bounds = L.latLngBounds(routeCoords);
-                        rawMap.fitBounds(bounds, { padding: [85, 85], maxZoom: 16 });
+                        this.fitRouteInVisibleArea(bounds);
                     } catch (e) {}
                 },
 
@@ -1337,30 +1462,30 @@
                     if (!this.radarCircleLayer) return;
                     this.radarCircleLayer.clearLayers();
 
-                    // Main Search Zone Circle
+                    // Subtle flat search zone ring in brand indigo
                     L.circle([lat, lng], {
-                        radius: radiusKm * 1000,
-                        color: '#2563eb',
-                        fillColor: '#3b82f6',
-                        fillOpacity: 0.12,
-                        weight: 2,
-                        dashArray: '6, 8',
+                        radius: Math.min(Number(radiusKm) || 1.2, 1.5) * 1000,
+                        color: '#4f46e5',
+                        fillColor: '#6366f1',
+                        fillOpacity: 0.06,
+                        weight: 1.5,
+                        dashArray: '5, 7',
                     }).addTo(this.radarCircleLayer);
 
-                    // Client Location Marker
+                    // Subtle radar pulse anchored directly under user location pin
                     const clientIcon = L.divIcon({
                         className: 'client-radar-origin',
                         html: `
-                            <div style="position: relative; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;">
-                                <div style="width: 18px; height: 18px; background: #2563eb; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 16px #2563eb;"></div>
-                                <div class="radar-wave-ring" style="width: 80px; height: 80px; top: -28px; left: -28px;"></div>
+                            <div style="position: relative; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; pointer-events: none;">
+                                <div class="radar-wave-ring" style="width: 72px; height: 72px; top: -26px; left: -26px;"></div>
                             </div>
                         `,
-                        iconSize: [24, 24],
-                        iconAnchor: [12, 12],
+                        iconSize: [20, 20],
+                        iconAnchor: [10, 10],
                     });
 
-                    L.marker([lat, lng], { icon: clientIcon }).addTo(this.radarCircleLayer);
+                    L.marker([lat, lng], { icon: clientIcon, interactive: false, zIndexOffset: 200 }).addTo(this.radarCircleLayer);
+                    this.focusOnLocation(lat, lng, 15);
                 },
 
                 renderAssignedTechnician(lat, lng, name, mobile, rating = null, avatarUrl = null) {
@@ -1460,7 +1585,7 @@
                         </div>
                     `);
 
-                    this.map.setView([lat, lng], Math.max(this.map.getZoom(), 15), { animate: true });
+                    this.focusOnLocation(lat, lng, Math.max(this.map.getZoom(), 15));
                 }
             }));
         });

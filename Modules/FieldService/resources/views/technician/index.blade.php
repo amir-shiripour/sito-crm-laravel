@@ -41,11 +41,19 @@
                 opacity: 0;
             }
         }
+        @keyframes search-bar-slide {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-260%); }
+        }
+        .search-progress-segment {
+            width: 38%;
+            animation: search-bar-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
         .tech-radar-ring {
             position: absolute;
             border-radius: 50%;
-            border: 2px solid #10b981;
-            background: rgba(16, 185, 129, 0.15);
+            border: 1.5px solid rgba(79, 70, 229, 0.55);
+            background: rgba(79, 70, 229, 0.08);
             animation: tech-radar-pulse 2.4s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
             pointer-events: none;
         }
@@ -240,6 +248,7 @@
                 },
                 sheetExpanded: (!(!technician || !technician.is_online)),
                 sheetHeight: 76,
+                _focusTimer: null,
                 statsModalOpen: false,
                 isIosDevice: (/iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)),
                 isDark: document.documentElement.classList.contains('dark'),
@@ -293,6 +302,83 @@
 
                 toggleSheet() {
                     this.sheetExpanded = !this.sheetExpanded;
+                    if (this.followGps && !this.hasActiveMission && this.technician?.lat && this.technician?.lng) {
+                        this.focusOnVisibleCenter(this.technician.lat, this.technician.lng);
+                    }
+                },
+
+                focusOnVisibleCenter(lat, lng, zoom = null) {
+                    if (!rawTechMap || !lat || !lng) return;
+                    const pLat = parseFloat(lat);
+                    const pLng = parseFloat(lng);
+                    if (Number.isNaN(pLat) || Number.isNaN(pLng)) return;
+
+                    if (this._focusTimer) {
+                        clearTimeout(this._focusTimer);
+                        this._focusTimer = null;
+                    }
+
+                    const applyCenter = () => {
+                        if (!rawTechMap) return;
+                        try { rawTechMap.invalidateSize({ pan: false }); } catch (e) {}
+
+                        const mapRect = rawTechMap.getContainer().getBoundingClientRect();
+                        const mapW = mapRect.width || window.innerWidth;
+                        const mapH = mapRect.height || window.innerHeight;
+                        const targetZoom = zoom !== null ? zoom : Math.max(rawTechMap.getZoom(), 14);
+                        const sheetEl = this.$refs.sheetCard;
+
+                        let offsetX = 0;
+                        let offsetY = 0;
+
+                        if (sheetEl) {
+                            const rect = sheetEl.getBoundingClientRect();
+                            if (rect.width > 0 && rect.height > 0) {
+                                if (window.innerWidth < 1024) {
+                                    // Mobile: center in visible strip between top header and bottom sheet
+                                    const headerBottom = 80;
+                                    const visibleBottom = Math.max(headerBottom + 60, Math.min(rect.top - mapRect.top, mapH));
+                                    const visibleCenterY = (headerBottom + visibleBottom) / 2;
+                                    offsetY = (mapH / 2) - visibleCenterY;
+                                } else {
+                                    // Desktop: sheet is docked on the LEFT, so open map is to the RIGHT of rect.right
+                                    const visibleLeft = Math.max(0, rect.right - mapRect.left);
+                                    if (visibleLeft > 120 && visibleLeft < mapW - 120) {
+                                        const visibleCenterX = (visibleLeft + mapW) / 2;
+                                        offsetX = (mapW / 2) - visibleCenterX;
+                                    }
+                                }
+                            }
+                        }
+
+                        rawTechMap.stop();
+                        rawTechMap.setView([pLat, pLng], targetZoom, { animate: false });
+                        if (offsetX !== 0 || offsetY !== 0) {
+                            rawTechMap.panBy([Math.round(offsetX), Math.round(offsetY)], { animate: false });
+                        }
+                    };
+
+                    this._focusTimer = setTimeout(() => {
+                        this._focusTimer = null;
+                        requestAnimationFrame(applyCenter);
+                    }, 90);
+                },
+
+                fitBoundsInVisibleArea(bounds, maxZoom = 16) {
+                    if (!rawTechMap || !bounds) return;
+                    try { rawTechMap.invalidateSize({ pan: false }); } catch (e) {}
+                    const sheetEl = this.$refs.sheetCard;
+                    let padTopLeft = [48, 96];
+                    let padBottomRight = [48, 48];
+                    if (sheetEl) {
+                        const rect = sheetEl.getBoundingClientRect();
+                        if (window.innerWidth < 1024 && rect.top < window.innerHeight) {
+                            padBottomRight = [48, Math.max(48, (window.innerHeight - rect.top) + 32)];
+                        } else if (window.innerWidth >= 1024 && rect.right > 0 && rect.right < window.innerWidth) {
+                            padTopLeft = [Math.max(48, rect.right + 32), 96];
+                        }
+                    }
+                    rawTechMap.fitBounds(bounds, { paddingTopLeft: padTopLeft, paddingBottomRight: padBottomRight, maxZoom });
                 },
 
                 handleTouchStart(e) {
@@ -365,7 +451,7 @@
                         this.followGps = false;
                     });
 
-                    // Render initial technician marker
+                    // Render initial technician marker and center in visible map area
                     this.renderTechnicianMarker(techLat, techLng);
 
                     // Start live GPS tracking safely without triggering an unrequested iOS silent block on initial load
@@ -373,16 +459,20 @@
                         this.initSafeGpsOnLoad();
                     }
 
-                    // Track actual bottom sheet height so floating buttons always sit cleanly above it
+                    // Track actual bottom sheet height so floating buttons & technician center always stay accurate
                     this.$nextTick(() => {
                         if (this.$refs.sheetCard) {
                             const updateSheetHeight = () => {
                                 this.sheetHeight = this.$refs.sheetCard.offsetHeight || 56;
+                                if (this.followGps && !this.hasActiveMission && this.technician?.lat && this.technician?.lng) {
+                                    this.focusOnVisibleCenter(this.technician.lat, this.technician.lng);
+                                }
                             };
                             updateSheetHeight();
                             if (typeof ResizeObserver !== 'undefined') {
                                 new ResizeObserver(updateSheetHeight).observe(this.$refs.sheetCard);
                             }
+                            window.addEventListener('resize', updateSheetHeight);
                         }
                     });
 
@@ -748,12 +838,8 @@
                     this.renderTechnicianMarker(lat, lng, accuracy);
 
                     if (this.followGps && !this.hasActiveMission && rawTechMap) {
-                        const targetZoom = Math.max(rawTechMap.getZoom(), 15);
-                        if (forceSync) {
-                            rawTechMap.setView([lat, lng], targetZoom, { animate: true });
-                        } else {
-                            rawTechMap.panTo([lat, lng], { animate: true });
-                        }
+                        const targetZoom = Math.max(rawTechMap.getZoom(), 14);
+                        this.focusOnVisibleCenter(lat, lng, targetZoom);
                     }
 
                     // Approximate distance moved in meters since last sync
@@ -971,7 +1057,7 @@
 
                     try {
                         const bounds = L.latLngBounds(routeCoords);
-                        rawTechMap.fitBounds(bounds, { padding: [80, 80], maxZoom: 16 });
+                        this.fitBoundsInVisibleArea(bounds, 16);
                     } catch (e) {}
                 },
 
@@ -1003,35 +1089,20 @@
                         return rawMissionMarkersMap[m.id];
                     }
 
+                    const pinBg = m.is_emergency ? '#dc2626' : '#4f46e5';
+                    const titleText = m.category?.name || m.category_name || m.appliance_label || 'سفارش';
                     const pinIcon = L.divIcon({
                         className: 'available-job-pin',
                         html: `
-                            <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer;">
-                                <div style="background: ${m.is_emergency ? '#d97706' : '#4f46e5'}; width: 30px; height: 30px; border-radius: 50%; border: 2px solid white; box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; transition: transform 0.2s;" class="hover:scale-110 active:scale-95">
-                                    ${m.is_emergency ? `
-                                        <svg style="width: 15px; height: 15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                                            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                                        </svg>
-                                    ` : `
-                                        <svg style="width: 14px; height: 14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                                        </svg>
-                                    `}
-                                </div>
+                            <div style="width: 22px; height: 22px; border-radius: 9999px; background: ${pinBg}; border: 3px solid #ffffff; display: flex; align-items: center; justify-content: center; cursor: pointer;">
+                                <span style="width: 6px; height: 6px; border-radius: 9999px; background: #ffffff;"></span>
                             </div>
                         `,
-                        iconSize: [30, 30],
-                        iconAnchor: [15, 15],
+                        iconSize: [22, 22],
+                        iconAnchor: [11, 11],
                     });
 
-                    const mark = L.marker([m.lat, m.lng], { icon: pinIcon }).addTo(rawMissionsLayer);
-                    const titleText = m.category?.name || m.category_name || m.appliance_label || 'سفارش';
-                    const orderNum = m.order_number || m.id;
-
-                    mark.bindTooltip(`<div style="font-family: IRANYekanX, sans-serif; font-size: 11px; padding: 2px 4px; text-align: center;"><b>${titleText}</b><div style="color: #6366f1; font-weight: bold; margin-top: 2px;">#${orderNum}</div></div>`, {
-                        direction: 'top',
-                        offset: [0, -12]
-                    });
+                    const mark = L.marker([m.lat, m.lng], { icon: pinIcon, zIndexOffset: 600 }).addTo(rawMissionsLayer);
 
                     rawMissionMarkersMap[m.id] = mark;
 
@@ -1092,16 +1163,17 @@
                         });
                     }
 
-                    rawTechMap.flyTo([lat, lng], 15, { duration: 0.8 });
-
-                    const techLat = (this.technician && this.technician.lat) ? this.technician.lat : 36.5444;
-                    const techLng = (this.technician && this.technician.lng) ? this.technician.lng : 52.6780;
+                    const techLat = (this.technician && this.technician.lat) ? parseFloat(this.technician.lat) : 36.5444;
+                    const techLng = (this.technician && this.technician.lng) ? parseFloat(this.technician.lng) : 52.6780;
+                    this.followGps = false;
                     rawPreviewRouteLine = L.polyline([[techLat, techLng], [lat, lng]], {
-                        color: '#6366f1',
-                        weight: 3.5,
-                        opacity: 0.85,
-                        dashArray: '6, 8',
+                        color: '#4f46e5',
+                        weight: 2.5,
+                        opacity: 0.75,
+                        dashArray: '5, 7',
                     }).addTo(rawTechMap);
+
+                    this.fitBoundsInVisibleArea(L.latLngBounds([[techLat, techLng], [lat, lng]]), 15);
 
                     const pulseIcon = L.divIcon({
                         className: 'focus-job-pulse',
@@ -1114,10 +1186,6 @@
                         iconAnchor: [24, 24],
                     });
                     rawFocusRingLayer = L.marker([lat, lng], { icon: pulseIcon, interactive: false }).addTo(rawTechMap);
-
-                    if (rawMissionMarkersMap[orderId]) {
-                        rawMissionMarkersMap[orderId].openTooltip();
-                    }
                 },
 
                 clearMissionFocus() {
@@ -1136,7 +1204,7 @@
                     if (!rawTechMap) return;
                     this.followGps = true;
                     if (this.technician && this.technician.lat && this.technician.lng) {
-                        rawTechMap.setView([this.technician.lat, this.technician.lng], 15, { animate: true });
+                        this.focusOnVisibleCenter(this.technician.lat, this.technician.lng, 15);
                     }
                     // Refresh GPS location accurately on user tap
                     this.acquireGpsLocation(false);
@@ -1146,10 +1214,7 @@
                     if (!rawTechMap) return;
                     const techLat = (this.technician && this.technician.lat) ? this.technician.lat : 36.5444;
                     const techLng = (this.technician && this.technician.lng) ? this.technician.lng : 52.6780;
-                    rawTechMap.fitBounds(L.latLngBounds([techLat, techLng], [destLat, destLng]), {
-                        padding: [60, 60],
-                        animate: true,
-                    });
+                    this.fitBoundsInVisibleArea(L.latLngBounds([techLat, techLng], [destLat, destLng]), 16);
                 },
 
                 promptGoOnline() {
@@ -1499,10 +1564,10 @@
 
     <div :style="{ bottom: (sheetHeight + 20) + 'px' }"
          class="fixed left-4 sm:left-6 lg:!bottom-6 lg:left-auto lg:right-44 z-20 flex flex-col items-end gap-2 transition-[bottom] duration-200 ease-out">
-        {{-- تایمر شمارش معکوس تا ۱ اسفند --}}
+        {{-- تایمر شمارش معکوس تا ۱ اسفند (موبایل) --}}
         <div x-show="countdown.active" x-cloak
              aria-label="شمارش معکوس تا ۱ اسفند"
-             class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl rounded-2xl p-1.5 sm:p-2 border border-indigo-200/80 dark:border-indigo-500/30 font-sans select-none">
+             class="lg:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-md dark:shadow-xl rounded-2xl p-1.5 sm:p-2 border border-indigo-200/80 dark:border-indigo-500/30 font-sans select-none">
             <div dir="ltr" class="flex items-center gap-1 sm:gap-1.5">
                 <div class="min-w-[34px] sm:min-w-[40px] px-1.5 py-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/80 flex flex-col items-center justify-center">
                     <span x-text="countdown.days" class="text-xs sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
@@ -1536,53 +1601,65 @@
     {{-- ========================================================================= --}}
     {{-- 4. FLOATING BOTTOM SHEET: MISSION CONSOLE (SWIPEABLE & COLLAPSIBLE)       --}}
     {{-- ========================================================================= --}}
-    <section class="fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:left-6 lg:right-auto lg:w-[480px] pointer-events-none transition-all duration-300 ease-out">
+    <section class="fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:left-6 lg:right-auto lg:w-[480px] pointer-events-none flex flex-col justify-end lg:justify-start transition-all duration-300 ease-out">
+        {{-- تایمر شمارش معکوس تا ۱ اسفند (دسکتاپ - بالای باکس سفارشات) --}}
+        <div x-show="countdown.active" x-cloak
+             aria-label="شمارش معکوس تا ۱ اسفند"
+             class="hidden lg:flex pointer-events-auto mb-3 bg-white dark:bg-slate-900 rounded-2xl p-2 border border-slate-200/80 dark:border-slate-800 justify-center font-sans select-none shrink-0">
+            <div dir="ltr" class="flex items-center gap-1.5">
+                <div class="min-w-[44px] px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 flex flex-col items-center justify-center">
+                    <span x-text="countdown.days" class="text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">روز</span>
+                </div>
+                <span class="text-xs font-bold text-slate-400 dark:text-slate-500">:</span>
+                <div class="min-w-[44px] px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 flex flex-col items-center justify-center">
+                    <span x-text="countdown.hours" class="text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">ساعت</span>
+                </div>
+                <span class="text-xs font-bold text-slate-400 dark:text-slate-500">:</span>
+                <div class="min-w-[44px] px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 flex flex-col items-center justify-center">
+                    <span x-text="countdown.minutes" class="text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">دقیقه</span>
+                </div>
+                <span class="text-xs font-bold text-slate-400 dark:text-slate-500">:</span>
+                <div class="min-w-[44px] px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center flex-col justify-center">
+                    <span x-text="countdown.seconds" class="text-sm font-extrabold text-indigo-600 dark:text-indigo-300 leading-tight font-sans"></span>
+                    <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300 leading-none mt-0.5 font-sans">ثانیه</span>
+                </div>
+            </div>
+        </div>
         <div x-ref="sheetCard"
-             class="pointer-events-auto bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl rounded-t-[32px] lg:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xl dark:shadow-2xl flex flex-col transition-all duration-300 ease-out"
+             class="pointer-events-auto bg-white dark:bg-slate-900 rounded-t-[28px] lg:rounded-3xl border border-slate-200/80 dark:border-slate-800 flex flex-col transition-all duration-200 ease-out"
              :class="{
                  'h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': sheetExpanded,
-                 'h-[76px] max-h-[76px] lg:h-[76px] lg:max-h-[76px]': !sheetExpanded
+                 'h-[64px] max-h-[64px] lg:h-[64px] lg:max-h-[64px]': !sheetExpanded
              }"
              @touchstart="handleTouchStart($event)"
              @touchmove="handleTouchMove($event)"
              @touchend="handleTouchEnd()">
 
-            {{-- Peek Bar: Mobile Drag Handle & Summary Row --}}
-            <div @click="toggleSheet()" class="px-5 py-3 cursor-pointer flex flex-col justify-between h-[76px] select-none border-b border-slate-100 dark:border-slate-900">
-                {{-- Handle Bar --}}
+            {{-- Minimal Peek Bar: Handle & Compact Title --}}
+            <div @click="toggleSheet()" class="px-5 pt-2.5 pb-2 cursor-pointer flex flex-col justify-between h-[64px] select-none">
                 <div class="flex justify-center">
-                    <span class="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 hover:bg-slate-400 dark:hover:bg-slate-600 transition-colors"></span>
+                    <span class="w-9 h-1 rounded-full bg-slate-200 dark:bg-slate-700"></span>
                 </div>
 
-                {{-- Compact Peek Bar Content --}}
                 <div class="flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        {{-- 1. Active Assigned Mission Case --}}
+                    <div class="flex items-center gap-2 min-w-0">
                         <template x-if="hasActiveMission">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-2.5 h-2.5 rounded-full bg-indigo-600 dark:bg-indigo-500 animate-pulse shrink-0"></span>
-                                <div class="min-w-0">
-                                    <div class="text-sm font-bold text-slate-800 dark:text-white truncate" x-text="'ماموریت فعال: ' + activeMissionTitle"></div>
-                                    <div class="text-[11px] text-indigo-600 dark:text-indigo-400 truncate font-bold flex items-center gap-1.5">
-                                        <span x-text="activeMissionStatus"></span>
-                                        <span x-show="activeMissionEta" class="text-emerald-600 dark:text-emerald-400 font-bold" x-text="'• ' + activeMissionEta"></span>
-                                    </div>
-                                </div>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400 shrink-0"></span>
+                                <span class="text-xs font-bold text-slate-900 dark:text-white truncate" x-text="activeMissionTitle"></span>
+                                <span x-show="activeMissionEta" class="text-[11px] text-indigo-600 dark:text-indigo-300 font-medium shrink-0" x-text="activeMissionEta"></span>
                             </div>
                         </template>
 
-                        {{-- 2. No Active Mission --}}
                         <template x-if="!hasActiveMission">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-3 h-3 rounded-full shrink-0" :class="isOffline ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'"></span>
-                                <div class="min-w-0">
-                                    <div class="text-[13px] font-extrabold text-slate-800 dark:text-white truncate"
-                                         x-text="isOffline ? 'آفلاین' : 'سفارش‌های جدید'">
-                                    </div>
-                                    <div x-show="isOffline" class="text-[11px] text-amber-600 dark:text-amber-400 font-bold truncate">
-                                        جهت دریافت سفارش، وضعیت را آنلاین کنید
-                                    </div>
-                                </div>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-2 h-2 rounded-full shrink-0" :class="isOffline ? 'bg-slate-400 dark:bg-slate-500' : 'bg-indigo-600 dark:bg-indigo-400'"></span>
+                                <span class="text-xs font-bold text-slate-900 dark:text-white truncate"
+                                      x-text="isOffline ? 'آفلاین' : (availableMissionsCount > 0 ? availableMissionsCount + ' سفارش جدید' : 'سفارش‌های جدید')">
+                                </span>
                             </div>
                         </template>
                     </div>
@@ -1590,17 +1667,17 @@
                     <div class="flex items-center gap-2 shrink-0">
                         <template x-if="hasActiveMission && activeMissionCustomerPhone">
                             <a :href="'tel:' + activeMissionCustomerPhone" @click.stop
-                               class="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center text-xs shadow-md transition active:scale-95"
+                               class="w-8 h-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center transition active:scale-95"
                                title="تماس با مشتری">
-                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
                                 </svg>
                             </a>
                         </template>
                         <button type="button" @click.stop="toggleSheet()"
-                                class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1.5 active:scale-95 border border-slate-200 dark:border-slate-700">
+                                class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition flex items-center gap-1 active:scale-95">
                             <span x-text="sheetExpanded ? 'بستن' : 'مشاهده'"></span>
-                            <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="sheetExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                            <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="sheetExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
                         </button>
                     </div>
                 </div>

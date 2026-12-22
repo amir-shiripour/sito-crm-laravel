@@ -28,12 +28,10 @@ class MissionFeed extends Component
     public string $cancelReason = 'vehicle_breakdown';
     public string $cancelNote = '';
 
-    // Live GPS Area Search State
+    // Live GPS Area State (managed in background; radius is controlled by backend settings)
     public ?float $liveLat = null;
     public ?float $liveLng = null;
     public ?string $liveAreaName = null;
-    public int $searchRadiusKm = 0;
-    public string $areaSearch = '';
 
     public function getListeners()
     {
@@ -66,17 +64,20 @@ class MissionFeed extends Component
             return;
         }
 
-        // Check if category matches technician skills
-        if (!empty($payload['category_id']) && !empty($tech->skills)) {
-            $catId = (int) $payload['category_id'];
-            if (!in_array($catId, (array) $tech->skills, true)) {
+        // Check if category matches technician skills (categories pivot)
+        if (!empty($payload['category_id'])) {
+            $techCategoryIds = $tech->categories()
+                ->pluck('field_service_categories.id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            if (!empty($techCategoryIds) && !in_array((int) $payload['category_id'], $techCategoryIds, true)) {
                 return;
             }
         }
 
         $techLat = $this->liveLat ?: (float) $tech->lat;
         $techLng = $this->liveLng ?: (float) $tech->lng;
-        $maxRadius = $this->searchRadiusKm > 0 ? $this->searchRadiusKm : (float) ($tech->operational_radius_km ?: 25);
+        $maxRadius = (float) ($tech->operational_radius_km ?: \Modules\FieldService\App\Models\FieldServiceSetting::get('default_technician_radius_km', 25));
 
         // Check distance if coordinates present, otherwise fall back to registered city
         if (!empty($payload['lat']) && !empty($payload['lng']) && $techLat && $techLng) {
@@ -473,7 +474,7 @@ class MissionFeed extends Component
                 $techLat = $this->liveLat ?: ((float) $tech->lat ?: 36.5444);
                 $techLng = $this->liveLng ?: ((float) $tech->lng ?: 52.6780);
                 $hasTechCoords = ($this->liveLat && $this->liveLng) || ($tech->lat && $tech->lng);
-                $maxRadius = $this->searchRadiusKm > 0 ? $this->searchRadiusKm : (int) ($tech->operational_radius_km ?: 25);
+                $maxRadius = (int) ($tech->operational_radius_km ?: \Modules\FieldService\App\Models\FieldServiceSetting::get('default_technician_radius_km', 25));
 
                 if ($hasTechCoords) {
                     // Bounding box pre-filter around live GPS position (approx. 1 deg lat ~= 111km)
@@ -499,17 +500,6 @@ class MissionFeed extends Component
                     $query->where(function ($q) use ($tech) {
                         $q->where('city', $tech->city)
                           ->orWhereNull('city');
-                    });
-                }
-
-                $areaTerm = trim($this->areaSearch);
-                if ($areaTerm !== '') {
-                    $query->where(function ($q) use ($areaTerm) {
-                        $q->where('city', 'like', "%{$areaTerm}%")
-                          ->orWhere('district', 'like', "%{$areaTerm}%")
-                          ->orWhere('address', 'like', "%{$areaTerm}%")
-                          ->orWhere('order_number', 'like', "%{$areaTerm}%")
-                          ->orWhereHas('category', fn ($cat) => $cat->where('name', 'like', "%{$areaTerm}%"));
                     });
                 }
 
@@ -595,7 +585,7 @@ class MissionFeed extends Component
             'availableMissions'             => $availableMissions,
             'activeMission'                 => $activeMission,
             'previewOrder'                  => $previewOrder,
-            'activeRadiusKm'                => $tech ? ($this->searchRadiusKm > 0 ? $this->searchRadiusKm : (int) ($tech->operational_radius_km ?: 25)) : 25,
+            'activeRadiusKm'                => $tech ? (int) ($tech->operational_radius_km ?: \Modules\FieldService\App\Models\FieldServiceSetting::get('default_technician_radius_km', 25)) : 25,
             'technicianCancellationReasons' => ServiceOrder::technicianCancellationReasons(),
         ]);
     }

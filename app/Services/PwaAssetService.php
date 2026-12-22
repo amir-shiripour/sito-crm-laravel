@@ -32,7 +32,7 @@ class PwaAssetService
         $themeColor = $this->normalizeHexColor($settings['pwa_theme_color'] ?? null, '#4f46e5');
         $backgroundColor = $this->normalizeHexColor($settings['pwa_background_color'] ?? null, '#0f172a');
 
-        $enabled = ($settings['pwa_enabled'] ?? '1') !== '0';
+        $enabled = ($settings['pwa_enabled'] ?? '0') === '1';
         $promptEnabled = ($settings['pwa_install_prompt_enabled'] ?? '1') !== '0';
 
         $logoRelPath = trim((string) ($settings['pwa_icon'] ?? '')) ?: trim((string) ($settings['app_logo'] ?? ''));

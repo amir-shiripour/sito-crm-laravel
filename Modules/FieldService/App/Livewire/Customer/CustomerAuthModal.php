@@ -381,6 +381,14 @@ class CustomerAuthModal extends Component
 
     protected function finishLogin(Client $client)
     {
+        $sessionOrderId = session('fieldservice_active_order_id');
+        if ($sessionOrderId) {
+            $sessOrder = \Modules\FieldService\App\Models\ServiceOrder::find($sessionOrderId);
+            if (!$sessOrder || (int) $sessOrder->client_id !== (int) $client->id) {
+                session()->forget('fieldservice_active_order_id');
+            }
+        }
+
         $this->isOpen = false;
         $this->clearMessages();
         $this->dispatch('client-authenticated', [
@@ -393,6 +401,7 @@ class CustomerAuthModal extends Component
 
     public function logout()
     {
+        session()->forget('fieldservice_active_order_id');
         Auth::guard('client')->logout();
         $this->dispatch('client-logged-out');
         $this->dispatch('refresh-customer-header');

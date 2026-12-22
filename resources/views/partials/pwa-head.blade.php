@@ -205,4 +205,25 @@
             }
         })();
     </script>
+@else
+    <script>
+        (() => {
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations()
+                    .then((regs) => Promise.all(
+                        regs
+                            .filter((reg) => reg.active?.scriptURL?.includes('/sw.js') || reg.installing?.scriptURL?.includes('/sw.js') || reg.waiting?.scriptURL?.includes('/sw.js'))
+                            .map((reg) => reg.unregister())
+                    ))
+                    .catch(() => {});
+            }
+            if ('caches' in window) {
+                caches.keys()
+                    .then((keys) => Promise.all(
+                        keys.filter((key) => key.startsWith('ag-crm-static-')).map((key) => caches.delete(key))
+                    ))
+                    .catch(() => {});
+            }
+        })();
+    </script>
 @endif
