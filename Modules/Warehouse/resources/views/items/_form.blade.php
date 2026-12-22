@@ -30,14 +30,15 @@
     selectedSubId: '{{ $initialSubId }}',
     availableSubs: [],
 
-    brand: '{{ old('brand', $item->brand ?? '') }}',
-    brandCode: '{{ old('brand_code', $item->brand_code ?? '') }}',
-    itemType: '{{ old('item_type', $item->item_type ?? '') }}',
-    itemTypeCode: '{{ old('item_type_code', $item->item_type_code ?? '') }}',
-    modelSpec: '{{ old('model_spec', $item->model_spec ?? '') }}',
+    brand: {{ Js::from((string)old('brand', $item->brand ?? '')) }},
+    brandCode: {{ Js::from((string)old('brand_code', $item->brand_code ?? '')) }},
+    itemType: {{ Js::from((string)old('item_type', $item->item_type ?? '')) }},
+    itemTypeCode: {{ Js::from((string)old('item_type_code', $item->item_type_code ?? '')) }},
+    modelSpec: {{ Js::from((string)old('model_spec', $item->model_spec ?? '')) }},
+    previousSpec: '',
 
-    code: '{{ old('code', $item->code ?? '') }}',
-    name: '{{ old('name', $item->name ?? '') }}',
+    code: {{ Js::from((string)old('code', $item->code ?? '')) }},
+    name: {{ Js::from((string)old('name', $item->name ?? '')) }},
     codeManuallyEdited: {{ old('code') ? 'true' : ($item->exists ? 'true' : 'false') }},
     nameManuallyEdited: {{ old('name') ? 'true' : ($item->exists ? 'true' : 'false') }},
 
@@ -50,6 +51,79 @@
     init() {
         this.updateSubs();
         this.formatPrices();
+        this.previousSpec = this.normalizeSpecValue(this.modelSpec);
+
+        // In edit mode, unlock auto-sync when existing name/SKU already follows the standard formula
+        @if($item->exists && !old('code'))
+            if (this.normalizeDecimalCommas(this.normalizeDigits(this.code)).toUpperCase() === this.computeSku().toUpperCase()) {
+                this.codeManuallyEdited = false;
+            }
+        @endif
+        @if($item->exists && !old('name'))
+            if (this.normalizeDecimalCommas(this.name).trim() === this.computeName().trim()) {
+                this.nameManuallyEdited = false;
+            }
+        @endif
+    },
+
+    normalizeDigits(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+            .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    },
+
+    normalizeDecimalCommas(val) {
+        if (val === null || val === undefined) return '';
+        let out = String(val);
+        const re = /([0-9۰-۹٠-٩])[,،٫]([0-9۰-۹٠-٩])/;
+        while (re.test(out)) {
+            out = out.replace(re, '$1.$2');
+        }
+        return out;
+    },
+
+    normalizeSpecValue(val) {
+        if (val === null || val === undefined) return '';
+        let out = this.normalizeDecimalCommas(this.normalizeDigits(String(val).trim()));
+        if (!out || ['-', '--', '---', 'ندارد', 'خالی'].includes(out)) return '';
+        return out.replace(/(\d)\s*[xX×]\s*(\d)/g, '$1x$2').trim();
+    },
+
+    splitLabelAndCode(raw) {
+        const clean = String(raw || '').trim();
+        if (!clean) return { name: '', code: '', hadParenCode: false };
+        const m = clean.match(/^(.*?)\(([A-Za-z0-9_\-\s\.\/]+)\)\s*$/);
+        if (m && m[1].trim() !== '') {
+            return {
+                name: m[1].trim(),
+                code: m[2].replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
+                hadParenCode: true,
+            };
+        }
+        return { name: clean, code: '', hadParenCode: false };
+    },
+
+    escapeRegExp(str) {
+        return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    },
+
+    replaceSpecToken(text, oldSpec, newSpec, upperCase = false) {
+        if (!text || !oldSpec) return text;
+        const candidates = [oldSpec];
+        const commaVariant = oldSpec.replace(/\./g, ',');
+        if (commaVariant !== oldSpec) candidates.push(commaVariant);
+
+        let updated = String(text);
+        const replacement = upperCase ? newSpec.toUpperCase() : newSpec;
+        for (const token of candidates) {
+            const re = new RegExp(this.escapeRegExp(token), 'gi');
+            if (re.test(updated)) {
+                updated = updated.replace(re, replacement);
+                break;
+            }
+        }
+        return updated;
     },
 
     formatNumberWithCommas(val) {
@@ -92,23 +166,63 @@
     },
 
     onBrandInput() {
-        if (this.brand && !this.brandCode) {
-            const m = this.brand.match(/\((.*?)\)/);
-            if (m && m[1]) {
-                this.brandCode = m[1].trim().toUpperCase();
+        const parsed = this.splitLabelAndCode(this.brand);
+        if (parsed.hadParenCode) {
+            this.brand = parsed.name;
+            if (parsed.code) {
+                this.brandCode = parsed.code;
             }
         }
         this.autoGenerate();
     },
 
     onItemTypeInput() {
-        if (this.itemType && !this.itemTypeCode) {
+        const parsed = this.splitLabelAndCode(this.itemType);
+        if (parsed.hadParenCode) {
+            this.itemType = parsed.name;
+            if (parsed.code) {
+                this.itemTypeCode = parsed.code;
+            }
+        } else if (this.itemType && !this.itemTypeCode) {
             const clean = this.itemType.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
             if (clean && clean.length <= 10) {
                 this.itemTypeCode = clean;
             }
         }
         this.autoGenerate();
+    },
+
+    onSpecInput() {
+        const newSpec = this.normalizeSpecValue(this.modelSpec);
+        const oldSpec = this.previousSpec;
+
+        if (!this.codeManuallyEdited || !this.code) {
+            this.code = this.computeSku();
+        } else if (oldSpec && newSpec && oldSpec !== newSpec) {
+            this.code = this.replaceSpecToken(this.code, oldSpec, newSpec, true);
+        }
+
+        if (!this.nameManuallyEdited || !this.name) {
+            this.name = this.computeName();
+        } else if (oldSpec && newSpec && oldSpec !== newSpec) {
+            this.name = this.replaceSpecToken(this.name, oldSpec, newSpec, false);
+        }
+
+        // Also clean any decimal comma directly inside current code/name when user fixes a typo like 5,5x10 -> 5.5x10
+        if (newSpec) {
+            this.code = this.normalizeDecimalCommas(this.normalizeDigits(this.code));
+            this.name = this.normalizeDecimalCommas(this.name);
+        }
+
+        this.previousSpec = newSpec;
+    },
+
+    onSpecBlur() {
+        const cleaned = this.normalizeSpecValue(this.modelSpec);
+        if (this.modelSpec !== cleaned) {
+            this.modelSpec = cleaned;
+        }
+        this.onSpecInput();
     },
 
     computeSku() {
@@ -127,7 +241,7 @@
 
         const typeCode = (this.itemTypeCode || '').trim();
         const brandCode = (this.brandCode || '').trim();
-        const size = (this.modelSpec || '').replace(/\s*x\s*/gi, 'x').trim();
+        const size = this.normalizeSpecValue(this.modelSpec);
 
         const parts = [];
         if (catCode) parts.push(catCode);
@@ -149,13 +263,9 @@
             if (cat && cat.name) subcatName = cat.name.trim();
         }
 
-        let brandClean = (this.brand || '').trim();
-        if (brandClean.includes('(')) {
-            brandClean = brandClean.replace(/\(.*?\)/g, '').trim();
-        }
-
-        const typeName = (this.itemType || '').trim();
-        const size = (this.modelSpec || '').trim();
+        const brandClean = this.splitLabelAndCode(this.brand).name;
+        const typeName = this.splitLabelAndCode(this.itemType).name;
+        const size = this.normalizeSpecValue(this.modelSpec);
 
         const parts = [];
         if (subcatName) parts.push(subcatName);
@@ -307,7 +417,8 @@
                        id="model_spec"
                        list="specsList"
                        x-model="modelSpec"
-                       @input="autoGenerate()"
+                       @input="onSpecInput()"
+                       @blur="onSpecBlur()"
                        placeholder="مثال: 3.75x8.5"
                        class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3.5 py-2.5 text-sm placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-sans dir-ltr text-left">
                 <datalist id="specsList">

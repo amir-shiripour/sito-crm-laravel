@@ -174,6 +174,8 @@ class ItemController extends Controller
             }
         }
 
+        $this->normalizeItemPayload($request);
+
         $validated = $request->validate([
             'system_code' => 'required|string|max:60|unique:warehouse_items,system_code',
             'code' => 'required|string|max:100|unique:warehouse_items,code',
@@ -439,6 +441,8 @@ class ItemController extends Controller
             }
         }
 
+        $this->normalizeItemPayload($request);
+
         $validated = $request->validate([
             'code' => 'required|string|max:100|unique:warehouse_items,code,' . $item->id,
             'name' => 'required|string|max:255',
@@ -612,15 +616,29 @@ class ItemController extends Controller
 
     protected function getPresetBrands(): array
     {
-        $dbBrands = WarehouseItem::whereNotNull('brand')
+        $map = [];
+
+        $dbRows = WarehouseItem::whereNotNull('brand')
             ->where('brand', '!=', '')
             ->where('brand', '!=', '-')
             ->select('brand', 'brand_code')
             ->distinct()
             ->orderBy('brand')
-            ->get()
-            ->map(fn($row) => $row->brand_code ? "{$row->brand}({$row->brand_code})" : $row->brand)
-            ->all();
+            ->get();
+
+        foreach ($dbRows as $row) {
+            $parsed = $this->codeService->extractLabelAndCode($row->brand);
+            $name = $parsed['name'];
+            if (!$name) {
+                continue;
+            }
+            $code = trim((string)$row->brand_code) ?: $parsed['code'];
+            $label = $this->formatPresetLabel($name, $code);
+            $key = mb_strtolower($name);
+            if (!isset($map[$key])) {
+                $map[$key] = $label;
+            }
+        }
 
         $defaults = [
             'بگو(BEGO)',
@@ -641,20 +659,46 @@ class ItemController extends Controller
             'زیمر(ZIMMER)',
         ];
 
-        return array_values(array_unique(array_merge($dbBrands, $defaults)));
+        foreach ($defaults as $default) {
+            $parsed = $this->codeService->extractLabelAndCode($default);
+            $name = $parsed['name'];
+            if (!$name) {
+                continue;
+            }
+            $key = mb_strtolower($name);
+            if (!isset($map[$key])) {
+                $map[$key] = $this->formatPresetLabel($name, $parsed['code']);
+            }
+        }
+
+        return array_values($map);
     }
 
     protected function getPresetTypes(): array
     {
-        $dbTypes = WarehouseItem::whereNotNull('item_type')
+        $map = [];
+
+        $dbRows = WarehouseItem::whereNotNull('item_type')
             ->where('item_type', '!=', '')
             ->where('item_type', '!=', '-')
             ->select('item_type', 'item_type_code')
             ->distinct()
             ->orderBy('item_type')
-            ->get()
-            ->map(fn($row) => $row->item_type_code ? "{$row->item_type}({$row->item_type_code})" : $row->item_type)
-            ->all();
+            ->get();
+
+        foreach ($dbRows as $row) {
+            $parsed = $this->codeService->extractLabelAndCode($row->item_type);
+            $name = $parsed['name'];
+            if (!$name) {
+                continue;
+            }
+            $code = trim((string)$row->item_type_code) ?: $parsed['code'];
+            $label = $this->formatPresetLabel($name, $code);
+            $key = mb_strtolower($name);
+            if (!isset($map[$key])) {
+                $map[$key] = $label;
+            }
+        }
 
         $defaults = [
             'RS PRO',
@@ -673,7 +717,107 @@ class ItemController extends Controller
             'Submerged',
         ];
 
-        return array_values(array_unique(array_merge($dbTypes, $defaults)));
+        foreach ($defaults as $default) {
+            $parsed = $this->codeService->extractLabelAndCode($default);
+            $name = $parsed['name'];
+            if (!$name) {
+                continue;
+            }
+            $key = mb_strtolower($name);
+            if (!isset($map[$key])) {
+                $map[$key] = $this->formatPresetLabel($name, $parsed['code']);
+            }
+        }
+
+        return array_values($map);
+    }
+
+    /**
+     * Format datalist suggestion cleanly without redundant suffixes like "R(R)" or "BIOX(BIOX)".
+     */
+    protected function formatPresetLabel(string $name, ?string $code): string
+    {
+        $cleanCode = strtoupper(trim((string)$code));
+        if ($cleanCode === '') {
+            return $name;
+        }
+
+        $condensedName = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $name));
+        if ($condensedName !== '' && $condensedName === $cleanCode && preg_match('/^[A-Za-z0-9_\-\s\.\/]+$/', $name)) {
+            return $name;
+        }
+
+        return "{$name}({$cleanCode})";
+    }
+
+    /**
+     * Normalize brand, item_type, model_spec, code, and name before validation & persistence.
+     */
+    protected function normalizeItemPayload(Request $request): void
+    {
+        $replacements = [];
+        $updates = [];
+
+        if ($request->has('brand') && !is_null($request->input('brand'))) {
+            $rawBrand = trim((string)$request->input('brand'));
+            if ($rawBrand !== '') {
+                $parsedBrand = $this->codeService->extractLabelAndCode($rawBrand);
+                if ($parsedBrand['name'] !== null) {
+                    $updates['brand'] = $parsedBrand['name'];
+                    if ($parsedBrand['name'] !== $rawBrand) {
+                        $replacements[$rawBrand] = $parsedBrand['name'];
+                    }
+                    if (trim((string)$request->input('brand_code', '')) === '' && !empty($parsedBrand['code'])) {
+                        $updates['brand_code'] = $parsedBrand['code'];
+                    }
+                }
+            }
+        }
+
+        if ($request->has('item_type') && !is_null($request->input('item_type'))) {
+            $rawType = trim((string)$request->input('item_type'));
+            if ($rawType !== '') {
+                $parsedType = $this->codeService->extractLabelAndCode($rawType);
+                if ($parsedType['name'] !== null) {
+                    $updates['item_type'] = $parsedType['name'];
+                    if ($parsedType['name'] !== $rawType) {
+                        $replacements[$rawType] = $parsedType['name'];
+                    }
+                    if (trim((string)$request->input('item_type_code', '')) === '' && !empty($parsedType['code'])) {
+                        $updates['item_type_code'] = $parsedType['code'];
+                    }
+                }
+            }
+        }
+
+        if ($request->has('model_spec') && !is_null($request->input('model_spec'))) {
+            $updates['model_spec'] = $this->codeService->normalizeSpec((string)$request->input('model_spec'));
+        }
+
+        if ($request->has('code') && !is_null($request->input('code'))) {
+            $rawCode = trim((string)$request->input('code'));
+            if ($rawCode !== '') {
+                $cleanCode = $this->codeService->normalizeDecimalCommas($this->codeService->normalizeDigits($rawCode));
+                $updates['code'] = trim($cleanCode);
+            }
+        }
+
+        if ($request->has('name') && !is_null($request->input('name'))) {
+            $rawName = trim((string)$request->input('name'));
+            if ($rawName !== '') {
+                $cleanName = $rawName;
+                foreach ($replacements as $from => $to) {
+                    $cleanName = str_replace($from, $to, $cleanName);
+                }
+                $cleanName = $this->codeService->normalizeDecimalCommas($cleanName);
+                $cleanName = trim((string)preg_replace('/\s+/u', ' ', $cleanName));
+                $updates['name'] = $cleanName;
+            }
+        }
+
+        if (!empty($updates)) {
+            $request->merge($updates);
+        }
     }
 
     protected function getPresetSpecs(): array

@@ -195,8 +195,39 @@ class WarehouseCodeService
     }
 
     /**
+     * Convert Persian/Arabic digits to Western ASCII digits.
+     */
+    public function normalizeDigits(?string $text): string
+    {
+        if ($text === null) {
+            return '';
+        }
+
+        return strtr($text, [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ]);
+    }
+
+    /**
+     * Replace decimal commas/separators strictly between digits (e.g. "5,5x10" -> "5.5x10", "۵،۵" -> "۵.۵").
+     */
+    public function normalizeDecimalCommas(?string $text): string
+    {
+        if ($text === null || $text === '') {
+            return '';
+        }
+
+        return (string)preg_replace('/(?<=[0-9۰-۹٠-٩])[,،٫](?=[0-9۰-۹٠-٩])/u', '.', $text);
+    }
+
+    /**
      * Normalize dimension/size/color spec:
      * - Trims & normalizes Persian/Arabic characters
+     * - Converts Persian/Arabic digits to ASCII digits
+     * - Converts decimal commas between digits to dot: "5,5x10" / "۵،۵x۱۰" -> "5.5x10"
      * - Treats '-', '--', '---', 'ندارد' as null
      * - Collapses spaces around 'x' / '×' between numbers: "4.1 x 11.5" -> "4.1x11.5"
      */
@@ -207,6 +238,7 @@ class WarehouseCodeService
             return null;
         }
 
+        $clean = $this->normalizeDecimalCommas($this->normalizeDigits($clean));
         $clean = (string)preg_replace('/(?<=\d)\s*[xX×]\s*(?=\d)/u', 'x', $clean);
         return trim($clean);
     }

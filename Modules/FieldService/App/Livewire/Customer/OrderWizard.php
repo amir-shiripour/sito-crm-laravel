@@ -141,6 +141,8 @@ class OrderWizard extends Component
             $this->address = $activeOrder->address ?: '';
             $this->location_name = $activeOrder->address ?: '';
             session(['fieldservice_active_order_id' => $activeOrder->id]);
+        } elseif ($sessionOrderId) {
+            session()->forget('fieldservice_active_order_id');
         }
     }
 
@@ -635,7 +637,7 @@ class OrderWizard extends Component
     {
         $this->syncAuthUser();
 
-        if ($this->clientId && $this->step < 4) {
+        if ($this->clientId) {
             $activeOrder = ServiceOrder::resolveActiveForClient($this->clientId);
             if ($activeOrder) {
                 $this->createdOrderId = $activeOrder->id;
@@ -659,6 +661,13 @@ class OrderWizard extends Component
                         'avatar_url' => $activeOrder->technician->resolveAvatarUrl(),
                     ] : null,
                 ]);
+            } else {
+                session()->forget('fieldservice_active_order_id');
+                if ($this->step === 4) {
+                    $this->createdOrderId = null;
+                    $this->step = 1;
+                    $this->dispatch('order-step-changed', step: 1);
+                }
             }
         }
     }
@@ -669,6 +678,8 @@ class OrderWizard extends Component
         $this->clientId = null;
         $this->customer_name = '';
         $this->customer_phone = '';
+        $this->createdOrderId = null;
+        $this->step = 1;
         session()->forget('fieldservice_active_order_id');
     }
 

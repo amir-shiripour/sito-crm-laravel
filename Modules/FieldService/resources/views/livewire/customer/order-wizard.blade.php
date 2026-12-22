@@ -448,17 +448,7 @@
 
                 {{-- Editable Full Address Field --}}
                 <div>
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                        <label class="text-[11px] font-medium text-slate-600 dark:text-slate-300">آدرس کامل</label>
-                        <button type="button" wire:click="editMapLocation"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium transition active:scale-[0.98] cursor-pointer">
-                            <svg class="w-3.5 h-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
-                                <circle cx="12" cy="10" r="3"></circle>
-                            </svg>
-                            <span>ویرایش موقعیت</span>
-                        </button>
-                    </div>
+                    <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1.5">آدرس کامل</label>
                     <input type="text" wire:model="address" placeholder="آدرس دقیق محل را وارد یا ویرایش کنید..."
                            class="w-full h-11 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans">
                     @error('address') <span class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 block">{{ $message }}</span> @enderror
@@ -619,42 +609,10 @@
         @endif
 
         {{-- ===================================================================== --}}
-        {{-- STEP 4: LIVE TRACKING & RADAR                                         --}}
+        {{-- STEP 4: LIVE TRACKING & RADAR (COMPACT, FLAT, MINIMAL)                --}}
         {{-- ===================================================================== --}}
         @if($step === 4 && $createdOrderId)
-        <div class="space-y-3">
-            <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                <div class="flex items-center gap-2">
-                    <button type="button" @click="$dispatch('collapse-sheet')"
-                            class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition">
-                        <span>مشاهده نقشه</span>
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                    </button>
-                    <span class="text-slate-300 dark:text-slate-700">|</span>
-                    <span class="text-xs text-slate-600 dark:text-slate-300">رهگیری زنده</span>
-                </div>
-                @php
-                    $trackedOrder = \Modules\FieldService\App\Models\ServiceOrder::find($createdOrderId);
-                    $isOpen = $trackedOrder && $trackedOrder->isActive();
-                @endphp
-                @if(!$isOpen)
-                    <button type="button" wire:click="startNewOrder"
-                            class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
-                        + درخواست جدید
-                    </button>
-                @else
-                    <span class="text-[11px] font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                        <span class="relative flex h-2 w-2 shrink-0">
-                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                            <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                        </span>
-                        <span>سفارش باز</span>
-                    </span>
-                @endif
-            </div>
-
-            @livewire('fieldservice::live-tracking', ['orderId' => $createdOrderId], key('tracking-'.$createdOrderId))
-        </div>
+        @livewire('fieldservice::live-tracking', ['orderId' => $createdOrderId], key('tracking-'.$createdOrderId))
         @endif
     @endif
 </div>

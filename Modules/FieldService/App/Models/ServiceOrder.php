@@ -143,9 +143,17 @@ class ServiceOrder extends Model
 
     public static function resolveActiveForClient(?int $clientId = null, ?int $sessionOrderId = null, ?int $queryOrderId = null): ?self
     {
+        $belongsToCaller = static function (self $order) use ($clientId): bool {
+            if ($clientId) {
+                return $order->client_id !== null && (int) $order->client_id === (int) $clientId;
+            }
+
+            return $order->client_id === null;
+        };
+
         if ($queryOrderId) {
             $order = self::with(['technician', 'category', 'invoice.items'])->find($queryOrderId);
-            if ($order && $order->isActive()) {
+            if ($order && $order->isActive() && $belongsToCaller($order)) {
                 return $order;
             }
         }
@@ -163,7 +171,7 @@ class ServiceOrder extends Model
 
         if ($sessionOrderId) {
             $order = self::with(['technician', 'category', 'invoice.items'])->find($sessionOrderId);
-            if ($order && $order->isActive()) {
+            if ($order && $order->isActive() && $belongsToCaller($order)) {
                 return $order;
             }
         }

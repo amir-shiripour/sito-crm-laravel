@@ -287,193 +287,87 @@
     @endif
 
     {{-- ========================================================================= --}}
-    {{-- 3. INCOMING DISPATCH FEED (AVAILABLE JOBS WHEN NO ACTIVE MISSION)         --}}
+    {{-- 3. INCOMING DISPATCH FEED (FLAT, MINIMAL, COORDINATED WITH CUSTOMER UI)   --}}
     {{-- ========================================================================= --}}
     @if($tech && !$activeMission && $tech->is_online)
-    <div class="space-y-3">
-        {{-- Live GPS Area & Radius Filter --}}
-        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
-                    <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
-                        {{ $liveAreaName ? "منطقه فعلی: {$liveAreaName}" : 'جستجو بر اساس موقعیت لحظه‌ای' }}
-                    </span>
+    <div>
+        @if($availableMissions->isEmpty())
+            {{-- Waiting State: Matches Customer Step 4 Compact Calm Style --}}
+            <div class="space-y-3.5 py-1" role="status" aria-live="polite">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
+                        در انتظار سفارش جدید
+                    </h2>
                 </div>
-                <select wire:model.live="searchRadiusKm"
-                        class="text-[11px] font-bold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-2.5 py-1 focus:outline-none focus:border-indigo-500 shrink-0">
-                    <option value="0">شعاع پیش‌فرض ({{ $tech->operational_radius_km ?: 25 }} ک‌م)</option>
-                    <option value="5">تا ۵ کیلومتر</option>
-                    <option value="10">تا ۱۰ کیلومتر</option>
-                    <option value="25">تا ۲۵ کیلومتر</option>
-                    <option value="50">تا ۵۰ کیلومتر</option>
-                </select>
+                <div class="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
+                    <div class="search-progress-segment absolute inset-y-0 right-0 rounded-full bg-indigo-600 dark:bg-indigo-500"></div>
+                </div>
             </div>
-            <div class="relative">
-                <input type="text"
-                       wire:model.live.debounce.300ms="areaSearch"
-                       placeholder="جستجوی محله، خیابان، خدمت یا شماره سفارش..."
-                       class="w-full text-xs rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 pr-8 pl-3 py-2 focus:outline-none focus:border-indigo-500">
-                <svg class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
-            </div>
-        </div>
+        @else
+            <div class="space-y-3">
+                @foreach($availableMissions as $m)
+                <div id="mission-card-{{ $m->id }}"
+                     wire:key="mission-card-item-{{ $m->id }}"
+                     wire:click="focusMission({{ $m->id }})"
+                     class="p-3.5 rounded-2xl border cursor-pointer transition-colors space-y-2.5 {{ $previewOrderId === $m->id ? 'bg-indigo-50/40 dark:bg-indigo-500/10 border-indigo-500 dark:border-indigo-400' : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/60 hover:border-indigo-300 dark:hover:border-indigo-500/50' }}">
 
-        <div class="space-y-2.5">
-            @forelse($availableMissions as $m)
-            <div id="mission-card-{{ $m->id }}"
-                 wire:key="mission-card-item-{{ $m->id }}"
-                 wire:click="focusMission({{ $m->id }})"
-                 class="p-4 rounded-3xl cursor-pointer transition-all duration-200 shadow-xs space-y-3 border {{ $previewOrderId === $m->id ? 'bg-indigo-50/70 dark:bg-slate-800 border-indigo-500 ring-2 ring-indigo-500/20' : 'bg-white dark:bg-slate-900/90 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/60' }}">
-                
-                <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-2">
-                            <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                                </svg>
-                            </div>
-                            <span class="font-bold text-slate-800 dark:text-white text-xs sm:text-sm truncate">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="font-bold text-slate-900 dark:text-white text-sm truncate">
                                 {{ $m->category?->name ?: ($m->appliance_brand_model ?: 'سرویس فنی') }}
                             </span>
                             @if($m->priority === 'emergency' || $m->is_emergency)
-                            <span class="px-2 py-0.5 rounded-full text-[9px] bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 font-bold shrink-0">
+                            <span class="text-[10px] px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold shrink-0">
                                 فوری
                             </span>
                             @endif
                         </div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 truncate">
-                            <svg class="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                            <span>{{ $m->city }}، {{ $m->district ?: 'مرکز شهر' }}</span>
-                            @if($m->distance_km !== null)
-                            <span class="text-slate-400">•</span>
-                            <span class="text-indigo-600 dark:text-indigo-400 font-bold">فاصله: {{ $m->distance_km }} کیلومتر</span>
-                            @endif
+
+                        @if($m->distance_km !== null)
+                        <span class="text-xs font-bold text-indigo-600 dark:text-indigo-300 shrink-0 font-sans">
+                            {{ $m->distance_km }} کیلومتر
+                        </span>
+                        @endif
+                    </div>
+
+                    <div class="space-y-1 text-right text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <div>
+                            <span class="font-bold text-slate-700 dark:text-slate-200">آدرس :</span>
+                            <span>{{ $m->address ?: ($m->district ? $m->city . '، ' . $m->district : $m->city) }}</span>
                         </div>
+                        @if($m->problem_description)
+                        <div>
+                            <span class="font-bold text-slate-700 dark:text-slate-200">شرح مشکل :</span>
+                            <span>{{ $m->problem_description }}</span>
+                        </div>
+                        @endif
                     </div>
 
-                    {{-- Order ID Badge --}}
-                    <div class="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold shrink-0">
-                        #{{ $m->order_number }}
-                    </div>
-                </div>
-
-                @if($m->problem_description)
-                <p class="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed truncate bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                    <span class="text-slate-500 dark:text-slate-400 font-bold">شرح:</span> {{ $m->problem_description }}
-                </p>
-                @endif
-
-                {{-- Action Row: Details & Location Focus, Dismiss, and Accept --}}
-                <div class="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-2" @click.stop>
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" wire:click="focusMission({{ $m->id }})"
-                                class="py-2 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-600/20 hover:bg-indigo-100 dark:hover:bg-indigo-600/35 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-[11px] font-bold transition flex items-center gap-1.5 active:scale-95">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" x2="9" y1="3" y2="18"/><line x1="15" x2="15" y1="6" y2="21"/></svg>
-                            <span>موقعیت و جزئیات</span>
+                    <div class="flex items-center gap-2 pt-1" @click.stop>
+                        <button type="button" wire:click="acceptMission({{ $m->id }})"
+                                class="flex-1 h-10 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-xs rounded-xl transition flex items-center justify-center">
+                            قبول سفارش
+                        </button>
+                        <button type="button"
+                                wire:click="focusMission({{ $m->id }})"
+                                @click="if (window.innerWidth < 1024) sheetExpanded = false;"
+                                class="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shrink-0">
+                            نقشه
                         </button>
                         <button type="button" wire:click="dismissOrder({{ $m->id }})"
-                                class="py-2 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 border border-slate-200 dark:border-slate-700/60 text-[11px] font-bold transition">
-                            رد کردن
+                                class="h-10 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-bold transition shrink-0">
+                            رد
                         </button>
                     </div>
-
-                    <button type="button" wire:click="acceptMission({{ $m->id }})" 
-                            class="py-2 px-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                        <span>قبول ماموریت</span>
-                    </button>
                 </div>
+                @endforeach
             </div>
-            @empty
-            <div class="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-center space-y-2">
-                <div class="w-10 h-10 mx-auto rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center animate-pulse">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
-                </div>
-                <div class="text-xs font-bold text-slate-800 dark:text-white">در انتظار سفارش جدید...</div>
-            </div>
-            @endforelse
-        </div>
+        @endif
     </div>
     @endif
 
     {{-- ========================================================================= --}}
-    {{-- 4. ORDER DETAILS PREVIEW MODAL (بررسی کامل سفارش قبل از قبول)            --}}
-    {{-- ========================================================================= --}}
-    @if($previewOrder)
-    <div class="fixed inset-0 z-50 bg-slate-950/70 dark:bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4 font-sans select-none">
-        <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl">
-            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-xs font-bold text-slate-800 dark:text-white">بررسی درخواست #{{ $previewOrder->order_number }}</h3>
-                        <div class="text-[10px] text-slate-500 dark:text-slate-400">{{ $previewOrder->category?->name }} • {{ $previewOrder->city }}</div>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-2">
-                    @if($previewOrder->lat && $previewOrder->lng)
-                    <button type="button" @click="$dispatch('focus-mission-on-map', { orderId: {{ $previewOrder->id }}, lat: {{ (float)$previewOrder->lat }}, lng: {{ (float)$previewOrder->lng }}, title: '{{ $previewOrder->category?->name ?: 'سفارش' }}' })"
-                            class="py-1 px-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-600/20 hover:bg-indigo-100 dark:hover:bg-indigo-600/35 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-[10px] font-bold flex items-center gap-1.5 transition">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                        <span>زوم روی نقشه</span>
-                    </button>
-                    @endif
-                    <button type="button" wire:click="closeOrderDetails" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-xs">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="6" y1="6" y2="18"></line><line x1="6" x2="18" y1="6" y2="18"></line></svg>
-                    </button>
-                </div>
-            </div>
-
-            <div class="space-y-2.5 text-[11px]">
-                <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                    <div class="text-slate-500 dark:text-slate-400 font-bold">شرح عیب یا تقاضای کارفرما:</div>
-                    <div class="text-slate-800 dark:text-white leading-relaxed">{{ $previewOrder->problem_description ?: 'توضیحات ثبت نشده است.' }}</div>
-                </div>
-
-                <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-start gap-2">
-                    <svg class="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-slate-500 dark:text-slate-400 font-bold">نشانی تقریبی خدمت:</div>
-                        <div class="text-slate-800 dark:text-white mt-0.5">{{ $previewOrder->address ?: "استان مازندران، {$previewOrder->city}" }}</div>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2">
-                    @if($previewOrder->preferred_time)
-                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                        <span class="text-slate-500 dark:text-slate-400">زمان ترجیحی:</span>
-                        <span class="font-bold text-indigo-600 dark:text-indigo-300">{{ $previewOrder->preferred_time }}</span>
-                    </div>
-                    @endif
-
-                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                        <span class="text-slate-500 dark:text-slate-400">ایاب و ذهاب:</span>
-                        <span class="font-bold text-emerald-600 dark:text-emerald-400">۶۰,۰۰۰ تومان</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <button type="button" wire:click="dismissOrder({{ $previewOrder->id }})" class="w-1/3 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 font-bold text-xs rounded-xl transition">
-                    رد سفارش
-                </button>
-                <button type="button" wire:click="acceptMission({{ $previewOrder->id }})" class="w-2/3 py-2.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                    <span>قبول و حرکت به سمت آدرس</span>
-                </button>
-            </div>
-        </div>
-    </div>
-    @endif
-
-    {{-- ========================================================================= --}}
-    {{-- 5. ASSISTANT TECHNICIAN MODAL (درخواست نصاب کمکی)                         --}}
+    {{-- 4. ASSISTANT TECHNICIAN MODAL (درخواست نصاب کمکی)                         --}}
     {{-- ========================================================================= --}}
     @if($showBackupModal)
     <div class="fixed inset-0 z-50 bg-slate-950/70 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 font-sans select-none">

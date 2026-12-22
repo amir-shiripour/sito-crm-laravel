@@ -33,10 +33,7 @@ class CustomerPortalController extends Controller
         if ($activeOrder) {
             session(['fieldservice_active_order_id' => $activeOrder->id]);
         } elseif ($sessionOrderId) {
-            $sessOrder = ServiceOrder::find($sessionOrderId);
-            if (!$sessOrder || !$sessOrder->isActive()) {
-                session()->forget('fieldservice_active_order_id');
-            }
+            session()->forget('fieldservice_active_order_id');
         }
 
         $appLogoUrl = FieldServiceSetting::getAppLogoUrl();
