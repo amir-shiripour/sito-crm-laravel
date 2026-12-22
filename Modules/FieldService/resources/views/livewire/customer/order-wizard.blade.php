@@ -552,32 +552,14 @@
                 </div>
             </div>
 
-            {{-- Clean Heading + Quiet Step Dash Indicator (Matches Step 1) --}}
-            <div class="pt-7 pb-6 space-y-3">
+            {{-- Quiet Step Dash Indicator + Selected Service Summary --}}
+            <div class="pt-7 space-y-5">
                 <div class="flex items-center gap-1.5" aria-label="پیشرفت مراحل">
                     @for($i = 1; $i <= $totalSubSteps; $i++)
                         <span class="h-1 w-6 rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all"></span>
                     @endfor
                 </div>
 
-                <div class="space-y-1">
-                    <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        شرح مشکل
-                    </h1>
-                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                        توضیحات درخواست خود را بنویسید و ثبت کنید
-                    </p>
-                </div>
-            </div>
-
-            {{-- Problem Description & Selected Service --}}
-            <div class="space-y-6">
-                <div>
-                    <textarea wire:model="problem_description" rows="5" placeholder="مشکل یا توضیحات درخواست خود را بنویسید..."
-                              class="w-full p-4 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans leading-relaxed"></textarea>
-                </div>
-
-                {{-- Selected Service Summary (Flat Row Matching Step 1) --}}
                 @if($selectedCategory)
                 <div class="flex items-center gap-3.5 py-4 border-t border-b border-slate-100 dark:border-slate-800/80">
                     <span class="text-2xl leading-none shrink-0 w-8 text-center">{{ $selectedCategory->icon ?: '🛠️' }}</span>
@@ -595,6 +577,23 @@
                     </div>
                 </div>
                 @endif
+            </div>
+
+            {{-- Problem Description Section --}}
+            <div class="pt-6 space-y-4">
+                <div class="space-y-1">
+                    <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                        شرح مشکل
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                        توضیحات درخواست خود را بنویسید و ثبت کنید
+                    </p>
+                </div>
+
+                <div>
+                    <textarea wire:model="problem_description" rows="5" placeholder="مشکل یا توضیحات درخواست خود را بنویسید..."
+                              class="w-full p-4 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans leading-relaxed"></textarea>
+                </div>
             </div>
 
             {{-- Bottom Action Row: Pinned to Bottom (Submit right + Previous Step left) --}}
