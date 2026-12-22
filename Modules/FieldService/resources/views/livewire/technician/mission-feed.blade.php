@@ -349,8 +349,8 @@
                             قبول سفارش
                         </button>
                         <button type="button"
-                                wire:click="focusMission({{ $m->id }})"
-                                @click="if (window.innerWidth < 1024) sheetExpanded = false;"
+                                wire:click="$set('previewOrderId', {{ $m->id }})"
+                                @click="$dispatch('focus-mission-on-map', { orderId: {{ $m->id }}, lat: {{ (float) $m->lat }}, lng: {{ (float) $m->lng }}, title: @js($m->category?->name ?: 'سفارش') })"
                                 class="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shrink-0">
                             نقشه
                         </button>
