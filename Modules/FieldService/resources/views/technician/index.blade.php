@@ -287,6 +287,8 @@
                 activeMissionCustomerPhone: '',
                 activeMissionCustomerName: '',
                 availableMissionsCount: availableMissions ? availableMissions.length : 0,
+                previewRouteInfo: null,
+                _focusRouteToken: 0,
 
                 // Touch swipe coordinates for peek sheet
                 touchStartY: 0,
@@ -575,8 +577,11 @@
                     });
 
                     window.addEventListener('focus-mission-on-map', (e) => {
-                        if (e.detail?.lat && e.detail?.lng) {
-                            this.focusOnMission(e.detail.orderId, e.detail.lat, e.detail.lng, e.detail.title || 'سفارش');
+                        const d = (Array.isArray(e.detail) ? e.detail[0] : (e.detail?.[0] || e.detail)) || {};
+                        const lat = parseFloat(d.lat);
+                        const lng = parseFloat(d.lng);
+                        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                            this.focusOnMission(d.orderId, lat, lng, d.title || 'سفارش');
                         }
                     });
 
@@ -585,9 +590,10 @@
                     });
 
                     window.addEventListener('mission-card-selected', (e) => {
+                        const d = (Array.isArray(e.detail) ? e.detail[0] : (e.detail?.[0] || e.detail)) || {};
                         this.sheetExpanded = true;
                         setTimeout(() => {
-                            const card = document.getElementById('mission-card-' + e.detail?.orderId);
+                            const card = document.getElementById('mission-card-' + d.orderId);
                             if (card) {
                                 card.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             }
@@ -595,7 +601,8 @@
                     });
 
                     window.addEventListener('mission-dismissed-from-map', (e) => {
-                        const orderId = e.detail?.orderId;
+                        const d = (Array.isArray(e.detail) ? e.detail[0] : (e.detail?.[0] || e.detail)) || {};
+                        const orderId = d.orderId;
                         if (orderId && rawMissionMarkersMap[orderId]) {
                             rawMissionsLayer.removeLayer(rawMissionMarkersMap[orderId]);
                             delete rawMissionMarkersMap[orderId];
@@ -604,7 +611,8 @@
                     });
 
                     window.addEventListener('mission-removed-from-map', (e) => {
-                        const orderId = e.detail?.orderId;
+                        const d = (Array.isArray(e.detail) ? e.detail[0] : (e.detail?.[0] || e.detail)) || {};
+                        const orderId = d.orderId;
                         if (orderId && rawMissionMarkersMap[orderId]) {
                             rawMissionsLayer.removeLayer(rawMissionMarkersMap[orderId]);
                             delete rawMissionMarkersMap[orderId];
@@ -1147,16 +1155,20 @@
                     });
                 },
 
-                focusOnMission(orderId, lat, lng, title) {
+                async focusOnMission(orderId, lat, lng, title) {
                     if (!rawTechMap) return;
+                    const pLat = parseFloat(lat);
+                    const pLng = parseFloat(lng);
+                    if (!Number.isFinite(pLat) || !Number.isFinite(pLng) || pLat === 0 || pLng === 0) return;
 
                     this.clearMissionFocus();
+                    const reqToken = ++this._focusRouteToken;
 
                     if (!rawMissionMarkersMap[orderId] && rawMissionsLayer) {
                         this.addOrUpdateMissionMarker({
                             id: orderId,
-                            lat: lat,
-                            lng: lng,
+                            lat: pLat,
+                            lng: pLng,
                             category_name: title,
                             order_number: orderId,
                             is_emergency: false,
@@ -1166,29 +1178,80 @@
                     const techLat = (this.technician && this.technician.lat) ? parseFloat(this.technician.lat) : 36.5444;
                     const techLng = (this.technician && this.technician.lng) ? parseFloat(this.technician.lng) : 52.6780;
                     this.followGps = false;
-                    rawPreviewRouteLine = L.polyline([[techLat, techLng], [lat, lng]], {
-                        color: '#4f46e5',
-                        weight: 2.5,
-                        opacity: 0.75,
-                        dashArray: '5, 7',
-                    }).addTo(rawTechMap);
-
-                    this.fitBoundsInVisibleArea(L.latLngBounds([[techLat, techLng], [lat, lng]]), 15);
 
                     const pulseIcon = L.divIcon({
                         className: 'focus-job-pulse',
                         html: `
                             <div style="position: relative; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; pointer-events: none;">
-                                <div class="tech-radar-ring" style="width: 48px; height: 48px; border-color: #6366f1; background: rgba(99, 102, 241, 0.2);"></div>
+                                <div class="tech-radar-ring" style="width: 48px; height: 48px; border-color: #4f46e5; background: rgba(79, 70, 229, 0.16);"></div>
                             </div>
                         `,
                         iconSize: [48, 48],
                         iconAnchor: [24, 24],
                     });
-                    rawFocusRingLayer = L.marker([lat, lng], { icon: pulseIcon, interactive: false }).addTo(rawTechMap);
+                    rawFocusRingLayer = L.marker([pLat, pLng], { icon: pulseIcon, interactive: false }).addTo(rawTechMap);
+
+                    let routeCoords = [[techLat, techLng], [pLat, pLng]];
+                    let distKm = this.calculateHaversineDistance(techLat, techLng, pLat, pLng);
+                    let etaMin = this.calculateETA(distKm);
+                    let hasTraffic = false;
+
+                    this.previewRouteInfo = {
+                        loading: true,
+                        distanceKm: distKm,
+                        etaMinutes: etaMin,
+                        hasTraffic: false,
+                    };
+
+                    try {
+                        const url = `{{ route('fieldservice.api.route') }}?origin_lat=${techLat}&origin_lng=${techLng}&dest_lat=${pLat}&dest_lng=${pLng}`;
+                        const res = await fetch(url);
+                        if (res.ok && reqToken === this._focusRouteToken) {
+                            const data = await res.json();
+                            if (Array.isArray(data.coordinates) && data.coordinates.length > 1) {
+                                routeCoords = data.coordinates;
+                            }
+                            if (data.distance_km !== undefined && data.distance_km !== null) {
+                                distKm = data.distance_km;
+                            }
+                            if (data.eta_minutes !== undefined && data.eta_minutes !== null) {
+                                etaMin = data.eta_minutes;
+                            }
+                            hasTraffic = !!data.has_traffic;
+                        }
+                    } catch (e) {}
+
+                    if (reqToken !== this._focusRouteToken) return;
+
+                    if (rawPreviewRouteLine) {
+                        try { rawTechMap.removeLayer(rawPreviewRouteLine); } catch (e) {}
+                    }
+
+                    rawPreviewRouteLine = L.polyline(routeCoords, {
+                        color: '#4f46e5',
+                        weight: 4.5,
+                        opacity: 0.92,
+                        lineCap: 'round',
+                        lineJoin: 'round',
+                    }).addTo(rawTechMap);
+
+                    this.previewRouteInfo = {
+                        loading: false,
+                        distanceKm: distKm,
+                        etaMinutes: etaMin,
+                        hasTraffic: hasTraffic,
+                    };
+
+                    try {
+                        this.fitBoundsInVisibleArea(L.latLngBounds(routeCoords), 16);
+                    } catch (e) {
+                        this.focusOnVisibleCenter(pLat, pLng, 16);
+                    }
                 },
 
                 clearMissionFocus() {
+                    this._focusRouteToken++;
+                    this.previewRouteInfo = null;
                     if (!rawTechMap) return;
                     if (rawPreviewRouteLine) {
                         rawTechMap.removeLayer(rawPreviewRouteLine);
@@ -1504,6 +1567,33 @@
                 <svg class="w-3.5 h-3.5 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
             </button>
             @endif
+        </div>
+    </div>
+
+    {{-- ========================================================================= --}}
+    {{-- 2.1.5 COMPACT PREVIEW ROUTE INFO (DISTANCE & TRAFFIC-AWARE ETA)           --}}
+    {{-- ========================================================================= --}}
+    <div x-show="previewRouteInfo && !hasActiveMission" x-cloak
+         class="fixed top-safe-banner inset-x-4 z-20 pointer-events-none flex justify-center font-sans">
+        <div class="pointer-events-auto inline-flex items-center gap-3 px-4 py-2 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white">
+            <template x-if="previewRouteInfo?.loading">
+                <span class="text-slate-600 dark:text-slate-300 font-medium">در حال محاسبه مسیر...</span>
+            </template>
+            <template x-if="previewRouteInfo && !previewRouteInfo.loading">
+                <div class="flex items-center gap-2.5">
+                    <span class="font-bold text-indigo-600 dark:text-indigo-300" x-text="'حدود ' + previewRouteInfo.etaMinutes + ' دقیقه'"></span>
+                    <span class="text-slate-300 dark:text-slate-700">|</span>
+                    <span class="font-bold text-slate-800 dark:text-slate-100" x-text="previewRouteInfo.distanceKm + ' کیلومتر'"></span>
+                    <template x-if="previewRouteInfo.hasTraffic">
+                        <span class="text-[11px] text-slate-600 dark:text-slate-300 font-medium">(با ترافیک)</span>
+                    </template>
+                </div>
+            </template>
+            <button type="button" @click="clearMissionFocus()"
+                    class="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition"
+                    title="بستن مسیر">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>
+            </button>
         </div>
     </div>
 

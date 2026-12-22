@@ -514,8 +514,8 @@ class MissionFeed extends Component
                     return $order;
                 })->filter(function ($order) use ($maxRadius) {
                     return is_null($order->distance_km) || $order->distance_km <= $maxRadius;
-                })->sortBy(function ($order) {
-                    return $order->distance_km ?? 99999;
+                })->sortByDesc(function ($order) {
+                    return $order->created_at?->timestamp ?? $order->id;
                 })->take(12)->values();
             }
 
