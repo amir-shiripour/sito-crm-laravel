@@ -86,7 +86,7 @@
     </style>
 </head>
 <body class="h-dvh w-screen overflow-hidden bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-sans selection:bg-indigo-600 selection:text-white select-none relative"
-      x-data="customerAppHandler(@js($mapConfig), @js($onlineTechnicians), @js($mazandaranCities), @js(Auth::guard('client')->user() ? Auth::guard('client')->user()->addresses()->latest()->take(6)->get() : []), @js($activeOrder), @js($appLogoUrl ?? null), @js($activeTechAvatarUrl ?? null))"
+      x-data="customerAppHandler(@js($mapConfig), @js([]), @js($mazandaranCities), @js(Auth::guard('client')->user() ? Auth::guard('client')->user()->addresses()->latest()->take(6)->get() : []), @js($activeOrder), @js($appLogoUrl ?? null), @js($activeTechAvatarUrl ?? null))"
       x-init="initMap()">
 
     {{-- ========================================================================= --}}
@@ -128,7 +128,7 @@
     {{-- ========================================================================= --}}
     {{-- 3. FLOATING TOP HEADER: EXACT SNAPP TRIPLE FLOATING CONTROLS (RTL ORDER)   --}}
     {{-- ========================================================================= --}}
-    <header x-show="currentStep >= 2" x-cloak style="top: calc(env(safe-area-inset-top, 0px) + 1.5rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
+    <header x-show="currentStep === 2 || currentStep === 4" x-cloak style="top: calc(env(safe-area-inset-top, 0px) + 1.5rem);" class="fixed inset-x-3 sm:inset-x-6 z-20 pointer-events-none">
         <div class="max-w-md mx-auto flex items-center justify-between gap-2">
             
             {{-- Element 1 (Right in RTL): Back to Service Selection (Step 2) / Back to Map (Step 3) / Map Center Toggle (Step 4) --}}
@@ -146,7 +146,7 @@
                         </template>
                     </span>
                 </template>
-                <template x-if="currentStep === 2 || currentStep === 3">
+                <template x-if="currentStep === 2">
                     <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="9 18 15 12 9 6"></polyline>
                     </svg>
@@ -155,7 +155,7 @@
 
             {{-- Element 2 (Center): Saved Addresses shortcut (Step 2) / Segmented Capsule (Step 2-3) OR Live Tracking ETA Capsule (Step 4) --}}
             @if(!empty($allowOrderForOther))
-            <template x-if="currentStep >= 2 && currentStep < 4">
+            <template x-if="currentStep === 2">
                 <div class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl rounded-full p-1 border border-slate-200/80 dark:border-slate-800 flex items-center font-sans shrink-0">
                     <button type="button" @click="orderFor = 'other'; $dispatch('set-order-for', 'other')"
                             :class="orderFor === 'other' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-black shadow-xs' : 'text-slate-600 dark:text-slate-300 font-bold hover:text-slate-900 dark:hover:text-white'"
@@ -221,8 +221,8 @@
     {{-- ========================================================================= --}}
     {{-- 4. FLOATING GPS / LOCATE ME BUTTON (RIGHT-BOTTOM AS REQUESTED)            --}}
     {{-- ========================================================================= --}}
-    <div x-show="currentStep >= 2" x-cloak
-         :class="sheetExpanded ? 'bottom-[330px] sm:bottom-[340px]' : (currentStep >= 3 ? 'bottom-24 sm:bottom-26' : 'bottom-64 sm:bottom-68')"
+    <div x-show="currentStep === 2 || currentStep === 4" x-cloak
+         :class="sheetExpanded ? 'bottom-[330px] sm:bottom-[340px]' : (currentStep === 4 ? 'bottom-24 sm:bottom-26' : 'bottom-64 sm:bottom-68')"
          class="fixed right-4 sm:right-6 z-20 transition-all duration-300 ease-out">
         <button type="button" @click="locateMe()"
                 :class="isLocating ? 'ring-4 ring-indigo-500/30 animate-spin' : ''"
@@ -236,24 +236,24 @@
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- 4.5 / 5. STEP 1 FLAT FULL-PAGE CANVAS OR STEPS 2-4 FLOATING BOTTOM SHEET  --}}
+    {{-- 4.5 / 5. STEPS 1 & 3 FLAT FULL-PAGE CANVAS OR STEPS 2 & 4 SHEET      --}}
     {{-- ========================================================================= --}}
-    <section :class="currentStep === 1
+    <section :class="(currentStep === 1 || currentStep === 3)
                 ? 'fixed inset-0 z-30 bg-white dark:bg-slate-950 overflow-y-auto pointer-events-auto'
                 : 'fixed inset-x-0 bottom-0 z-30 lg:top-20 lg:bottom-6 lg:right-6 lg:left-auto lg:w-[440px] pointer-events-none'"
              class="transition-colors duration-200">
         <div :class="{
-                 'w-full max-w-3xl mx-auto min-h-dvh flex flex-col px-5 sm:px-8 py-5 sm:py-8': currentStep === 1,
-                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': currentStep >= 2 && sheetExpanded,
-                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': currentStep >= 3 && !sheetExpanded,
-                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': currentStep === 2 && !sheetExpanded
+                 'w-full max-w-3xl mx-auto min-h-dvh flex flex-col px-5 sm:px-8 py-5 sm:py-8': currentStep === 1 || currentStep === 3,
+                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[85vh] lg:h-auto lg:max-h-[85vh]': currentStep === 4 && sheetExpanded,
+                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-[84px] max-h-[84px] lg:h-[84px] lg:max-h-[84px]': currentStep === 4 && !sheetExpanded,
+                 'pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col rounded-t-[28px] lg:rounded-3xl shadow-xl h-auto max-h-[82vh] lg:h-auto lg:max-h-[85vh]': currentStep === 2
              }"
-             @touchstart="if (currentStep >= 2) handleTouchStart($event)"
-             @touchmove="if (currentStep >= 2) handleTouchMove($event)"
-             @touchend="if (currentStep >= 2) handleTouchEnd()">
+             @touchstart="if (currentStep === 2 || currentStep === 4) handleTouchStart($event)"
+             @touchmove="if (currentStep === 2 || currentStep === 4) handleTouchMove($event)"
+             @touchend="if (currentStep === 2 || currentStep === 4) handleTouchEnd()">
             
-            {{-- Peek Bar: Visible when user collapses sheet in Step >= 3 (Both Mobile & Desktop) --}}
-            <div x-show="currentStep >= 3 && !sheetExpanded"
+            {{-- Peek Bar: Visible when user collapses sheet in Step 4 (Both Mobile & Desktop) --}}
+            <div x-show="currentStep === 4 && !sheetExpanded"
                  @click="sheetExpanded = true"
                  class="px-4 py-2.5 cursor-pointer flex flex-col justify-between h-[84px] select-none">
                 {{-- Drag Handle --}}
@@ -355,9 +355,9 @@
             </div>
 
             {{-- Full Content Area: Wizard and details --}}
-            <div :class="(currentStep >= 3 && !sheetExpanded) ? 'hidden' : 'flex flex-col flex-1 min-h-0'">
-                <div class="flex-1"
-                     :class="currentStep === 1 ? 'overflow-visible' : (currentStep === 2 ? 'p-4 sm:p-5 overflow-visible' : (sheetExpanded ? 'p-4 sm:p-5 overflow-y-auto overflow-x-hidden custom-scrollbar' : 'p-4 sm:p-5 overflow-visible'))">
+            <div :class="(currentStep === 4 && !sheetExpanded) ? 'hidden' : 'flex flex-col flex-1 min-h-0'">
+                <div class="flex-1 flex flex-col"
+                     :class="(currentStep === 1 || currentStep === 3) ? 'overflow-visible' : (currentStep === 2 ? 'p-4 sm:p-5 overflow-visible' : (sheetExpanded ? 'p-4 sm:p-5 overflow-y-auto overflow-x-hidden custom-scrollbar' : 'p-4 sm:p-5 overflow-visible'))">
                     @livewire('fieldservice::order-wizard')
                 </div>
             </div>
@@ -755,11 +755,8 @@
                         attribution: '&copy; ' + @json($platformName ?? 'GIS') + ' | ' + (this.config.name || 'GIS'),
                     }).addTo(rawMap);
 
-                    // Layer for nearby technician markers
-                    rawTechMarkersLayer = L.layerGroup().addTo(rawMap);
+                    // Layer for search radar ripples
                     rawRadarCircleLayer = L.layerGroup().addTo(rawMap);
-
-                    this.renderNearbyTechnicians();
 
                     // Track explicit user map drag so background GPS doesn't override manual selection
                     rawMap.on('dragstart', () => {
@@ -820,12 +817,12 @@
                     window.addEventListener('order-step-changed', (e) => {
                         if (e.detail?.step) {
                             this.currentStep = e.detail.step;
-                            if (e.detail.step >= 3) {
+                            if (e.detail.step === 4) {
                                 this.sheetExpanded = true;
                             } else {
                                 this.sheetExpanded = false;
                             }
-                            if (e.detail.step === 2 && rawMap) {
+                            if ((e.detail.step === 2 || e.detail.step === 4) && rawMap) {
                                 setTimeout(() => {
                                     try { rawMap.invalidateSize(); } catch (err) {}
                                 }, 120);
@@ -1220,54 +1217,6 @@
                     localStorage.setItem('theme', this.isDark ? 'dark' : 'light');
                 },
 
-                renderNearbyTechnicians() {
-                    if (!this.techMarkersLayer) return;
-                    this.techMarkersLayer.clearLayers();
-
-                    this.technicians.forEach(tech => {
-                        let lat = tech.lat;
-                        let lng = tech.lng;
-
-                        if (!lat || !lng) {
-                            lat = 36.5444 + (Math.random() - 0.5) * 0.04;
-                            lng = 52.6780 + (Math.random() - 0.5) * 0.04;
-                        }
-
-                        const isBusy = !!tech.is_busy;
-                        const pinBg = this.appLogoUrl ? '#ffffff' : (isBusy ? '#475569' : '#4f46e5');
-                        const innerPinHtml = this.appLogoUrl
-                            ? `<img src="${this.appLogoUrl}" alt="" style="width: 100%; height: 100%; object-fit: contain; padding: 3px;" />`
-                            : `<svg style="width: 15px; height: 15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                                        </svg>`;
-
-                        const techIcon = L.divIcon({
-                            className: 'custom-nearby-tech',
-                            html: `
-                                <div style="position: relative; display: flex; align-items: center; justify-content: center;">
-                                    <div style="background-color: ${pinBg}; width: 32px; height: 32px; border-radius: 50%; border: 2px solid white; box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; overflow: hidden;">
-                                        ${innerPinHtml}
-                                    </div>
-                                    <div style="position: absolute; bottom: -3px; width: 6px; height: 6px; background: ${isBusy ? '#94a3b8' : '#10b981'}; border-radius: 50%; border: 1.5px solid white;"></div>
-                                </div>
-                            `,
-                            iconSize: [32, 32],
-                            iconAnchor: [16, 16],
-                        });
-
-                        const marker = L.marker([lat, lng], { icon: techIcon }).addTo(this.techMarkersLayer);
-                        marker.bindPopup(`
-                            <div style="direction: rtl; text-align: right; font-family: IRANYekanX, sans-serif; padding: 4px; min-width: 160px;">
-                                <div style="font-weight: 900; font-size: 13px; color: #0f172a;">${tech.first_name} ${tech.last_name}</div>
-                                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">تکنسین رسمی در ${tech.city || 'مازندران'}</div>
-                                <div style="margin-top: 6px; display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: bold; background: ${isBusy ? '#f1f5f9; color: #475569;' : '#e0e7ff; color: #4338ca;'}">
-                                    ${isBusy ? 'در حال ماموریت' : 'آماده اعزام فوری'}
-                                </div>
-                            </div>
-                        `);
-                    });
-                },
-
                 calculateHaversineDistance(lat1, lon1, lat2, lon2) {
                     const R = 6371; // km
                     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -1491,24 +1440,23 @@
                     const originIcon = L.divIcon({
                         className: 'confirmed-origin-marker',
                         html: `
-                            <div style="position: relative; display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.3)); pointer-events: auto; cursor: pointer;">
-                                <div style="background: linear-gradient(135deg, #00a651 0%, #059669 100%); color: #ffffff; padding: 4px 12px; border-radius: 9999px; font-size: 11px; font-weight: 900; font-family: IRANYekanX, sans-serif; white-space: nowrap; border: 2px solid #ffffff; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(0,166,81,0.4);">
-                                    <span style="width: 7px; height: 7px; border-radius: 50%; background: #ffffff; display: inline-block; box-shadow: 0 0 6px rgba(255,255,255,0.9);"></span>
-                                    <span>محل اعزام</span>
+                            <div style="position: relative; display: flex; flex-direction: column; align-items: center; pointer-events: auto; cursor: pointer;">
+                                <div style="background: #4f46e5; color: #ffffff; padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; font-family: IRANYekanX, sans-serif; white-space: nowrap; border: 1.5px solid #ffffff; line-height: 1.3;">
+                                    موقعیت شما
                                 </div>
-                                <div style="width: 2px; height: 10px; background: #00a651;"></div>
-                                <div style="width: 8px; height: 8px; border-radius: 50%; background: #00a651; border: 2px solid #ffffff; box-shadow: 0 2px 4px rgba(0,0,0,0.35);"></div>
+                                <div style="width: 1.5px; height: 10px; background: #4f46e5;"></div>
+                                <div style="width: 8px; height: 8px; border-radius: 9999px; background: #4f46e5; border: 1.5px solid #ffffff;"></div>
                             </div>
                         `,
-                        iconSize: [80, 50],
-                        iconAnchor: [40, 50],
+                        iconSize: [96, 44],
+                        iconAnchor: [48, 40],
                     });
 
                     this.originMarker = L.marker([lat, lng], { icon: originIcon, zIndexOffset: 1000 }).addTo(this.map);
                     this.originMarker.bindPopup(`
                         <div style="direction: rtl; text-align: right; font-family: IRANYekanX, sans-serif; padding: 4px; min-width: 170px;">
-                            <div style="font-weight: 900; font-size: 12px; color: #00a651; margin-bottom: 2px;">محل تأیید شده اعزام</div>
-                            <div style="font-size: 11px; color: #1e293b; font-weight: 700;">${locationText || 'موقعیت شما روی نقشه'}</div>
+                            <div style="font-weight: 700; font-size: 12px; color: #4f46e5; margin-bottom: 2px;">موقعیت شما</div>
+                            <div style="font-size: 11px; color: #1e293b; font-weight: 500;">${locationText || 'موقعیت شما روی نقشه'}</div>
                         </div>
                     `);
 

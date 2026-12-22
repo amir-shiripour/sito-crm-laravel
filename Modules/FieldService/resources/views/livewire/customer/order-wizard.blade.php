@@ -1,4 +1,4 @@
-<div class="font-sans" @toggle-order-mode.window="setMode(mode === 'create' ? 'lookup' : 'create')">
+<div class="font-sans flex flex-col flex-1" @toggle-order-mode.window="setMode(mode === 'create' ? 'lookup' : 'create')">
 
     {{-- ========================================================================= --}}
     {{-- LOOKUP MODE: Search active order by mobile or order number                --}}
@@ -55,7 +55,7 @@
         @php
             $hasGroups = $groups->isNotEmpty();
             $showSectionStep = $selectionStage === 'section' || $hasMultipleSections;
-            $totalSubSteps = ($hasGroups ? 1 : 0) + 1 + ($showSectionStep ? 1 : 0) + 1;
+            $totalSubSteps = ($hasGroups ? 1 : 0) + 1 + ($showSectionStep ? 1 : 0) + 2;
             $activeSubStep = match ($selectionStage) {
                 'group'    => 1,
                 'category' => $hasGroups ? 2 : 1,
@@ -504,46 +504,111 @@
         @endif
 
         {{-- ===================================================================== --}}
-        {{-- STEP 3: FLAT PROBLEM DESCRIPTION, PRIORITY & DISPATCH                 --}}
+        {{-- STEP 3: FULL-PAGE FLAT PROBLEM DESCRIPTION & DISPATCH                 --}}
         {{-- ===================================================================== --}}
         @if($step === 3)
-        <div class="space-y-4 font-sans">
-            {{-- Minimal Drag Handle --}}
-            <div @click="$dispatch('toggle-sheet')" class="flex justify-center pt-0.5 pb-1 cursor-pointer select-none">
-                <span class="w-9 h-1 rounded-full bg-slate-200 dark:bg-slate-700"></span>
-            </div>
+        @php
+            $hasGroups = $groups->isNotEmpty();
+            $totalSubSteps = ($hasGroups ? 1 : 0) + 1 + ($hasMultipleSections ? 1 : 0) + 2;
+        @endphp
+        <div class="flex flex-col flex-1 font-sans">
+            {{-- Minimal Flat Top Bar (Matches Step 1) --}}
+            <div class="flex items-center justify-between gap-4 pb-6 border-b border-slate-100 dark:border-slate-800/80">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <button type="button" wire:click="goBackOneStep"
+                            class="w-9 h-9 -mr-2 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 transition shrink-0"
+                            title="مرحله قبل">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                    <span class="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                        {{ $platformName ?? 'سامانه خدمات فنی' }}
+                    </span>
+                </div>
 
-            {{-- Problem Description Only --}}
-            <div>
-                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">شرح مشکل</label>
-                <textarea wire:model="problem_description" rows="3" placeholder="مشکل یا توضیحات درخواست خود را بنویسید..."
-                          class="w-full p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans leading-relaxed"></textarea>
-            </div>
-
-            {{-- Selected Service Summary --}}
-            @if($selectedCategory)
-            <div class="flex items-center gap-3 pt-4 pb-1 border-t border-slate-100 dark:border-slate-800">
-                <span class="text-xl leading-none shrink-0">{{ $selectedCategory->icon ?: '🛠️' }}</span>
-                <div class="min-w-0 flex-1 text-right space-y-0.5">
-                    <div class="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {{ $selectedCategory->name }}
-                    </div>
-                    @if($selectedGroup || $selectedSection)
-                    <div class="text-xs text-slate-600 dark:text-slate-300 truncate">
-                        @if($selectedGroup){{ $selectedGroup->name }}@endif
-                        @if($selectedGroup && $selectedSection) · @endif
-                        @if($selectedSection){{ $selectedSection->name }}@endif
-                    </div>
+                <div class="flex items-center gap-4 shrink-0">
+                    <button type="button" wire:click="setMode('lookup')"
+                            class="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition">
+                        پیگیری سفارش
+                    </button>
+                    @if(Auth::guard('client')->check())
+                    <a href="{{ route('client.dashboard') }}"
+                       class="text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                       title="حساب کاربری">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                    </a>
+                    @else
+                    <button type="button" @click="$dispatch('open-customer-auth')"
+                            class="text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                            title="ورود / ثبت‌نام">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                    </button>
                     @endif
                 </div>
             </div>
-            @endif
 
-            {{-- Bottom Action Row: Submit (right) + Previous Step (left) --}}
-            <div class="flex items-center gap-2.5 pt-1">
-                <button type="button" wire:click="submitOrder"
-                        class="flex-1 h-12 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition flex items-center justify-center">
-                    <span>درخواست اعزام تکنسین</span>
+            {{-- Clean Heading + Quiet Step Dash Indicator (Matches Step 1) --}}
+            <div class="pt-7 pb-6 space-y-3">
+                <div class="flex items-center gap-1.5" aria-label="پیشرفت مراحل">
+                    @for($i = 1; $i <= $totalSubSteps; $i++)
+                        <span class="h-1 w-6 rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all"></span>
+                    @endfor
+                </div>
+
+                <div class="space-y-1">
+                    <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                        شرح مشکل
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                        توضیحات درخواست خود را بنویسید و ثبت کنید
+                    </p>
+                </div>
+            </div>
+
+            {{-- Problem Description & Selected Service --}}
+            <div class="space-y-6">
+                <div>
+                    <textarea wire:model="problem_description" rows="5" placeholder="مشکل یا توضیحات درخواست خود را بنویسید..."
+                              class="w-full p-4 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans leading-relaxed"></textarea>
+                </div>
+
+                {{-- Selected Service Summary (Flat Row Matching Step 1) --}}
+                @if($selectedCategory)
+                <div class="flex items-center gap-3.5 py-4 border-t border-b border-slate-100 dark:border-slate-800/80">
+                    <span class="text-2xl leading-none shrink-0 w-8 text-center">{{ $selectedCategory->icon ?: '🛠️' }}</span>
+                    <div class="min-w-0 flex-1 text-right space-y-0.5">
+                        <div class="text-[15px] font-bold text-slate-900 dark:text-white truncate">
+                            {{ $selectedCategory->name }}
+                        </div>
+                        @if($selectedGroup || $selectedSection)
+                        <div class="text-xs text-slate-600 dark:text-slate-300 truncate">
+                            @if($selectedGroup){{ $selectedGroup->name }}@endif
+                            @if($selectedGroup && $selectedSection) · @endif
+                            @if($selectedSection){{ $selectedSection->name }}@endif
+                        </div>
+                        @endif
+                    </div>
+                </div>
+                @endif
+            </div>
+
+            {{-- Bottom Action Row: Pinned to Bottom (Submit right + Previous Step left) --}}
+            <div class="mt-auto pt-6 flex items-center gap-2.5" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+                <button type="button"
+                        wire:click="submitOrder"
+                        wire:loading.attr="disabled"
+                        wire:target="submitOrder"
+                        class="flex-1 h-12 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 active:scale-[0.99] text-white font-bold text-sm rounded-xl transition flex items-center justify-center gap-2">
+                    <span wire:loading.remove wire:target="submitOrder">درخواست اعزام تکنسین</span>
+                    <span wire:loading.flex wire:target="submitOrder" class="items-center gap-2">
+                        <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                        <span>در حال ثبت درخواست...</span>
+                    </span>
                 </button>
                 <button type="button" wire:click="goBackOneStep"
                         class="shrink-0 h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center justify-center gap-1 transition active:scale-[0.98]">
