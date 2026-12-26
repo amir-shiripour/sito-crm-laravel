@@ -39,6 +39,8 @@ Route::middleware(['auth', \Modules\FieldService\App\Http\Middleware\EnsureTechn
         Route::get('/vendors', [VendorsManagementController::class, 'index'])->name('vendors.index');
         Route::get('/settlements/export-batch', [SettlementsController::class, 'exportBatch'])->name('settlements.export');
         Route::get('/categories', [CategoriesManagementController::class, 'index'])->name('categories.index');
+        Route::get('/categories/create', [CategoriesManagementController::class, 'create'])->name('categories.create');
+        Route::get('/categories/{category}/edit', [CategoriesManagementController::class, 'edit'])->name('categories.edit');
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     });
 });

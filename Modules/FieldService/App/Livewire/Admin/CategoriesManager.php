@@ -2,7 +2,6 @@
 
 namespace Modules\FieldService\App\Livewire\Admin;
 
-use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Modules\FieldService\App\Models\Category;
@@ -22,21 +21,8 @@ class CategoriesManager extends Component
     public array $selectedIds = [];
     public ?string $bulkGroupId = '';
 
-    // Modal state: Create & Edit
-    public bool $showModal = false;
-    public ?int $editingCategoryId = null;
-
-    public ?int $selectedSectionId = null;
-    public array $selectedSectionIds = [];
-    public ?int $groupId = null;
-    public string $name = '';
-    public string $slug = '';
-    public string $icon = '🛠️';
-    public ?string $baseLaborFeeToman = '';
-    public int $warrantyDays = 90;
-    public int $sortOrder = 0;
-    public bool $isActive = true;
-    public string $description = '';
+    // Quick View Modal State
+    public ?int $viewingCategoryId = null;
 
     // Delete Confirmation Modal State
     public bool $showDeleteModal = false;
@@ -45,24 +31,34 @@ class CategoriesManager extends Component
     public int $deletingCategoryTechniciansCount = 0;
     public int $deletingCategoryOrdersCount = 0;
 
-    public function updatingSearch()
+    public function updatingSearch(): void
     {
         $this->resetPage();
     }
 
-    public function updatingStatusFilter()
+    public function updatingStatusFilter(): void
     {
         $this->resetPage();
     }
 
-    public function updatingSectionFilter()
+    public function updatingSectionFilter(): void
     {
         $this->resetPage();
     }
 
-    public function updatingGroupFilter()
+    public function updatingGroupFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function openQuickView(int $id): void
+    {
+        $this->viewingCategoryId = $id;
+    }
+
+    public function closeQuickView(): void
+    {
+        $this->viewingCategoryId = null;
     }
 
     public function assignSelectedToGroup(): void
@@ -87,202 +83,7 @@ class CategoriesManager extends Component
         $this->bulkGroupId = '';
     }
 
-    public function openCreateModal()
-    {
-        $this->reset([
-            'editingCategoryId',
-            'selectedSectionId',
-            'selectedSectionIds',
-            'groupId',
-            'name',
-            'slug',
-            'icon',
-            'baseLaborFeeToman',
-            'description',
-        ]);
-        if ($this->sectionFilter !== 'all') {
-            $this->selectedSectionId = (int) $this->sectionFilter;
-            $this->selectedSectionIds = [(string) $this->sectionFilter];
-        }
-        if ($this->groupFilter !== 'all' && $this->groupFilter !== 'none') {
-            $grp = ServiceGroup::find((int) $this->groupFilter);
-            if ($grp) {
-                $this->selectedSectionId = $grp->section_id;
-                if ($grp->section_id) {
-                    $this->selectedSectionIds = [(string) $grp->section_id];
-                }
-                $this->groupId = $grp->id;
-            }
-        }
-        $this->icon = '🛠️';
-        $this->baseLaborFeeToman = '300,000';
-        $this->warrantyDays = 90;
-        $this->sortOrder = (Category::max('sort_order') ?? 0) + 1;
-        $this->isActive = true;
-        $this->resetErrorBag();
-        $this->showModal = true;
-    }
-
-    public function openEditModal(int $id)
-    {
-        $cat = Category::with(['group', 'sections'])->findOrFail($id);
-        $this->editingCategoryId = $cat->id;
-        $this->groupId = $cat->group_id;
-        $pivotIds = $cat->sections->pluck('id')->map(fn ($v) => (string) $v)->values()->all();
-        if (empty($pivotIds) && ($cat->section_id || $cat->group?->section_id)) {
-            $pivotIds = [(string) ($cat->section_id ?: $cat->group?->section_id)];
-        }
-        $this->selectedSectionIds = $pivotIds;
-        $this->selectedSectionId = !empty($pivotIds) ? (int) $pivotIds[0] : null;
-        $this->name = $cat->name;
-        $this->slug = $cat->slug;
-        $this->icon = $cat->icon ?? '🛠️';
-        $this->baseLaborFeeToman = number_format($cat->base_labor_fee / 10);
-        $this->warrantyDays = $cat->warranty_days;
-        $this->sortOrder = $cat->sort_order;
-        $this->isActive = (bool) $cat->is_active;
-        $this->description = $cat->description ?? '';
-
-        $this->resetErrorBag();
-        $this->showModal = true;
-    }
-
-    public function closeModal()
-    {
-        $this->showModal = false;
-    }
-
-    public function updatedName($value)
-    {
-        if (empty($this->slug) || !$this->editingCategoryId) {
-            $this->slug = $this->generateUniqueSlug((string) $value, $this->groupId, $this->editingCategoryId);
-        }
-    }
-
-    public function updatedGroupId()
-    {
-        if (!$this->editingCategoryId && !empty(trim($this->name))) {
-            $this->slug = $this->generateUniqueSlug($this->name, $this->groupId, $this->editingCategoryId);
-        }
-    }
-
-    protected function generateUniqueSlug(string $name, ?int $groupId = null, ?int $ignoreId = null): string
-    {
-        $base = Str::slug($name, '-', null);
-        if ($base === '') {
-            $base = 'service';
-        }
-
-        $exists = fn (string $candidate): bool => Category::query()
-            ->where('slug', $candidate)
-            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
-            ->exists();
-
-        if (!$exists($base)) {
-            return $base;
-        }
-
-        if ($groupId) {
-            $groupSlug = ServiceGroup::whereKey($groupId)->value('slug');
-            if ($groupSlug) {
-                $withGroup = Str::limit("{$groupSlug}-{$base}", 100, '');
-                if (!$exists($withGroup)) {
-                    return $withGroup;
-                }
-            }
-        }
-
-        $counter = 2;
-        do {
-            $suffix = "-{$counter}";
-            $candidate = Str::limit($base, 100 - strlen($suffix), '') . $suffix;
-            $counter++;
-        } while ($exists($candidate));
-
-        return $candidate;
-    }
-
-    public function saveCategory()
-    {
-        $normalizedSectionIds = array_values(array_unique(array_filter(array_map('intval', $this->selectedSectionIds))));
-        $this->selectedSectionIds = array_map('strval', $normalizedSectionIds);
-        $this->selectedSectionId = $normalizedSectionIds[0] ?? null;
-        $this->groupId = $this->groupId ?: null;
-
-        if (empty(trim($this->slug)) && !empty(trim($this->name))) {
-            $this->slug = $this->generateUniqueSlug($this->name, $this->groupId, $this->editingCategoryId);
-        } else {
-            $this->slug = Str::slug($this->slug, '-', null);
-        }
-
-        $uniqueRule = 'unique:field_service_categories,slug';
-        if ($this->editingCategoryId) {
-            $uniqueRule .= ',' . $this->editingCategoryId;
-        }
-
-        $this->validate([
-            'selectedSectionId'    => 'nullable|integer|exists:field_service_sections,id',
-            'selectedSectionIds'   => 'array',
-            'selectedSectionIds.*' => 'integer|exists:field_service_sections,id',
-            'groupId'              => 'nullable|integer|exists:field_service_service_groups,id',
-            'name'                 => 'required|string|max:100',
-            'slug'                 => 'required|string|max:100|' . $uniqueRule,
-            'icon'                 => 'nullable|string|max:20',
-            'warrantyDays'         => 'required|integer|min:0|max:3650',
-            'sortOrder'            => 'required|integer|min:0',
-            'description'          => 'nullable|string|max:1000',
-        ], [
-            'selectedSectionId.exists'    => 'بخش انتخاب‌شده معتبر نیست.',
-            'selectedSectionIds.*.exists' => 'یکی از بخش‌های انتخاب‌شده معتبر نیست.',
-            'groupId.exists'              => 'دسته انتخاب‌شده معتبر نیست.',
-            'name.required'               => 'وارد کردن عنوان خدمت الزامی است.',
-            'slug.required'               => 'وارد کردن نامک الزامی است.',
-            'slug.unique'                 => 'این نامک قبلاً ثبت شده است. لطفاً یک نامک یکتا وارد کنید.',
-            'warrantyDays.min'            => 'مدت گارانتی نمی‌تواند منفی باشد.',
-            'sortOrder.required'          => 'اولویت مرتب‌سازی الزامی است.',
-        ]);
-
-        // Keep primary section_id synced with the first selected section for legacy compatibility
-        $resolvedSectionId = $normalizedSectionIds[0] ?? null;
-
-        // Convert cleaned Toman (including Persian/Arabic digits) to Rials for database storage
-        $normalizedToman = strtr((string) $this->baseLaborFeeToman, [
-            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-        ]);
-        $cleanToman = (float) preg_replace('/[^0-9]/', '', $normalizedToman);
-        $baseLaborFeeRials = $cleanToman * 10;
-
-        $data = [
-            'section_id'     => $resolvedSectionId ?: null,
-            'group_id'       => $this->groupId ?: null,
-            'name'           => $this->name,
-            'slug'           => Str::slug($this->slug, '-', null),
-            'icon'           => $this->icon ?: '🛠️',
-            'base_labor_fee' => $baseLaborFeeRials,
-            'warranty_days'  => $this->warrantyDays,
-            'sort_order'     => $this->sortOrder,
-            'is_active'      => $this->isActive,
-            'description'    => $this->description,
-        ];
-
-        if ($this->editingCategoryId) {
-            $cat = Category::findOrFail($this->editingCategoryId);
-            $cat->update($data);
-            $cat->sections()->sync($normalizedSectionIds);
-            session()->flash('message', "خدمت «{$cat->name}» با موفقیت ویرایش شد.");
-        } else {
-            $newCat = Category::create($data);
-            $newCat->sections()->sync($normalizedSectionIds);
-            session()->flash('message', "خدمت جدید «{$newCat->name}» با موفقیت افزوده شد.");
-        }
-
-        $this->showModal = false;
-    }
-
-    public function toggleStatus(int $id)
+    public function toggleStatus(int $id): void
     {
         $cat = Category::findOrFail($id);
         $cat->is_active = !$cat->is_active;
@@ -292,9 +93,10 @@ class CategoriesManager extends Component
         session()->flash('message', "وضعیت خدمت «{$cat->name}» به {$statusText} تغییر یافت.");
     }
 
-    public function confirmDelete(int $id)
+    public function confirmDelete(int $id): void
     {
         $cat = Category::withCount(['technicians', 'orders'])->findOrFail($id);
+        $this->viewingCategoryId = null;
         $this->deletingCategoryId = $cat->id;
         $this->deletingCategoryName = $cat->name;
         $this->deletingCategoryTechniciansCount = $cat->technicians_count;
@@ -302,14 +104,14 @@ class CategoriesManager extends Component
         $this->showDeleteModal = true;
     }
 
-    public function cancelDelete()
+    public function cancelDelete(): void
     {
         $this->showDeleteModal = false;
         $this->deletingCategoryId = null;
         $this->deletingCategoryName = null;
     }
 
-    public function deleteCategory()
+    public function deleteCategory(): void
     {
         if (!$this->deletingCategoryId) {
             return;
@@ -317,7 +119,6 @@ class CategoriesManager extends Component
 
         $cat = Category::findOrFail($this->deletingCategoryId);
 
-        // Check if there are existing orders attached to this category
         if ($cat->orders()->exists()) {
             session()->flash('error', "امکان حذف خدمت «{$cat->name}» وجود ندارد زیرا {$cat->orders()->count()} سفارش با این خدمت ثبت شده است. می‌توانید آن را غیرفعال فرمایید.");
             $this->showDeleteModal = false;
@@ -373,17 +174,28 @@ class CategoriesManager extends Component
         $sections = Section::orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get();
         $allGroups = ServiceGroup::with('section')->orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get();
 
-        $filterGroups = $allGroups;
-        $modalGroups = $allGroups;
+        $viewingCategory = $this->viewingCategoryId
+            ? Category::with(['section', 'sections', 'group.section'])->withCount(['technicians', 'orders'])->find($this->viewingCategoryId)
+            : null;
+
+        $createParams = [];
+        if ($this->sectionFilter !== 'all') {
+            $createParams['section_id'] = (int) $this->sectionFilter;
+        }
+        if ($this->groupFilter !== 'all' && $this->groupFilter !== 'none') {
+            $createParams['group_id'] = (int) $this->groupFilter;
+        }
 
         return view('fieldservice::livewire.admin.categories-manager', [
-            'categories'     => $categories,
-            'sections'       => $sections,
-            'allGroups'      => $allGroups,
-            'filterGroups'   => $filterGroups,
-            'modalGroups'    => $modalGroups,
-            'totalCount'     => Category::count(),
-            'activeCount'    => Category::where('is_active', true)->count(),
+            'categories'      => $categories,
+            'sections'        => $sections,
+            'allGroups'       => $allGroups,
+            'filterGroups'    => $allGroups,
+            'viewingCategory' => $viewingCategory,
+            'questionTypes'   => Category::QUESTION_TYPES,
+            'createUrl'       => route('user.fieldservice.categories.create', $createParams),
+            'totalCount'      => Category::count(),
+            'activeCount'     => Category::where('is_active', true)->count(),
         ]);
     }
 }

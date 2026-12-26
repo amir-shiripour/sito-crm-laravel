@@ -569,6 +569,101 @@
                 @endif
             </div>
 
+            {{-- Custom Service Questions (Above Problem Description) --}}
+            @if(!empty($categoryQuestions))
+            <div class="pt-6 space-y-5 border-b border-slate-100 dark:border-slate-800/80 pb-6">
+                @foreach($categoryQuestions as $q)
+                    @php
+                        $qId = $q['id'];
+                        $qType = $q['type'];
+                        $qLabel = $q['label'];
+                        $qRequired = !empty($q['required']);
+                        $qPlaceholder = $q['placeholder'] ?? '';
+                        $qOptions = $q['options'] ?? [];
+                        $currentVal = $customAnswers[$qId] ?? ($qType === 'checkbox' ? [] : '');
+                    @endphp
+                    <div wire:key="cust-q-{{ $qId }}" class="space-y-2">
+                        <label class="block text-sm font-bold text-slate-900 dark:text-white">
+                            <span>{{ $qLabel }}</span>
+                            @if($qRequired)
+                                <span class="text-rose-500 mr-0.5">*</span>
+                            @else
+                                <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 mr-1">(اختیاری)</span>
+                            @endif
+                        </label>
+
+                        @if($qType === 'text')
+                            <input type="text" wire:model="customAnswers.{{ $qId }}"
+                                   placeholder="{{ $qPlaceholder ?: 'پاسخ خود را وارد کنید...' }}"
+                                   class="w-full h-12 px-4 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans">
+
+                        @elseif($qType === 'number')
+                            <input type="text" inputmode="decimal" wire:model="customAnswers.{{ $qId }}"
+                                   placeholder="{{ $qPlaceholder ?: 'مقدار عددی را وارد کنید...' }}"
+                                   dir="ltr"
+                                   class="w-full h-12 px-4 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans">
+
+                        @elseif($qType === 'textarea')
+                            <textarea wire:model="customAnswers.{{ $qId }}" rows="3"
+                                      placeholder="{{ $qPlaceholder ?: 'توضیحات خود را بنویسید...' }}"
+                                      class="w-full p-4 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans leading-relaxed"></textarea>
+
+                        @elseif($qType === 'select')
+                            <select wire:model="customAnswers.{{ $qId }}"
+                                    class="w-full h-12 px-4 rounded-xl bg-slate-100 dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-sans cursor-pointer">
+                                <option value="">انتخاب کنید...</option>
+                                @foreach($qOptions as $opt)
+                                    <option value="{{ $opt }}">{{ $opt }}</option>
+                                @endforeach
+                            </select>
+
+                        @elseif($qType === 'radio')
+                            <div class="flex flex-wrap gap-2">
+                                @foreach($qOptions as $opt)
+                                    @php $isSelected = (string) $currentVal === (string) $opt; @endphp
+                                    <button type="button" wire:click="$set('customAnswers.{{ $qId }}', @js($opt))"
+                                            class="h-10 px-4 rounded-xl border text-xs sm:text-sm font-bold transition font-sans {{ $isSelected ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-600 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-900 border-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800' }}">
+                                        {{ $opt }}
+                                    </button>
+                                @endforeach
+                            </div>
+
+                        @elseif($qType === 'checkbox')
+                            @php $selectedArr = is_array($currentVal) ? $currentVal : []; @endphp
+                            <div class="flex flex-wrap gap-2">
+                                @foreach($qOptions as $opt)
+                                    @php $isChecked = in_array($opt, $selectedArr, true); @endphp
+                                    <button type="button" wire:click="toggleCustomCheckboxOption(@js($qId), @js($opt))"
+                                            class="h-10 px-4 rounded-xl border text-xs sm:text-sm font-bold transition font-sans inline-flex items-center gap-1.5 {{ $isChecked ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-600 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-900 border-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800' }}">
+                                        @if($isChecked)
+                                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                        @endif
+                                        <span>{{ $opt }}</span>
+                                    </button>
+                                @endforeach
+                            </div>
+
+                        @elseif($qType === 'boolean')
+                            <div class="grid grid-cols-2 gap-2.5 max-w-xs">
+                                <button type="button" wire:click="$set('customAnswers.{{ $qId }}', 'yes')"
+                                        class="h-11 rounded-xl border text-sm font-bold transition font-sans {{ $currentVal === 'yes' ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-600 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-900 border-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800' }}">
+                                    بله
+                                </button>
+                                <button type="button" wire:click="$set('customAnswers.{{ $qId }}', 'no')"
+                                        class="h-11 rounded-xl border text-sm font-bold transition font-sans {{ $currentVal === 'no' ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-600 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-900 border-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800' }}">
+                                    خیر
+                                </button>
+                            </div>
+                        @endif
+
+                        @error("customAnswers.{$qId}")
+                            <div class="text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}</div>
+                        @enderror
+                    </div>
+                @endforeach
+            </div>
+            @endif
+
             {{-- Problem Description Section --}}
             <div class="pt-6 space-y-4">
                 <div class="space-y-1">

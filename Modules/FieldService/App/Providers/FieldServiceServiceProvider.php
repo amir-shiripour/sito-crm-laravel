@@ -6,6 +6,7 @@ use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 use Modules\FieldService\App\Livewire\Admin\BuildingsManager;
 use Modules\FieldService\App\Livewire\Admin\CategoriesManager;
+use Modules\FieldService\App\Livewire\Admin\CategoryForm;
 use Modules\FieldService\App\Livewire\Admin\FieldServiceSettings;
 use Modules\FieldService\App\Livewire\Admin\FleetLiveMap;
 use Modules\FieldService\App\Livewire\Admin\OrdersManager;
@@ -137,6 +138,7 @@ class FieldServiceServiceProvider extends ServiceProvider
         Livewire::component('fieldservice::technicians-manager', TechniciansManager::class);
         Livewire::component('fieldservice::technician-form', TechnicianForm::class);
         Livewire::component('fieldservice::categories-manager', CategoriesManager::class);
+        Livewire::component('fieldservice::category-form', CategoryForm::class);
         Livewire::component('fieldservice::sections-manager', SectionsManager::class);
         Livewire::component('fieldservice::service-groups-manager', ServiceGroupsManager::class);
         Livewire::component('fieldservice::buildings-manager', BuildingsManager::class);

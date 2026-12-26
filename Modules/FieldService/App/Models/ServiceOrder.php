@@ -121,6 +121,42 @@ class ServiceOrder extends Model
         return $this->hasOne(ServiceRating::class, 'order_id');
     }
 
+    /**
+     * Extract normalized custom question answers snapshot stored on this order.
+     *
+     * @return array<int, array{id:string,label:string,type:string,value:mixed,display_value:string}>
+     */
+    public function getCustomAnswers(): array
+    {
+        $raw = data_get($this->meta, 'custom_answers', []);
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($raw as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+
+            $label = trim((string) ($item['label'] ?? ''));
+            $displayValue = trim((string) ($item['display_value'] ?? ''));
+            if ($label === '' || $displayValue === '') {
+                continue;
+            }
+
+            $result[] = [
+                'id'            => (string) ($item['id'] ?? ''),
+                'label'         => $label,
+                'type'          => (string) ($item['type'] ?? 'text'),
+                'value'         => $item['value'] ?? $displayValue,
+                'display_value' => $displayValue,
+            ];
+        }
+
+        return $result;
+    }
+
     public static function getActiveStatuses(): array
     {
         return [

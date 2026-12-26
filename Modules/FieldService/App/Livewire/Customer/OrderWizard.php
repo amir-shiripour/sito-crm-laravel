@@ -42,6 +42,7 @@ class OrderWizard extends Component
     public string $appliance_brand_model = '';
     public string $problem_description = '';
     public string $priority = 'normal';
+    public array $customAnswers = [];
 
     public string $province = 'مازندران';
     public string $city = 'بابل';
@@ -269,8 +270,10 @@ class OrderWizard extends Component
             return;
         }
 
+        $isSameCategory = $this->selectedCategoryId === $cat->id;
         $this->selectedCategoryId = $cat->id;
         $this->selectedGroupId = $cat->group_id ? (int) $cat->group_id : 0;
+        $this->initializeCustomAnswersForCategory($cat, !$isSameCategory);
         $this->calculatePricing();
 
         $activeSections = $cat->resolveActiveSections();
@@ -778,6 +781,161 @@ class OrderWizard extends Component
         $this->activeSubTab = in_array($tab, ['main', 'options', 'discount'], true) ? $tab : 'main';
     }
 
+    public function toggleCustomCheckboxOption(string $questionId, string $option): void
+    {
+        $current = $this->customAnswers[$questionId] ?? [];
+        if (!is_array($current)) {
+            $current = [];
+        }
+
+        if (in_array($option, $current, true)) {
+            $current = array_values(array_filter($current, fn ($v) => $v !== $option));
+        } else {
+            $current[] = $option;
+        }
+
+        $this->customAnswers[$questionId] = $current;
+        $this->resetErrorBag("customAnswers.{$questionId}");
+    }
+
+    protected function initializeCustomAnswersForCategory(?Category $cat, bool $reset = false): void
+    {
+        $questions = $cat ? $cat->getNormalizedCustomQuestions() : [];
+        $next = [];
+
+        foreach ($questions as $q) {
+            $id = $q['id'];
+            if (!$reset && array_key_exists($id, $this->customAnswers)) {
+                $next[$id] = $q['type'] === 'checkbox'
+                    ? (is_array($this->customAnswers[$id]) ? array_values($this->customAnswers[$id]) : [])
+                    : $this->customAnswers[$id];
+                continue;
+            }
+            $next[$id] = $q['type'] === 'checkbox' ? [] : '';
+        }
+
+        $this->customAnswers = $next;
+        $this->resetErrorBag();
+    }
+
+    protected function normalizeNumericInput(string $value): string
+    {
+        return trim(strtr($value, [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '٫' => '.', '،' => '', ',' => '',
+        ]));
+    }
+
+    protected function validateAndSerializeCustomAnswers(?Category $cat): ?array
+    {
+        $questions = $cat ? $cat->getNormalizedCustomQuestions() : [];
+        if (empty($questions)) {
+            return [];
+        }
+
+        $serialized = [];
+        $hasError = false;
+
+        foreach ($questions as $q) {
+            $id = $q['id'];
+            $label = $q['label'];
+            $type = $q['type'];
+            $required = (bool) $q['required'];
+            $options = $q['options'] ?? [];
+            $raw = $this->customAnswers[$id] ?? ($type === 'checkbox' ? [] : '');
+
+            if ($type === 'checkbox') {
+                $selected = is_array($raw) ? array_values(array_unique(array_map('strval', $raw))) : [];
+                $selected = array_values(array_intersect($selected, $options));
+
+                if ($required && empty($selected)) {
+                    $this->addError("customAnswers.{$id}", "پاسخ به «{$label}» الزامی است.");
+                    $hasError = true;
+                    continue;
+                }
+
+                if (!empty($selected)) {
+                    $serialized[] = [
+                        'id'            => $id,
+                        'label'         => $label,
+                        'type'          => $type,
+                        'value'         => $selected,
+                        'display_value' => implode('، ', $selected),
+                    ];
+                }
+                continue;
+            }
+
+            $value = trim((string) $raw);
+
+            if ($value === '') {
+                if ($required) {
+                    $this->addError("customAnswers.{$id}", "پاسخ به «{$label}» الزامی است.");
+                    $hasError = true;
+                }
+                continue;
+            }
+
+            if ($type === 'number') {
+                $normalizedNum = $this->normalizeNumericInput($value);
+                if (!is_numeric($normalizedNum)) {
+                    $this->addError("customAnswers.{$id}", "برای «{$label}» یک مقدار عددی معتبر وارد کنید.");
+                    $hasError = true;
+                    continue;
+                }
+                $serialized[] = [
+                    'id'            => $id,
+                    'label'         => $label,
+                    'type'          => $type,
+                    'value'         => $normalizedNum,
+                    'display_value' => $normalizedNum,
+                ];
+                continue;
+            }
+
+            if ($type === 'boolean') {
+                if (!in_array($value, ['yes', 'no'], true)) {
+                    $this->addError("customAnswers.{$id}", "گزینه انتخاب‌شده برای «{$label}» معتبر نیست.");
+                    $hasError = true;
+                    continue;
+                }
+                $serialized[] = [
+                    'id'            => $id,
+                    'label'         => $label,
+                    'type'          => $type,
+                    'value'         => $value,
+                    'display_value' => $value === 'yes' ? 'بله' : 'خیر',
+                ];
+                continue;
+            }
+
+            if (in_array($type, ['select', 'radio'], true)) {
+                if (!in_array($value, $options, true)) {
+                    $this->addError("customAnswers.{$id}", "گزینه انتخاب‌شده برای «{$label}» معتبر نیست.");
+                    $hasError = true;
+                    continue;
+                }
+            }
+
+            $serialized[] = [
+                'id'            => $id,
+                'label'         => $label,
+                'type'          => $type,
+                'value'         => $value,
+                'display_value' => $value,
+            ];
+        }
+
+        if ($hasError) {
+            return null;
+        }
+
+        return $serialized;
+    }
+
     public function submitOrder()
     {
         if (!$this->isAuthenticated) {
@@ -791,6 +949,13 @@ class OrderWizard extends Component
                 'type' => 'warning',
                 'text' => 'لطفاً ابتدا دسته و زیر دسته خدمت مورد نظر خود را انتخاب کنید.',
             ]);
+            return;
+        }
+
+        $selectedCategoryModel = Category::with(['sections', 'section', 'group.section'])->find($this->selectedCategoryId);
+        $this->resetErrorBag();
+        $customAnswersPayload = $this->validateAndSerializeCustomAnswers($selectedCategoryModel);
+        if ($customAnswersPayload === null) {
             return;
         }
 
@@ -905,13 +1070,16 @@ class OrderWizard extends Component
 
         // Resolve effective section_id (keep null if category has no active sections)
         $resolvedSectionId = $this->selectedSectionId ?: null;
-        if (!$resolvedSectionId && $this->selectedCategoryId) {
-            $cat = Category::with(['sections', 'section', 'group.section'])->find($this->selectedCategoryId);
-            $catSections = $cat ? $cat->resolveActiveSections() : collect();
+        if (!$resolvedSectionId && $selectedCategoryModel) {
+            $catSections = $selectedCategoryModel->resolveActiveSections();
             if ($catSections->count() === 1) {
                 $resolvedSectionId = (int) $catSections->first()->id;
             }
         }
+
+        $orderMeta = !empty($customAnswersPayload)
+            ? ['custom_answers' => $customAnswersPayload]
+            : null;
 
         // 4. Create Service Order
         $order = ServiceOrder::create([
@@ -934,6 +1102,7 @@ class OrderWizard extends Component
             'customer_name'         => $customerName,
             'customer_phone'        => $customerPhone,
             'notes'                 => $orderNotes,
+            'meta'                  => $orderMeta,
             'search_radius_km'      => 3,
             'dispatched_at'         => now(),
         ]);
@@ -1026,6 +1195,7 @@ class OrderWizard extends Component
             'selectedSectionId',
             'appliance_brand_model',
             'problem_description',
+            'customAnswers',
             'district',
             'address',
             'referral_code',
@@ -1107,6 +1277,10 @@ class OrderWizard extends Component
             ? $allCategories->firstWhere('id', $this->selectedCategoryId)
             : null;
 
+        $categoryQuestions = $selectedCategory
+            ? $selectedCategory->getNormalizedCustomQuestions()
+            : [];
+
         $categorySections = $selectedCategory
             ? $selectedCategory->resolveActiveSections()
             : collect();
@@ -1136,6 +1310,7 @@ class OrderWizard extends Component
             'categorySections'    => $categorySections,
             'selectedGroup'       => $selectedGroup,
             'selectedCategory'    => $selectedCategory,
+            'categoryQuestions'   => $categoryQuestions,
             'selectedSection'     => $selectedSection,
             'hasMultipleSections' => $categorySections->count() > 1,
             'categories'          => $allCategories,
