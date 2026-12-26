@@ -84,12 +84,12 @@ class CategoryForm extends Component
     protected function mapQuestionsForForm(array $questions): array
     {
         return array_values(array_map(fn (array $q) => [
-            'id'           => $q['id'],
-            'label'        => $q['label'],
-            'type'         => $q['type'],
-            'required'     => (bool) $q['required'],
-            'placeholder'  => $q['placeholder'] ?? '',
-            'options_text' => implode("\n", $q['options'] ?? []),
+            'id'          => $q['id'],
+            'label'       => $q['label'],
+            'type'        => $q['type'],
+            'required'    => (bool) $q['required'],
+            'placeholder' => $q['placeholder'] ?? '',
+            'options'     => array_values(array_map('strval', $q['options'] ?? [])),
         ], $questions));
     }
 
@@ -146,12 +146,12 @@ class CategoryForm extends Component
     public function addQuestion(): void
     {
         $this->customQuestions[] = [
-            'id'           => 'q_' . Str::lower(Str::random(8)),
-            'label'        => '',
-            'type'         => 'text',
-            'required'     => false,
-            'placeholder'  => '',
-            'options_text' => '',
+            'id'          => 'q_' . Str::lower(Str::random(8)),
+            'label'       => '',
+            'type'        => 'text',
+            'required'    => false,
+            'placeholder' => '',
+            'options'     => [],
         ];
     }
 
@@ -202,7 +202,6 @@ class CategoryForm extends Component
             $type = (string) ($q['type'] ?? 'text');
             $placeholder = trim((string) ($q['placeholder'] ?? ''));
             $required = (bool) ($q['required'] ?? false);
-            $optionsText = (string) ($q['options_text'] ?? '');
 
             if ($label === '') {
                 $this->addError("customQuestions.{$idx}.label", 'وارد کردن عنوان سوال الزامی است.');
@@ -216,7 +215,12 @@ class CategoryForm extends Component
 
             $options = [];
             if (Category::questionTypeHasOptions($type)) {
-                $lines = preg_split('/\r\n|\r|\n/', $optionsText) ?: [];
+                $rawOptions = $q['options'] ?? null;
+                if (is_array($rawOptions)) {
+                    $lines = $rawOptions;
+                } else {
+                    $lines = preg_split('/\r\n|\r|\n/', (string) ($q['options_text'] ?? '')) ?: [];
+                }
                 foreach ($lines as $line) {
                     $clean = trim((string) $line);
                     if ($clean !== '' && !in_array($clean, $options, true)) {
@@ -224,7 +228,7 @@ class CategoryForm extends Component
                     }
                 }
                 if (empty($options)) {
-                    $this->addError("customQuestions.{$idx}.options_text", 'برای این نوع فیلد حداقل یک گزینه (در یک خط) وارد کنید.');
+                    $this->addError("customQuestions.{$idx}.options", 'برای این نوع فیلد حداقل یک گزینه اضافه کنید.');
                     $hasError = true;
                 }
             }

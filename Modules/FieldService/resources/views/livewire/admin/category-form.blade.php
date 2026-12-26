@@ -266,15 +266,292 @@
                             @endif
 
                             @if($hasOptions)
-                                <div>
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                                        گزینه‌ها (هر گزینه در یک خط) <span class="text-rose-500">*</span>
-                                    </label>
-                                    <textarea wire:model="customQuestions.{{ $idx }}.options_text" rows="3"
-                                              placeholder="۱۲ هزار&#10;۱۸ هزار&#10;۲۴ هزار&#10;۳۰ هزار"
-                                              class="w-full p-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"></textarea>
-                                    @error("customQuestions.{$idx}.options_text")
-                                        <span class="text-[11px] text-rose-600 dark:text-rose-400 mt-1 block">{{ $message }}</span>
+                                <div wire:key="custom-q-opts-{{ $question['id'] ?? $idx }}-{{ $idx }}"
+                                     x-data="{
+                                         options: $wire.entangle('customQuestions.{{ $idx }}.options'),
+                                         newOption: '',
+                                         bulkOpen: false,
+                                         bulkText: '',
+                                         confirmClear: false,
+                                         feedback: '',
+                                         feedbackType: 'info',
+                                         dragIndex: null,
+                                         dragOverIndex: null,
+                                         _fbTimer: null,
+                                         init() {
+                                             if (!Array.isArray(this.options)) {
+                                                 this.options = [];
+                                             }
+                                         },
+                                         norm(v) {
+                                             return String(v || '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim().toLowerCase();
+                                         },
+                                         showMsg(msg, type = 'info') {
+                                             this.feedback = msg;
+                                             this.feedbackType = type;
+                                             clearTimeout(this._fbTimer);
+                                             this._fbTimer = setTimeout(() => { this.feedback = ''; }, 2600);
+                                         },
+                                         hasDuplicate(val, ignoreIdx = -1) {
+                                             const target = this.norm(val);
+                                             if (!target) return false;
+                                             return this.options.some((o, i) => i !== ignoreIdx && this.norm(o) === target);
+                                         },
+                                         addOption() {
+                                             const val = String(this.newOption || '').trim();
+                                             if (!val) {
+                                                 this.$refs.addInput?.focus();
+                                                 return;
+                                             }
+                                             if (this.hasDuplicate(val)) {
+                                                 this.showMsg('این گزینه قبلاً اضافه شده است.', 'error');
+                                                 this.$refs.addInput?.select();
+                                                 return;
+                                             }
+                                             this.options = [...this.options, val];
+                                             this.newOption = '';
+                                             this.confirmClear = false;
+                                             this.$nextTick(() => this.$refs.addInput?.focus());
+                                         },
+                                         removeOption(i) {
+                                             this.options = this.options.filter((_, idx) => idx !== i);
+                                             this.confirmClear = false;
+                                         },
+                                         moveOption(from, to) {
+                                             if (to < 0 || to >= this.options.length || from === to) return;
+                                             const next = [...this.options];
+                                             const [moved] = next.splice(from, 1);
+                                             next.splice(to, 0, moved);
+                                             this.options = next;
+                                         },
+                                         onDragStart(i, e) {
+                                             this.dragIndex = i;
+                                             if (e?.dataTransfer) {
+                                                 e.dataTransfer.effectAllowed = 'move';
+                                                 e.dataTransfer.setData('text/plain', String(i));
+                                             }
+                                         },
+                                         onDragOver(i) {
+                                             if (this.dragIndex === null || this.dragIndex === i) return;
+                                             this.dragOverIndex = i;
+                                         },
+                                         onDrop(i) {
+                                             if (this.dragIndex !== null && this.dragIndex !== i) {
+                                                 this.moveOption(this.dragIndex, i);
+                                             }
+                                             this.dragIndex = null;
+                                             this.dragOverIndex = null;
+                                         },
+                                         onDragEnd() {
+                                             this.dragIndex = null;
+                                             this.dragOverIndex = null;
+                                         },
+                                         applyBulk() {
+                                             const parts = String(this.bulkText || '')
+                                                 .split(/[\r\n,،;؛]+/)
+                                                 .map(s => s.trim())
+                                                 .filter(Boolean);
+                                             if (!parts.length) {
+                                                 this.showMsg('متنی برای افزودن گروهی وارد نشده است.', 'error');
+                                                 return;
+                                             }
+                                             const next = [...this.options];
+                                             let added = 0;
+                                             let skipped = 0;
+                                             const seen = new Set(next.map(o => this.norm(o)));
+                                             for (const item of parts) {
+                                                 const key = this.norm(item);
+                                                 if (seen.has(key)) {
+                                                     skipped++;
+                                                     continue;
+                                                 }
+                                                 seen.add(key);
+                                                 next.push(item);
+                                                 added++;
+                                             }
+                                             this.options = next;
+                                             this.bulkText = '';
+                                             this.bulkOpen = false;
+                                             this.confirmClear = false;
+                                             if (added > 0) {
+                                                 this.showMsg(
+                                                     skipped > 0
+                                                         ? `${added} گزینه اضافه شد (${skipped} تکراری نادیده گرفته شد).`
+                                                         : `${added} گزینه جدید اضافه شد.`,
+                                                     'success'
+                                                 );
+                                             } else {
+                                                 this.showMsg('همه گزینه‌های واردشده تکراری بودند.', 'error');
+                                             }
+                                         },
+                                         clearAll() {
+                                             if (!this.confirmClear) {
+                                                 this.confirmClear = true;
+                                                 return;
+                                             }
+                                             this.options = [];
+                                             this.confirmClear = false;
+                                             this.$nextTick(() => this.$refs.addInput?.focus());
+                                         }
+                                     }"
+                                     class="p-4 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-3">
+
+                                    {{-- Options Header & Tools --}}
+                                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-700/70">
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-bold text-slate-800 dark:text-slate-100">
+                                                گزینه‌ها <span class="text-rose-500">*</span>
+                                            </span>
+                                            <span class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold font-sans"
+                                                  x-text="(options?.length || 0).toLocaleString('fa-IR') + ' گزینه'"></span>
+                                        </div>
+
+                                        <div class="flex items-center gap-1.5">
+                                            <button type="button"
+                                                    @click="bulkOpen = !bulkOpen; confirmClear = false; if (bulkOpen) $nextTick(() => $refs.bulkArea?.focus())"
+                                                    class="h-8 px-2.5 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 border"
+                                                    :class="bulkOpen ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-400 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300' : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-500/30'">
+                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+                                                <span>افزودن گروهی</span>
+                                            </button>
+
+                                            <template x-if="options && options.length > 0">
+                                                <button type="button"
+                                                        @click="clearAll()"
+                                                        @click.outside="confirmClear = false"
+                                                        class="h-8 px-2.5 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 border"
+                                                        :class="confirmClear ? 'bg-rose-600 border-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-500/15 border-rose-200/70 dark:border-rose-500/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25'">
+                                                    <span x-text="confirmClear ? 'تایید حذف همه؟' : 'پاک کردن همه'"></span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    {{-- Bulk Paste Panel --}}
+                                    <div x-show="bulkOpen" x-cloak
+                                         x-transition:enter="transition ease-out duration-150"
+                                         x-transition:enter-start="opacity-0 -translate-y-1"
+                                         x-transition:enter-end="opacity-100 translate-y-0"
+                                         class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-indigo-200/80 dark:border-indigo-500/30 space-y-2.5">
+                                        <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                            گزینه‌ها را در خطوط جدا یا با ویرگول (،) از هم جدا کرده و پیست کنید؛ موارد تکراری خودکار حذف می‌شوند.
+                                        </p>
+                                        <textarea x-ref="bulkArea" x-model="bulkText" rows="3"
+                                                  placeholder="مثال: ۱۲ هزار، ۱۸ هزار، ۲۴ هزار، ۳۰ هزار"
+                                                  class="w-full p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"></textarea>
+                                        <div class="flex items-center justify-end gap-2">
+                                            <button type="button" @click="bulkOpen = false; bulkText = ''"
+                                                    class="h-8 px-3 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition">
+                                                بستن
+                                            </button>
+                                            <button type="button" @click="applyBulk()"
+                                                    class="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-[11px] font-bold transition">
+                                                اضافه کردن به لیست
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {{-- Draggable & Editable Options List --}}
+                                    <template x-if="options && options.length > 0">
+                                        <div class="space-y-1.5">
+                                            <template x-for="(opt, oi) in options" :key="oi">
+                                                <div draggable="true"
+                                                     @dragstart="onDragStart(oi, $event)"
+                                                     @dragover.prevent="onDragOver(oi)"
+                                                     @dragleave="if (dragOverIndex === oi) dragOverIndex = null"
+                                                     @drop.prevent="onDrop(oi)"
+                                                     @dragend="onDragEnd()"
+                                                     class="group flex items-center gap-2 p-1.5 rounded-xl border transition"
+                                                     :class="{
+                                                         'opacity-50 border-dashed border-indigo-400 dark:border-indigo-500/50 bg-indigo-50/40 dark:bg-indigo-500/10': dragIndex === oi,
+                                                         'border-indigo-500 dark:border-indigo-400 bg-indigo-50/50 dark:bg-indigo-500/15': dragOverIndex === oi && dragIndex !== oi,
+                                                         'border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-600': dragIndex !== oi && dragOverIndex !== oi
+                                                     }">
+
+                                                    {{-- Drag Handle --}}
+                                                    <span class="w-6 h-8 flex items-center justify-center text-slate-400 dark:text-slate-400 cursor-grab active:cursor-grabbing shrink-0"
+                                                          title="کشیدن برای تغییر ترتیب">
+                                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                                                            <circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/>
+                                                            <circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/>
+                                                            <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
+                                                        </svg>
+                                                    </span>
+
+                                                    {{-- Index Badge --}}
+                                                    <span class="w-6 h-6 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold font-sans flex items-center justify-center shrink-0"
+                                                          x-text="(oi + 1).toLocaleString('fa-IR')"></span>
+
+                                                    {{-- Inline Editable Input --}}
+                                                    <div class="flex-1 min-w-0 relative">
+                                                        <input type="text"
+                                                               x-model="options[oi]"
+                                                               @keydown.enter.prevent="$refs.addInput?.focus()"
+                                                               placeholder="متن گزینه..."
+                                                               class="w-full h-9 px-3 rounded-lg bg-white dark:bg-slate-800 border text-xs font-sans text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                                                               :class="hasDuplicate(options[oi], oi) ? 'border-amber-400 dark:border-amber-500/60' : 'border-transparent focus:border-indigo-400'">
+                                                    </div>
+
+                                                    {{-- Duplicate Warning Icon --}}
+                                                    <span x-show="hasDuplicate(options[oi], oi)" x-cloak
+                                                          class="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0"
+                                                          title="این گزینه تکراری است و هنگام ذخیره ادغام می‌شود">
+                                                        تکراری
+                                                    </span>
+
+                                                    {{-- Reorder Up / Down --}}
+                                                    <div class="flex items-center gap-1 shrink-0">
+                                                        <button type="button" @click="moveOption(oi, oi - 1)" :disabled="oi === 0"
+                                                                class="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 disabled:opacity-30 transition flex items-center justify-center"
+                                                                title="بالا">
+                                                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m18 15-6-6-6 6"/></svg>
+                                                        </button>
+                                                        <button type="button" @click="moveOption(oi, oi + 1)" :disabled="oi === options.length - 1"
+                                                                class="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 disabled:opacity-30 transition flex items-center justify-center"
+                                                                title="پایین">
+                                                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+                                                        </button>
+                                                    </div>
+
+                                                    {{-- Delete Option --}}
+                                                    <button type="button" @click="removeOption(oi)"
+                                                            class="w-7 h-7 rounded-lg text-slate-500 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-300 transition flex items-center justify-center shrink-0"
+                                                            title="حذف گزینه">
+                                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                                                    </button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+
+                                    {{-- Empty State --}}
+                                    <template x-if="!options || options.length === 0">
+                                        <div class="py-5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 text-center text-[11px] text-slate-600 dark:text-slate-300">
+                                            هنوز گزینه‌ای اضافه نشده است؛ از کادر پایین گزینه جدید بسازید یا از «افزودن گروهی» استفاده کنید.
+                                        </div>
+                                    </template>
+
+                                    {{-- Quick Add Input Row --}}
+                                    <div class="flex items-center gap-2 pt-1">
+                                        <input x-ref="addInput" type="text" x-model="newOption"
+                                               @keydown.enter.prevent="addOption()"
+                                               placeholder="نام گزینه جدید را بنویسید و Enter بزنید... (مثلاً: ۱۲ هزار)"
+                                               class="flex-1 h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                        <button type="button" @click="addOption()"
+                                                class="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold transition inline-flex items-center gap-1.5 shrink-0">
+                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                                            <span>افزودن</span>
+                                        </button>
+                                    </div>
+
+                                    {{-- Feedback Message --}}
+                                    <div x-show="feedback" x-cloak
+                                         class="text-[11px] font-medium"
+                                         :class="feedbackType === 'error' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'"
+                                         x-text="feedback"></div>
+
+                                    @error("customQuestions.{$idx}.options")
+                                        <span class="text-[11px] text-rose-600 dark:text-rose-400 block">{{ $message }}</span>
                                     @enderror
                                 </div>
                             @endif
