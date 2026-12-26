@@ -143,6 +143,18 @@
                 @endif
             </div>
 
+            @php $activeCustomAnswers = $activeMission->getCustomAnswers(); @endphp
+            @if(!empty($activeCustomAnswers))
+            <div class="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800/80 space-y-1.5 text-[11px]">
+                @foreach($activeCustomAnswers as $ans)
+                <div class="flex items-start justify-between gap-3">
+                    <span class="font-bold text-slate-600 dark:text-slate-300 shrink-0">{{ $ans['label'] }} :</span>
+                    <span class="font-bold text-slate-900 dark:text-white text-left">{{ $ans['display_value'] }}</span>
+                </div>
+                @endforeach
+            </div>
+            @endif
+
             <p class="text-[11px] text-slate-700 dark:text-slate-300 mt-2 bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 leading-relaxed">
                 <span class="text-slate-500 dark:text-slate-400 font-bold">شرح مشکل:</span> {{ $activeMission->problem_description ?: 'بدون توضیحات تکمیلی' }}
             </p>
@@ -335,6 +347,12 @@
                             <span class="font-bold text-slate-700 dark:text-slate-200">آدرس :</span>
                             <span>{{ $m->address ?: ($m->district ? $m->city . '، ' . $m->district : $m->city) }}</span>
                         </div>
+                        @foreach($m->getCustomAnswers() as $ans)
+                        <div>
+                            <span class="font-bold text-slate-700 dark:text-slate-200">{{ $ans['label'] }} :</span>
+                            <span class="text-slate-900 dark:text-white font-medium">{{ $ans['display_value'] }}</span>
+                        </div>
+                        @endforeach
                         @if($m->problem_description)
                         <div>
                             <span class="font-bold text-slate-700 dark:text-slate-200">شرح مشکل :</span>

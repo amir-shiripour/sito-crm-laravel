@@ -23,13 +23,13 @@
             </div>
 
             <div class="flex items-center gap-3">
-                <button type="button" wire:click="openCreateModal"
-                        class="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white font-bold text-xs rounded-2xl shadow-lg shadow-indigo-600/20 transition-all duration-200 active:scale-95">
+                <a href="{{ $createUrl }}"
+                   class="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white font-bold text-xs rounded-2xl shadow-lg shadow-indigo-600/20 transition-all duration-200 active:scale-95">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/>
                     </svg>
                     <span>افزودن خدمت جدید</span>
-                </button>
+                </a>
             </div>
         </div>
 
@@ -200,11 +200,21 @@
                                     {{ $category->icon ?: '🛠️' }}
                                 </span>
                                 <div>
-                                    <div class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                                        <span>{{ $category->name }}</span>
+                                    @php $qCount = count($category->getNormalizedCustomQuestions()); @endphp
+                                    <div class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                                        <button type="button" wire:click="openQuickView({{ $category->id }})"
+                                                class="hover:text-indigo-600 dark:hover:text-indigo-300 transition text-right">
+                                            {{ $category->name }}
+                                        </button>
+                                        @if($qCount > 0)
+                                            <a href="{{ route('user.fieldservice.categories.edit', $category->id) }}#questions"
+                                               class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 text-[10px] font-bold font-sans hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition">
+                                                <span>{{ number_format($qCount) }} سوال اختصاصی</span>
+                                            </a>
+                                        @endif
                                     </div>
                                     <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate max-w-xs" title="{{ $category->description }}">
-                                        <span class="font-sans font-medium text-slate-500 dark:text-slate-400">{{ $category->slug }}</span>
+                                        <span class="font-sans font-medium text-slate-600 dark:text-slate-300">{{ $category->slug }}</span>
                                         @if($category->description)
                                             <span class="text-slate-400 mx-1">•</span>
                                             <span>{{ Str::limit($category->description, 45) }}</span>
@@ -297,13 +307,32 @@
                         {{-- Actions --}}
                         <td class="py-3.5 px-4 text-left">
                             <div class="flex items-center justify-end gap-1.5">
-                                <button type="button" wire:click="openEditModal({{ $category->id }})"
+                                <button type="button" wire:click="openQuickView({{ $category->id }})"
                                         class="p-2 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-slate-700/70 dark:hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 transition"
-                                        title="ویرایش خدمت">
+                                        title="مشاهده سریع">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                </button>
+
+                                <a href="{{ route('user.fieldservice.categories.edit', $category->id) }}#questions"
+                                   class="p-2 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-slate-700/70 dark:hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 transition"
+                                   title="سوالات اختصاصی خدمت">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="10"/>
+                                        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+                                        <path d="M12 17h.01"/>
+                                    </svg>
+                                </a>
+
+                                <a href="{{ route('user.fieldservice.categories.edit', $category->id) }}"
+                                   class="p-2 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-slate-700/70 dark:hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 transition"
+                                   title="ویرایش خدمت">
                                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                     </svg>
-                                </button>
+                                </a>
 
                                 <button type="button" wire:click="confirmDelete({{ $category->id }})"
                                         class="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 dark:bg-slate-700/70 dark:hover:bg-rose-500/20 text-slate-600 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400 transition"
@@ -326,10 +355,10 @@
                                 <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
                                     می‌توانید فیلتر جستجو را پاک کنید یا خدمت فنی جدیدی اضافه فرمایید.
                                 </p>
-                                <button type="button" wire:click="openCreateModal"
-                                        class="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition">
+                                <a href="{{ $createUrl }}"
+                                   class="mt-4 inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition">
                                     + تعریف خدمت جدید
-                                </button>
+                                </a>
                             </div>
                         </td>
                     </tr>
@@ -346,187 +375,172 @@
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- CREATE / EDIT CATEGORY MODAL                                              --}}
+    {{-- QUICK VIEW MODAL (READ-ONLY)                                              --}}
     {{-- ========================================================================= --}}
-    @if($showModal)
-    <div wire:key="category-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-         x-transition:enter="transition ease-out duration-250"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition ease-in duration-200"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0">
+    @if($viewingCategory)
+    @php
+        $qvSections = $viewingCategory->sections->isNotEmpty()
+            ? $viewingCategory->sections
+            : ($viewingCategory->section ? collect([$viewingCategory->section]) : ($viewingCategory->group?->section ? collect([$viewingCategory->group->section]) : collect()));
+        $qvQuestions = $viewingCategory->getNormalizedCustomQuestions();
+    @endphp
+    <div wire:key="category-quick-view-{{ $viewingCategory->id }}"
+         @keydown.escape.window="$wire.closeQuickView()"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
+        <div @click.outside="$wire.closeQuickView()"
+             class="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl overflow-hidden my-auto font-sans">
 
-        <div @click.outside="$wire.closeModal()"
-             class="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl overflow-hidden my-auto font-sans">
-            
-            {{-- Modal Header --}}
-            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <span class="w-10 h-10 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 text-xl flex items-center justify-center">
-                        {{ $icon ?: '🛠️' }}
+            {{-- Header --}}
+            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-300 text-xl flex items-center justify-center shrink-0">
+                        {{ $viewingCategory->icon ?: '🛠️' }}
                     </span>
-                    <div>
-                        <h3 class="text-base font-black text-slate-900 dark:text-white">
-                            {{ $editingCategoryId ? 'ویرایش مشخصات خدمت فنی' : 'تعریف خدمت فنی جدید' }}
-                        </h3>
-                        <p class="text-[11px] text-slate-600 dark:text-slate-300">اطلاعات پایه، دستمزد کارشناسی و مدت گارانتی خدمت</p>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-base font-black text-slate-900 dark:text-white truncate">{{ $viewingCategory->name }}</h3>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border {{ $viewingCategory->is_active ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700' }}">
+                                <span class="w-1.5 h-1.5 rounded-full {{ $viewingCategory->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
+                                <span>{{ $viewingCategory->is_active ? 'فعال' : 'غیرفعال' }}</span>
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 font-sans truncate">{{ $viewingCategory->slug }}</p>
                     </div>
                 </div>
-                <button type="button" wire:click="closeModal" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white transition flex items-center justify-center">
+                <button type="button" wire:click="closeQuickView"
+                        class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition flex items-center justify-center shrink-0"
+                        title="بستن">
                     ✕
                 </button>
             </div>
 
-            {{-- Modal Form Body --}}
-            <form wire:submit.prevent="saveCategory" class="p-6 space-y-4">
+            {{-- Body --}}
+            <div class="p-6 space-y-5 max-h-[70vh] overflow-y-auto text-xs">
+                {{-- Quick Stats --}}
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                        <div class="text-[11px] text-slate-600 dark:text-slate-300">دستمزد پایه</div>
+                        <div class="text-sm font-black text-slate-900 dark:text-white mt-1 font-sans">
+                            {{ number_format($viewingCategory->base_labor_fee / 10) }}
+                            <span class="text-[10px] font-medium text-slate-600 dark:text-slate-300">تومان</span>
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                        <div class="text-[11px] text-slate-600 dark:text-slate-300">گارانتی</div>
+                        <div class="text-sm font-black text-slate-900 dark:text-white mt-1 font-sans">
+                            {{ $viewingCategory->warranty_days > 0 ? number_format($viewingCategory->warranty_days) . ' روز' : 'بدون گارانتی' }}
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                        <div class="text-[11px] text-slate-600 dark:text-slate-300">متخصصین</div>
+                        <div class="text-sm font-black text-emerald-700 dark:text-emerald-300 mt-1 font-sans">{{ number_format($viewingCategory->technicians_count) }}</div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                        <div class="text-[11px] text-slate-600 dark:text-slate-300">سفارش‌ها</div>
+                        <div class="text-sm font-black text-sky-700 dark:text-sky-300 mt-1 font-sans">{{ number_format($viewingCategory->orders_count) }}</div>
+                    </div>
+                </div>
 
-                {{-- Row 0: Group & Multi-Section Selection --}}
-                <div class="space-y-3.5">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            دسته مرتبط (مرحله اول مشتری)
-                        </label>
-                        <select wire:model.live="groupId"
-                                class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-                            <option value="">بدون دسته (نمایش در سایر خدمات)</option>
-                            @foreach($modalGroups as $grp)
-                                <option value="{{ $grp->id }}">{{ $grp->icon }} {{ $grp->name }}</option>
-                            @endforeach
-                        </select>
-                        @error('groupId') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
+                {{-- Group, Sections & Sort Order --}}
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-slate-600 dark:text-slate-300">دسته مرتبط:</span>
+                            @if($viewingCategory->group)
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold border border-indigo-500/20">
+                                    <span>{{ $viewingCategory->group->icon ?: '📂' }}</span>
+                                    <span>{{ $viewingCategory->group->name }}</span>
+                                </span>
+                            @else
+                                <span class="text-slate-700 dark:text-slate-200 font-bold">بدون دسته (سایر خدمات)</span>
+                            @endif
+                        </div>
+                        <div class="text-slate-600 dark:text-slate-300 font-sans">
+                            اولویت ترتیب: <span class="font-bold text-slate-900 dark:text-white">{{ number_format($viewingCategory->sort_order) }}</span>
+                        </div>
                     </div>
 
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                                بخش‌ها / تایپ‌های مرتبط (چندانتخابی)
-                            </label>
-                            <span class="text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                                در صورت انتخاب بیش از ۱ بخش، مشتری بین آن‌ها انتخاب می‌کند
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-bold text-slate-600 dark:text-slate-300 ml-1">بخش‌های مرتبط:</span>
+                        @forelse($qvSections as $sec)
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 text-[11px] font-bold">
+                                <span>{{ $sec->icon ?: '🧩' }}</span>
+                                <span>{{ $sec->name }}</span>
                             </span>
+                        @empty
+                            <span class="text-slate-600 dark:text-slate-300">بدون بخش</span>
+                        @endforelse
+                    </div>
+                </div>
+
+                {{-- Description --}}
+                @if($viewingCategory->description)
+                <div class="space-y-1.5">
+                    <div class="font-bold text-slate-800 dark:text-slate-200">توضیحات خدمت</div>
+                    <p class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 leading-relaxed">
+                        {{ $viewingCategory->description }}
+                    </p>
+                </div>
+                @endif
+
+                {{-- Custom Questions Read-only List --}}
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-800 dark:text-slate-200">سوالات اختصاصی مشتری</span>
+                        <span class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold font-sans">
+                            {{ number_format(count($qvQuestions)) }} سوال
+                        </span>
+                    </div>
+
+                    @if(empty($qvQuestions))
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-center">
+                            سوال اختصاصی برای این خدمت ثبت نشده است.
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                            @forelse($sections as $sec)
-                                @php $checked = in_array((string) $sec->id, array_map('strval', $selectedSectionIds), true); @endphp
-                                <label class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition select-none {{ $checked ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-500 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300' : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-300 dark:hover:border-indigo-500/30' }}">
-                                    <input type="checkbox" wire:model.live="selectedSectionIds" value="{{ $sec->id }}"
-                                           class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-600 cursor-pointer">
-                                    <span class="text-sm shrink-0">{{ $sec->icon ?: '🧩' }}</span>
-                                    <span class="text-xs font-bold truncate">{{ $sec->name }}</span>
-                                </label>
-                            @empty
-                                <div class="col-span-full text-[11px] text-slate-600 dark:text-slate-300 py-2">
-                                    هنوز هیچ بخشی تعریف نشده است.
+                    @else
+                        <div class="space-y-2">
+                            @foreach($qvQuestions as $qi => $q)
+                                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-1.5">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="font-bold text-slate-900 dark:text-white font-sans">
+                                            {{ number_format($qi + 1) }}. {{ $q['label'] }}
+                                        </div>
+                                        <div class="flex items-center gap-1.5 shrink-0">
+                                            <span class="px-2 py-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                                                {{ $questionTypes[$q['type']] ?? $q['type'] }}
+                                            </span>
+                                            <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold {{ !empty($q['required']) ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300' : 'bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300' }}">
+                                                {{ !empty($q['required']) ? 'الزامی' : 'اختیاری' }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    @if(!empty($q['options']))
+                                        <div class="flex flex-wrap gap-1 pt-0.5">
+                                            @foreach($q['options'] as $opt)
+                                                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] text-slate-700 dark:text-slate-200">{{ $opt }}</span>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                 </div>
-                            @endforelse
+                            @endforeach
                         </div>
-                        @error('selectedSectionIds.*') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
-                    </div>
+                    @endif
                 </div>
+            </div>
 
-                {{-- Row 1: Name & Icon --}}
-                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
-                    <div class="sm:col-span-3">
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            عنوان خدمت <span class="text-rose-500">*</span>
-                        </label>
-                        <input type="text" wire:model.live.debounce.300ms="name" placeholder="مثال: کولر گازی و اسپلیت"
-                               class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                        @error('name') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            آیکون / اموجی
-                        </label>
-                        <input type="text" wire:model="icon" placeholder="❄️" maxlength="10"
-                               class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center text-base text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                </div>
-
-                {{-- Row 2: Slug --}}
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                        شناسه انگلیسی (Slug) <span class="text-rose-500">*</span>
-                    </label>
-                    <input type="text" wire:model="slug" placeholder="air-conditioner-split" dir="ltr"
-                           class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left">
-                    @error('slug') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
-                </div>
-
-                {{-- Row 3: Base Fee & Warranty Days --}}
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            دستمزد پایه / هزینه کارشناسی (تومان)
-                        </label>
-                        <div class="relative">
-                            <input type="text" wire:model="baseLaborFeeToman" placeholder="مثال: 450,000" dir="ltr"
-                                   class="w-full h-11 pl-14 pr-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left font-sans">
-                            <span class="absolute left-3.5 top-3 text-[11px] font-bold text-slate-400 pointer-events-none">تومان</span>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            گارانتی (روز) <span class="text-rose-500">*</span>
-                        </label>
-                        <input type="number" wire:model="warrantyDays" min="0" max="3650"
-                               class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-center font-sans">
-                        @error('warrantyDays') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
-                    </div>
-                </div>
-
-                {{-- Row 4: Sort Order & Is Active --}}
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                            اولویت مرتب‌سازی در لیست‌ها
-                        </label>
-                        <input type="number" wire:model="sortOrder" min="0"
-                               class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-center font-sans">
-                        @error('sortOrder') <span class="text-[11px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
-                    </div>
-
-                    <div class="pt-5">
-                        <label class="flex items-center gap-3 cursor-pointer p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                            <input type="checkbox" wire:model="isActive" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-600">
-                            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">این خدمت فعال باشد و در ناوگان نمایش یابد</span>
-                        </label>
-                    </div>
-                </div>
-
-                {{-- Row 5: Description --}}
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                        توضیحات و شرح خدمات تخصصی
-                    </label>
-                    <textarea wire:model="description" rows="3" placeholder="دامنه خدمات، موارد شامل و نحوه انجام سرویس..."
-                              class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
-                </div>
-
-                {{-- Modal Footer Actions --}}
-                <div class="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
-                    <button type="button" wire:click="closeModal"
-                            class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition">
-                        انصراف
-                    </button>
-                    <button type="submit" wire:loading.attr="disabled"
-                            class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-75 text-white text-xs font-bold shadow-lg shadow-indigo-600/25 transition flex items-center gap-2">
-                        <div wire:loading.remove wire:target="saveCategory">
-                            <span>{{ $editingCategoryId ? 'ذخیره تغییرات' : 'افزودن خدمت' }}</span>
-                        </div>
-                        <div wire:loading.flex wire:target="saveCategory" class="items-center gap-2">
-                            <svg class="animate-spin h-3.5 w-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                            </svg>
-                            <span>در حال ذخیره‌سازی...</span>
-                        </div>
-                    </button>
-                </div>
-            </form>
+            {{-- Footer --}}
+            <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
+                <button type="button" wire:click="closeQuickView"
+                        class="h-10 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition">
+                    بستن
+                </button>
+                <a href="{{ route('user.fieldservice.categories.edit', $viewingCategory->id) }}"
+                   class="h-10 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold transition inline-flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    <span>ویرایش خدمت</span>
+                </a>
+            </div>
         </div>
     </div>
     @endif

@@ -497,6 +497,18 @@
                     @if($viewingOrder->appliance_brand_model)
                     <div class="text-slate-600 dark:text-slate-300">برند و مدل: <span class="font-bold text-slate-900 dark:text-white">{{ $viewingOrder->appliance_brand_model }}</span></div>
                     @endif
+                    @php $orderCustomAnswers = $viewingOrder->getCustomAnswers(); @endphp
+                    @if(!empty($orderCustomAnswers))
+                    <div class="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                        <div class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">پاسخ سوالات اختصاصی خدمت</div>
+                        @foreach($orderCustomAnswers as $ans)
+                        <div class="flex items-start justify-between gap-3 text-xs">
+                            <span class="text-slate-600 dark:text-slate-300 shrink-0">{{ $ans['label'] }} :</span>
+                            <span class="font-bold text-slate-900 dark:text-white text-left">{{ $ans['display_value'] }}</span>
+                        </div>
+                        @endforeach
+                    </div>
+                    @endif
                     <div class="p-3 rounded-xl bg-white dark:bg-slate-700/60 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 leading-relaxed">
                         {{ $viewingOrder->problem_description }}
                     </div>

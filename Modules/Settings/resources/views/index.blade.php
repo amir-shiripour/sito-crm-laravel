@@ -291,7 +291,7 @@
                                         <input type="text" class="flex-1 border-0 bg-transparent text-gray-900 dark:text-white py-2.5 px-3 text-sm focus:ring-0 focus:outline-none"
                                                id="short_link_prefix" name="short_link_prefix"
                                                value="{{ $settings['short_link_prefix'] ?? 'l' }}"
-                                               placeholder="l" pattern="[A-Za-z0-9_-]+" maxlength="20">
+                                               placeholder="l" pattern="[A-Za-z0-9_\-]+" maxlength="20">
                                         <span class="px-3 py-2.5 text-xs text-slate-400 dark:text-slate-500 select-none">/{code}</span>
                                     </div>
                                     <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1">فقط حروف انگلیسی، اعداد، خط تیره و زیرخط (مثلاً <code class="text-indigo-600 dark:text-indigo-400">l</code> یا <code class="text-indigo-600 dark:text-indigo-400">s</code>).</p>

@@ -154,12 +154,12 @@
             @if(!empty($allowOrderForOther))
             <template x-if="currentStep === 2">
                 <div class="pointer-events-auto bg-white/95 dark:bg-slate-850/95 backdrop-blur-md shadow-xl rounded-full p-1 border border-slate-200/80 dark:border-slate-800 flex items-center font-sans shrink-0">
-                    <button type="button" @click="orderFor = 'other'; $dispatch('set-order-for', 'other')"
+                    <button type="button" @click="orderFor = 'other'; $dispatch('set-order-for', { target: 'other' })"
                             :class="orderFor === 'other' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-black shadow-xs' : 'text-slate-600 dark:text-slate-300 font-bold hover:text-slate-900 dark:hover:text-white'"
                             class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs transition-all whitespace-nowrap">
                         برای دیگری
                     </button>
-                    <button type="button" @click="orderFor = 'self'; $dispatch('set-order-for', 'self')"
+                    <button type="button" @click="orderFor = 'self'; $dispatch('set-order-for', { target: 'self' })"
                             :class="orderFor === 'self' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-black shadow-xs' : 'text-slate-600 dark:text-slate-300 font-bold hover:text-slate-900 dark:hover:text-white'"
                             class="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs transition-all whitespace-nowrap">
                         برای خودم
@@ -1071,7 +1071,7 @@
                     this.map.setView([c.lat, c.lng], c.zoom || 16, { animate: true });
                     this.selectedLocationLabel = `مازندران، ${c.name}`;
                     this._lastGeocodedKey = null;
-                    this.$dispatch('city-selected', cityName);
+                    this.$dispatch('city-selected', { cityName: cityName });
                 },
 
                 chooseSavedAddress(addr) {
