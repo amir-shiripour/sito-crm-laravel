@@ -58,7 +58,7 @@
 
     {{-- Compact Executive KPI Strip (Single Row, All Metrics Preserved) --}}
     <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div class="grid grid-cols-2 sm:grid-cols-4 {{ ($isQueueEnabled && $waitlistCount > 0) ? 'lg:grid-cols-5' : '' }} divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-gray-200 dark:divide-gray-700">
+        <div class="grid grid-cols-2 sm:grid-cols-4 {{ ($isQueueEnabled && $waitlistCount > 0) ? 'lg:grid-cols-5' : '' }}">
             {{-- KPI 1: Total --}}
             <div class="px-4 py-2.5 flex items-center justify-between gap-2">
                 <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">کل نوبت‌های امروز</span>
@@ -66,13 +66,13 @@
             </div>
 
             {{-- KPI 2: Confirmed --}}
-            <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2 border-r border-gray-200 dark:border-gray-700">
                 <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate">نوبت‌های {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}</span>
                 <span class="text-lg font-black text-emerald-700 dark:text-emerald-300 shrink-0">{{ $confirmedCount }}</span>
             </div>
 
             {{-- KPI 3: Drafts --}}
-            <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2 border-t sm:border-t-0 sm:border-r border-gray-200 dark:border-gray-700">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">پیش‌نویس‌ها</span>
                     @if ($draftCount > 0)
@@ -83,7 +83,7 @@
             </div>
 
             {{-- KPI 4: Capacity --}}
-            <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2 border-t sm:border-t-0 border-r border-gray-200 dark:border-gray-700">
                 <span class="text-xs font-bold text-amber-700 dark:text-amber-400 truncate">ظرفیت خالی پذیرش</span>
                 <span class="text-lg font-black text-amber-700 dark:text-amber-300 shrink-0">{{ $totalRemainingCapacitySum }}</span>
             </div>
@@ -91,7 +91,7 @@
             {{-- KPI 5: Smart Waitlist (When Queue is Enabled and has waiting clients) --}}
             @if ($isQueueEnabled && $waitlistCount > 0)
                 <div wire:click="toggleWaitlistDrawer"
-                     class="px-4 py-2.5 flex items-center justify-between gap-2 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-900/30 transition-colors cursor-pointer col-span-2 sm:col-span-4 lg:col-span-1">
+                     class="px-4 py-2.5 flex items-center justify-between gap-2 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-900/30 transition-colors cursor-pointer col-span-2 sm:col-span-4 lg:col-span-1 border-t lg:border-t-0 lg:border-r border-gray-200 dark:border-gray-700">
                     <div class="flex items-center gap-1.5 min-w-0">
                         <span class="text-xs font-black text-amber-800 dark:text-amber-300 truncate">در صف انتظار</span>
                         <span class="text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 rounded-md shrink-0">مشاهده صف</span>

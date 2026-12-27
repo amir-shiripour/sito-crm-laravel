@@ -237,7 +237,7 @@ class ScheduleManager extends Component
     {
         if ($this->selectedServiceId) {
             $service = BookingService::find($this->selectedServiceId);
-            if ($service) {
+            if ($service && !$service->custom_schedule_enabled) {
                 $scheduleTz = config('booking.timezones.schedule', 'Asia/Tehran');
                 $localDate = $this->getGregorianCarbon() ?? now($scheduleTz)->startOfDay();
                 $bookingEngine = new BookingEngine();
@@ -246,7 +246,16 @@ class ScheduleManager extends Component
                 if (!empty($policy['slot_duration_minutes'])) {
                     $this->timeStepMinutes = max(5, (int)$policy['slot_duration_minutes']);
                 }
+                return;
             }
+        }
+
+        // Service is cleared or unlocked (custom_schedule_enabled): keep user's session step or configured default
+        $savedTimeStep = session('schedule_time_step');
+        if ($savedTimeStep !== null && (int) $savedTimeStep >= 5 && (int) $savedTimeStep <= 480) {
+            $this->timeStepMinutes = (int) $savedTimeStep;
+        } else {
+            $this->timeStepMinutes = BookingSetting::getScheduleManagerSettings()['default_time_step_minutes'];
         }
     }
 
@@ -431,6 +440,7 @@ class ScheduleManager extends Component
         $this->selectedProviderId = null;
         $this->selectedServiceId = null;
         $this->statusFilter = '';
+        $this->evaluateStepLock();
     }
 
     public function confirmAllDrafts(): void
@@ -2082,10 +2092,17 @@ class ScheduleManager extends Component
             }
         }
 
-        // Fetch Services
+        // Fetch Services (ordered identically to /user/booking/services)
         $services = BookingService::query()
-            ->where('status', BookingService::STATUS_ACTIVE)
-            ->orderBy('name')
+            ->leftJoin('booking_categories', 'booking_services.category_id', '=', 'booking_categories.id')
+            ->select('booking_services.*')
+            ->where('booking_services.status', BookingService::STATUS_ACTIVE)
+            ->orderByRaw('CASE WHEN booking_categories.id IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('booking_categories.sort_order', 'asc')
+            ->orderBy('booking_categories.name', 'asc')
+            ->orderBy('booking_services.sort_order', 'asc')
+            ->orderBy('booking_services.name', 'asc')
+            ->orderByDesc('booking_services.id')
             ->get();
 
         // Fetch Providers
