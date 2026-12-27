@@ -1,4 +1,4 @@
-<div class="space-y-6" x-data="{
+<div class="space-y-3" x-data="{
     draggedAppointmentId: null,
     isDragging: false,
     showModal: @entangle('showModal'),
@@ -56,90 +56,82 @@
         </div>
     @endif
 
-    {{-- Executive Dashboard KPI Cards --}}
-    <div class="grid grid-cols-2 sm:grid-cols-4 {{ ($isQueueEnabled && $waitlistCount > 0) ? 'lg:grid-cols-5' : '' }} gap-4">
-        {{-- Card 1: Total --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
-            <div>
-                <span class="text-xs font-bold text-slate-600 dark:text-slate-300 block">کل نوبت‌های امروز</span>
-                <span class="text-2xl font-black text-gray-900 dark:text-gray-100 mt-1.5 block">{{ $totalAppointmentsCount }}</span>
+    {{-- Compact Executive KPI Strip (Single Row, All Metrics Preserved) --}}
+    <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div class="grid grid-cols-2 sm:grid-cols-4 {{ ($isQueueEnabled && $waitlistCount > 0) ? 'lg:grid-cols-5' : '' }} divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-gray-200 dark:divide-gray-700">
+            {{-- KPI 1: Total --}}
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">کل نوبت‌های امروز</span>
+                <span class="text-lg font-black text-gray-900 dark:text-gray-100 shrink-0">{{ $totalAppointmentsCount }}</span>
             </div>
-        </div>
 
-        {{-- Card 2: Confirmed --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
-            <div>
-                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 block">نوبت‌های {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}</span>
-                <span class="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-1.5 block">{{ $confirmedCount }}</span>
+            {{-- KPI 2: Confirmed --}}
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate">نوبت‌های {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}</span>
+                <span class="text-lg font-black text-emerald-700 dark:text-emerald-300 shrink-0">{{ $confirmedCount }}</span>
             </div>
-        </div>
 
-        {{-- Card 3: Drafts --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
-            <div>
-                <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-slate-600 dark:text-slate-300 block">پیش‌نویس‌ها</span>
+            {{-- KPI 3: Drafts --}}
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">پیش‌نویس‌ها</span>
                     @if ($draftCount > 0)
-                        <button wire:click="confirmAllDrafts" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 transition" title="تبدیل همه به {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}">تایید همه</button>
+                        <button wire:click="confirmAllDrafts" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 transition shrink-0" title="تبدیل همه به {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}">تایید همه</button>
                     @endif
                 </div>
-                <span class="text-2xl font-black text-gray-700 dark:text-gray-200 mt-1.5 block">{{ $draftCount }}</span>
+                <span class="text-lg font-black text-gray-700 dark:text-gray-200 shrink-0">{{ $draftCount }}</span>
             </div>
-        </div>
 
-        {{-- Card 4: Capacity --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
-            <div>
-                <span class="text-xs font-bold text-amber-700 dark:text-amber-400 block">ظرفیت خالی پذیرش</span>
-                <span class="text-2xl font-black text-amber-700 dark:text-amber-300 mt-1.5 block">{{ $totalRemainingCapacitySum }}</span>
+            {{-- KPI 4: Capacity --}}
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-amber-700 dark:text-amber-400 truncate">ظرفیت خالی پذیرش</span>
+                <span class="text-lg font-black text-amber-700 dark:text-amber-300 shrink-0">{{ $totalRemainingCapacitySum }}</span>
             </div>
-        </div>
 
-        {{-- Card 5: Smart Waitlist (When Queue is Enabled and has waiting clients) --}}
-        @if ($isQueueEnabled && $waitlistCount > 0)
-            <div wire:click="toggleWaitlistDrawer"
-                 class="bg-amber-50/70 dark:bg-amber-950/30 rounded-2xl p-5 border border-amber-300/80 dark:border-amber-700/80 shadow-sm flex items-center justify-between transition-colors hover:border-amber-400 cursor-pointer">
-                <div>
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-black text-amber-800 dark:text-amber-300 block">در صف انتظار</span>
-                        <span class="text-[9px] font-bold bg-amber-200/80 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 rounded-md">مشاهده صف</span>
+            {{-- KPI 5: Smart Waitlist (When Queue is Enabled and has waiting clients) --}}
+            @if ($isQueueEnabled && $waitlistCount > 0)
+                <div wire:click="toggleWaitlistDrawer"
+                     class="px-4 py-2.5 flex items-center justify-between gap-2 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-900/30 transition-colors cursor-pointer col-span-2 sm:col-span-4 lg:col-span-1">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-xs font-black text-amber-800 dark:text-amber-300 truncate">در صف انتظار</span>
+                        <span class="text-[10px] font-bold bg-amber-200/80 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 rounded-md shrink-0">مشاهده صف</span>
                     </div>
-                    <span class="text-2xl font-black text-amber-900 dark:text-amber-100 mt-1.5 block">{{ $waitlistCount }} نفر</span>
+                    <span class="text-lg font-black text-amber-900 dark:text-amber-100 shrink-0">{{ $waitlistCount }} نفر</span>
                 </div>
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 
-    {{-- Main Toolbar & Advanced Searchable Filters --}}
-    <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 sm:p-5 border border-gray-200 dark:border-gray-700 shadow-sm space-y-4">
+    {{-- Unified Command Bar: Toolbar + Inline Filters + Legend Footer --}}
+    <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
         {{-- Row 1: Date Navigation & Calendar View Switchers --}}
-        <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        <div class="px-3 py-2 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">
 
             {{-- Date Navigation & Jalali DatePicker --}}
-            <div class="flex items-center gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
-                <div class="flex items-center bg-gray-50 dark:bg-gray-900 rounded-xl p-1 border border-gray-200 dark:border-gray-700/80 shrink-0">
-                    <button wire:click="previousPeriod" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition" title="بازه قبل">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+            <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                <div class="flex items-center bg-gray-50 dark:bg-gray-900 rounded-lg p-0.5 border border-gray-200 dark:border-gray-700/80 shrink-0 h-9">
+                    <button wire:click="previousPeriod" class="px-2 h-full rounded-md text-gray-600 dark:text-slate-300 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition" title="بازه قبل">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                     </button>
-                    <button wire:click="today" class="px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:bg-white dark:hover:bg-gray-800 rounded-lg transition">امروز</button>
-                    <button wire:click="nextPeriod" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition" title="بازه بعد">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    <button wire:click="today" class="px-3 h-full text-xs font-bold text-indigo-600 dark:text-indigo-300 hover:bg-white dark:hover:bg-gray-800 rounded-md transition">امروز</button>
+                    <button wire:click="nextPeriod" class="px-2 h-full rounded-md text-gray-600 dark:text-slate-300 hover:bg-white dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition" title="بازه بعد">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                     </button>
                 </div>
 
-                <div class="relative flex-1 min-w-[160px] sm:min-w-[200px]">
-                    <div class="absolute inset-y-0 right-3 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                <div class="relative flex-1 sm:flex-none min-w-[140px] sm:w-[155px]">
+                    <div class="absolute inset-y-0 right-2.5 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     </div>
                     <input type="text"
                            wire:model.live="selectedDateJalali"
                            data-jdp
                            data-jdp-only-date
-                           class="w-full pr-10 pl-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs sm:text-sm font-black text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 cursor-pointer text-center hover:bg-white dark:hover:bg-gray-800 transition-colors"
+                           class="w-full h-9 pr-8 pl-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-black text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 cursor-pointer text-center hover:bg-white dark:hover:bg-gray-800 transition-colors"
                            placeholder="انتخاب تاریخ...">
                 </div>
 
-                <div class="hidden sm:block text-xs font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-500/15 px-3.5 py-2.5 rounded-xl whitespace-nowrap border border-indigo-100 dark:border-indigo-500/30">
+                <div class="hidden sm:flex items-center h-9 text-xs font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-500/15 px-3 rounded-lg whitespace-nowrap border border-indigo-100 dark:border-indigo-500/30">
                     @if ($calendarView === 'week')
                         هفته: {{ $weekDays[0]['jalali_date'] ?? '' }} تا {{ $weekDays[6]['jalali_date'] ?? '' }}
                     @elseif ($calendarView === 'month')
@@ -151,12 +143,12 @@
             </div>
 
             {{-- View Switchers & Waitlist Drawer Trigger --}}
-            <div class="flex items-center gap-2 sm:gap-3 flex-wrap sm:flex-nowrap justify-between lg:justify-end">
+            <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-between lg:justify-end">
                 {{-- Smart Waitlist Drawer Trigger Button --}}
                 @if ($isQueueEnabled)
                     <button type="button"
                             wire:click="toggleWaitlistDrawer"
-                            class="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 border shadow-2xs {{ $showWaitlistDrawer ? 'bg-amber-500 text-white border-amber-600 ring-2 ring-amber-300 dark:ring-amber-800' : ($waitlistCount > 0 ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60' : 'bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800') }}"
+                            class="h-9 px-3 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 border {{ $showWaitlistDrawer ? 'bg-amber-500 text-white border-amber-600' : ($waitlistCount > 0 ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60' : 'bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-gray-800') }}"
                             title="نمایش یا پنهان‌سازی دستیار هوشمند صف انتظار">
                         <svg class="w-4 h-4 {{ $showWaitlistDrawer ? 'text-white' : 'text-amber-600 dark:text-amber-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -174,7 +166,7 @@
                 @if ($calendarView === 'week')
                     <button type="button"
                             wire:click="toggleShowEmptySlots"
-                            class="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 border shadow-2xs {{ $showEmptySlots ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300' : 'bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-700/80 text-slate-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-gray-800' }}"
+                            class="h-9 px-3 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 border {{ $showEmptySlots ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300' : 'bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-700/80 text-slate-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-gray-800' }}"
                             title="نمایش یا عدم نمایش اسلات‌های خالی در تقویم هفتگی">
                         <span class="w-2 h-2 rounded-full {{ $showEmptySlots ? 'bg-indigo-500' : 'bg-slate-400' }}"></span>
                         <span>نمایش اسلات‌های خالی:</span>
@@ -182,24 +174,24 @@
                     </button>
                 @endif
 
-                <div class="flex items-center bg-gray-100 dark:bg-gray-900 p-1 rounded-xl border border-gray-200 dark:border-gray-700/80">
-                    <button wire:click="setCalendarView('day')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'day' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
+                <div class="flex items-center bg-gray-100 dark:bg-gray-900 p-0.5 rounded-lg border border-gray-200 dark:border-gray-700/80 h-9">
+                    <button wire:click="setCalendarView('day')" class="px-3 h-full rounded-md text-xs font-black transition flex items-center {{ $calendarView === 'day' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
                         روزانه
                     </button>
-                    <button wire:click="setCalendarView('week')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'week' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
+                    <button wire:click="setCalendarView('week')" class="px-3 h-full rounded-md text-xs font-black transition flex items-center {{ $calendarView === 'week' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
                         هفتگی
                     </button>
-                    <button wire:click="setCalendarView('month')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'month' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
+                    <button wire:click="setCalendarView('month')" class="px-3 h-full rounded-md text-xs font-black transition flex items-center {{ $calendarView === 'month' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
                         ماهانه
                     </button>
                 </div>
 
                 @if ($calendarView === 'day')
-                    <div class="flex items-center bg-gray-100 dark:bg-gray-900 p-1 rounded-xl border border-gray-200 dark:border-gray-700/80">
-                        <button wire:click="setViewMode('grid')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $viewMode === 'grid' ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs border border-gray-200/50 dark:border-gray-700' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50' }}">
+                    <div class="flex items-center bg-gray-100 dark:bg-gray-900 p-0.5 rounded-lg border border-gray-200 dark:border-gray-700/80 h-9">
+                        <button wire:click="setViewMode('grid')" class="px-3 h-full rounded-md text-xs font-black transition flex items-center {{ $viewMode === 'grid' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
                             ماتریسی
                         </button>
-                        <button wire:click="setViewMode('timeline')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $viewMode === 'timeline' ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs border border-gray-200/50 dark:border-gray-700' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50' }}">
+                        <button wire:click="setViewMode('timeline')" class="px-3 h-full rounded-md text-xs font-black transition flex items-center {{ $viewMode === 'timeline' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
                             تایم‌لاین
                         </button>
                     </div>
@@ -207,8 +199,8 @@
             </div>
         </div>
 
-        {{-- Row 2: Advanced Searchable Filters Grid --}}
-        <div class="pt-4 border-t border-gray-100 dark:border-gray-700/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {{-- Row 2: Inline-Labeled Searchable Filters Grid --}}
+        <div class="px-3 py-2 border-t border-gray-100 dark:border-gray-700/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             {{-- 1. Provider Searchable Dropdown --}}
             <div x-data="{
                 open: false,
@@ -220,10 +212,10 @@
                     return el ? el.dataset.name : 'همه {{ config("booking.labels.providers") }}';
                 }
             }" @click.outside="open = false" class="relative">
-                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{{ config('booking.labels.provider') }}</label>
-                <button @click="open = !open" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right shadow-xs">
-                    <div class="flex items-center gap-2 truncate">
+                <button @click="open = !open" type="button" class="w-full h-9 flex items-center justify-between gap-2 px-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right">
+                    <div class="flex items-center gap-1.5 min-w-0">
                         <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
+                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">{{ config('booking.labels.provider') }}:</span>
                         <span class="truncate" x-text="selectedName"></span>
                     </div>
                     <svg class="w-4 h-4 text-gray-400 shrink-0 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -235,7 +227,7 @@
                         <svg class="w-4 h-4 text-gray-400 absolute right-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     </div>
                     <div class="max-h-48 overflow-y-auto space-y-0.5 custom-scrollbar">
-                        <button type="button" @click="selectedId = null; $wire.set('selectedProviderId', null); open = false;" class="w-full text-right px-3 py-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center justify-between font-bold" :class="!selectedId ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/60 dark:bg-indigo-950/40' : 'text-gray-700 dark:text-gray-300'">
+                        <button type="button" @click="selectedId = null; $wire.set('selectedProviderId', null); open = false;" class="w-full text-right px-3 py-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center justify-between font-bold" :class="!selectedId ? 'text-indigo-600 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-500/15' : 'text-gray-700 dark:text-gray-300'">
                             <span>همه {{ config('booking.labels.providers') }}</span>
                             <template x-if="!selectedId">
                                 <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
@@ -247,7 +239,7 @@
                                     x-show="search === '' || '{{ addslashes($prov->name) }}'.toLowerCase().includes(search.toLowerCase())"
                                     @click="selectedId = {{ $prov->id }}; $wire.set('selectedProviderId', {{ $prov->id }}); open = false;"
                                     class="w-full text-right px-3 py-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center justify-between font-bold transition-colors"
-                                    :class="selectedId == {{ $prov->id }} ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/60 dark:bg-indigo-950/40' : 'text-gray-700 dark:text-gray-300'">
+                                    :class="selectedId == {{ $prov->id }} ? 'text-indigo-600 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-500/15' : 'text-gray-700 dark:text-gray-300'">
                                 <div class="flex items-center gap-2 truncate">
                                     <div class="w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-300 text-[10px] font-black flex items-center justify-center shrink-0">
                                         {{ mb_substr($prov->name, 0, 1) }}
@@ -274,10 +266,10 @@
                     return el ? el.dataset.name : 'همه {{ config('booking.labels.services', 'سرویس‌ها') }}';
                 }
             }" @click.outside="open = false" class="relative">
-                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{{ config('booking.labels.service', 'سرویس') }} نوبت‌دهی</label>
-                <button @click="open = !open" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right shadow-xs">
-                    <div class="flex items-center gap-2 truncate">
+                <button @click="open = !open" type="button" class="w-full h-9 flex items-center justify-between gap-2 px-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right">
+                    <div class="flex items-center gap-1.5 min-w-0">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">{{ config('booking.labels.service', 'سرویس') }}:</span>
                         <span class="truncate" x-text="selectedName"></span>
                     </div>
                     <svg class="w-4 h-4 text-gray-400 shrink-0 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -332,10 +324,10 @@
                     return this.statuses.find(s => s.val === (this.selectedVal || '')) || this.statuses[0];
                 }
             }" @click.outside="open = false" class="relative">
-                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">وضعیت نوبت</label>
-                <button @click="open = !open" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right shadow-xs">
-                    <div class="flex items-center gap-2 truncate">
-                        <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background-color: ' + selectedStatus.color"></span>
+                <button @click="open = !open" type="button" class="w-full h-9 flex items-center justify-between gap-2 px-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="w-2 h-2 rounded-full shrink-0" :style="'background-color: ' + selectedStatus.color"></span>
+                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">وضعیت:</span>
                         <span class="truncate" x-text="selectedStatus.label"></span>
                     </div>
                     <svg class="w-4 h-4 text-gray-400 shrink-0 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -366,31 +358,25 @@
                 </div>
             </div>
 
-            {{-- 4. Step Control & Reset Action Column --}}
-            <div>
-                <div class="flex items-center justify-between gap-1 mb-1">
-                    <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300">گام زمانی تقویم</label>
-                    @if ($selectedProviderId || $selectedServiceId || $statusFilter)
-                        <button wire:click="resetFilters" class="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-0.5">
-                            پاکسازی فیلترها
-                        </button>
-                    @endif
-                </div>
+            {{-- 4. Step Control & Inline Reset Action --}}
+            <div class="flex items-center gap-2">
                 @if ($isStepLocked)
-                    <div class="flex items-center gap-2 h-[42px] px-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-bold dark:bg-amber-900/30 dark:border-amber-800 dark:text-amber-200">
-                        ثابت ({{ $timeStepMinutes }} دقیقه)
+                    <div class="flex-1 flex items-center gap-1.5 h-9 px-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs font-bold dark:bg-amber-900/30 dark:border-amber-800 dark:text-amber-200">
+                        <span>گام:</span>
+                        <span>ثابت ({{ $timeStepMinutes }} دقیقه)</span>
                     </div>
                 @else
-                    <div class="flex items-center gap-2 min-h-[42px] px-3 py-1.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl flex-wrap">
+                    <div class="flex-1 flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg flex-wrap">
+                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">گام:</span>
                         <input type="number" min="5" max="480" step="5" wire:model.blur="timeStepMinutes"
-                               class="w-16 px-1 py-0.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-center text-xs font-black text-indigo-600 dark:text-indigo-300 focus:ring-2 focus:ring-indigo-500 font-sans"
+                               class="w-12 h-6 px-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md text-center text-xs font-black text-indigo-600 dark:text-indigo-300 focus:ring-2 focus:ring-indigo-500 font-sans"
                                title="گام زمانی (دقیقه)">
                         <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">دقیقه</span>
                         @if (!empty($timeStepPresets))
-                            <div class="flex flex-wrap gap-1 pr-1">
+                            <div class="flex flex-wrap gap-1 mr-auto">
                                 @foreach($timeStepPresets as $step)
                                     <button type="button" wire:click="setStep({{ $step }})"
-                                            class="px-2 py-0.5 rounded text-[10px] font-black transition-all font-sans {{ $timeStepMinutes == $step ? 'bg-indigo-600 text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-slate-300 hover:bg-gray-300 dark:hover:bg-gray-700' }}">
+                                            class="px-1.5 py-0.5 rounded text-[11px] font-bold transition-all font-sans {{ $timeStepMinutes == $step ? 'bg-indigo-600 text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-slate-300 hover:bg-gray-300 dark:hover:bg-gray-700' }}">
                                         {{ $step }}
                                     </button>
                                 @endforeach
@@ -398,36 +384,29 @@
                         @endif
                     </div>
                 @endif
-            </div>
 
-        </div>
-    </div>
-
-    {{-- Status & Slot Type Legend (راهنمای تفکیک رنگی زمان‌ها و وضعیت‌های نوبت) --}}
-    <div class="bg-white dark:bg-gray-800 rounded-2xl p-3.5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between gap-4 overflow-x-auto text-xs font-bold">
-        <div class="flex items-center gap-3 shrink-0">
-            <span class="text-slate-600 dark:text-slate-300 whitespace-nowrap flex items-center gap-1.5 pl-3 border-l border-gray-200 dark:border-gray-700">
-                <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                راهنمای انواع زمان‌ها:
-            </span>
-            <div class="flex items-center gap-2.5 flex-wrap">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300">
-                    <span class="w-2 h-2 rounded-full bg-gray-400"></span> زمان کاملاً آزاد
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200">
-                    <span class="w-2 h-2 rounded-full bg-slate-500"></span> گروه چندظرفیتی
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-dotted border-gray-400 dark:border-gray-600 text-slate-600 dark:text-slate-300">
-                    <span class="w-2 h-2 rounded-full bg-gray-400"></span> تایم آزاد بین نوبت‌ها
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-200/60 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300">
-                    <span class="w-2 h-2 rounded-full bg-slate-400"></span> استراحت
-                </span>
+                @if ($selectedProviderId || $selectedServiceId || $statusFilter)
+                    <button wire:click="resetFilters" class="h-9 px-2.5 rounded-lg text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/20 shrink-0 transition" title="پاکسازی فیلترها">
+                        پاکسازی
+                    </button>
+                @endif
             </div>
         </div>
-        <div class="flex items-center gap-3 shrink-0 border-r border-gray-200 dark:border-gray-700 pr-3">
-            <span class="text-slate-600 dark:text-slate-300">کارت‌های وضعیت نوبت:</span>
-            <div class="flex items-center gap-2.5 flex-wrap">
+
+        {{-- Footer Strip: Compact Status & Slot Type Legend --}}
+        <div class="px-3 py-1.5 border-t border-gray-100 dark:border-gray-700/80 bg-gray-50/70 dark:bg-gray-900/40 rounded-b-xl flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-bold">
+            <div class="flex items-center gap-3 flex-wrap">
+                <span class="text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 text-indigo-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    انواع زمان:
+                </span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full bg-gray-400"></span> آزاد</span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full bg-slate-500"></span> گروه چندظرفیتی</span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full bg-gray-400"></span> تایم آزاد بین نوبت‌ها</span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full bg-slate-400"></span> استراحت</span>
+            </div>
+            <div class="flex items-center gap-3 flex-wrap">
+                <span class="text-slate-600 dark:text-slate-300">وضعیت نوبت:</span>
                 <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['CONFIRMED']['color'] ?? '#10b981' }};"></span> {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}</span>
                 <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['PENDING']['color'] ?? '#f59e0b' }};"></span> {{ $statusLabelsMap['PENDING']['name'] ?? 'در انتظار تایید' }}</span>
                 <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['DONE']['color'] ?? '#3b82f6' }};"></span> {{ $statusLabelsMap['DONE']['name'] ?? 'انجام شده' }}</span>
@@ -1214,7 +1193,7 @@
                                                             <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {{ $mSvcColor }};"></span>
                                                             <span class="truncate">{{ $mApt['service_name'] }}</span>
                                                         </p>
-                                                        <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-slate-100/90 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 px-1.5 py-0.5 rounded-md dir-ltr tabular-nums shrink-0 whitespace-nowrap font-sans">
+                                                        <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100 bg-slate-100/90 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 px-2 py-0.5 rounded-md dir-ltr tabular-nums shrink-0 whitespace-nowrap font-sans">
                                                             {{ $mApt['start_time'] }} - {{ $mApt['end_time'] }}
                                                         </span>
                                                     </div>
@@ -1237,7 +1216,7 @@
                                                         @endif
                                                     </div>
                                                     <div class="flex items-center gap-1.5 shrink-0">
-                                                        <span class="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 dir-ltr tabular-nums border border-slate-200 dark:border-slate-700 font-sans">
+                                                        <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 dir-ltr tabular-nums border border-slate-200 dark:border-slate-700 font-sans">
                                                             {{ $eSlot['start_time'] }} - {{ $eSlot['end_time'] }}
                                                         </span>
                                                         <span class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 group-hover:underline">
