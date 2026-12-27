@@ -69,7 +69,7 @@
         {{-- Card 2: Confirmed --}}
         <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
             <div>
-                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 block">نوبت‌های قطعی</span>
+                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 block">نوبت‌های {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}</span>
                 <span class="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-1.5 block">{{ $confirmedCount }}</span>
             </div>
         </div>
@@ -80,7 +80,7 @@
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-bold text-slate-600 dark:text-slate-300 block">پیش‌نویس‌ها</span>
                     @if ($draftCount > 0)
-                        <button wire:click="confirmAllDrafts" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 transition" title="تایید قطعی همه">تایید همه</button>
+                        <button wire:click="confirmAllDrafts" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 transition" title="تبدیل همه به {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}">تایید همه</button>
                     @endif
                 </div>
                 <span class="text-2xl font-black text-gray-700 dark:text-gray-200 mt-1.5 block">{{ $draftCount }}</span>
@@ -313,22 +313,21 @@
             </div>
 
             {{-- 3. Status Searchable Dropdown --}}
+            @php
+                $dropdownStatuses = array_merge(
+                    [['val' => '', 'label' => 'همه وضعیت‌ها', 'color' => '#9ca3af']],
+                    array_map(fn($st) => [
+                        'val'   => $st['id'] ?? '',
+                        'label' => $st['name'] ?? ($st['id'] ?? ''),
+                        'color' => $st['color'] ?? '#6b7280',
+                    ], $appointmentStatuses ?? [])
+                );
+            @endphp
             <div x-data="{
                 open: false,
                 search: '',
                 selectedVal: @entangle('statusFilter').live,
-                statuses: [
-                    { val: '', label: 'همه وضعیت‌ها', color: 'bg-gray-400' },
-                    { val: 'CONFIRMED', label: 'قطعی / تایید شده', color: 'bg-emerald-500' },
-                    { val: 'PENDING', label: 'در انتظار تایید', color: 'bg-amber-500' },
-                    { val: 'PENDING_PAYMENT', label: 'در انتظار پرداخت', color: 'bg-yellow-500' },
-                    { val: 'DONE', label: 'انجام شده', color: 'bg-blue-500' },
-                    { val: 'DRAFT', label: 'پیش‌نویس', color: 'bg-gray-400' },
-                    { val: 'NO_SHOW', label: 'عدم حضور', color: 'bg-rose-400' },
-                    { val: 'RESCHEDULED', label: 'جابجا شده', color: 'bg-purple-500' },
-                    { val: 'CANCELED_BY_ADMIN', label: 'لغو شده (ادمین)', color: 'bg-rose-600' },
-                    { val: 'CANCELED_BY_CLIENT', label: 'لغو شده (مشتری)', color: 'bg-rose-600' }
-                ],
+                statuses: {{ Js::from($dropdownStatuses) }},
                 get selectedStatus() {
                     return this.statuses.find(s => s.val === (this.selectedVal || '')) || this.statuses[0];
                 }
@@ -336,7 +335,7 @@
                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">وضعیت نوبت</label>
                 <button @click="open = !open" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right shadow-xs">
                     <div class="flex items-center gap-2 truncate">
-                        <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="selectedStatus.color"></span>
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background-color: ' + selectedStatus.color"></span>
                         <span class="truncate" x-text="selectedStatus.label"></span>
                     </div>
                     <svg class="w-4 h-4 text-gray-400 shrink-0 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -353,9 +352,9 @@
                                     x-show="search === '' || st.label.toLowerCase().includes(search.toLowerCase())"
                                     @click="selectedVal = st.val; $wire.set('statusFilter', st.val); open = false;"
                                     class="w-full text-right px-3 py-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center justify-between font-bold transition-colors"
-                                    :class="selectedVal === st.val ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/60 dark:bg-indigo-950/40' : 'text-gray-700 dark:text-gray-300'">
+                                    :class="selectedVal === st.val ? 'text-indigo-600 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-500/15' : 'text-gray-700 dark:text-gray-300'">
                                 <div class="flex items-center gap-2 truncate">
-                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="st.color"></span>
+                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background-color: ' + st.color"></span>
                                     <span class="truncate" x-text="st.label"></span>
                                 </div>
                                 <template x-if="selectedVal === st.val">
@@ -427,13 +426,13 @@
             </div>
         </div>
         <div class="flex items-center gap-3 shrink-0 border-r border-gray-200 dark:border-gray-700 pr-3">
-            <span class="text-gray-400 dark:text-gray-500">کارت‌های وضعیت نوبت:</span>
-            <div class="flex items-center gap-2 flex-wrap">
-                <span class="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> قطعی</span>
-                <span class="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"><span class="w-2 h-2 rounded-full bg-amber-500"></span> در انتظار</span>
-                <span class="inline-flex items-center gap-1 text-blue-700 dark:text-blue-300"><span class="w-2 h-2 rounded-full bg-blue-500"></span> انجام شده</span>
-                <span class="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400"><span class="w-2 h-2 rounded-full bg-gray-400"></span> پیش‌نویس</span>
-                <span class="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300"><span class="w-2 h-2 rounded-full bg-rose-500"></span> لغو</span>
+            <span class="text-slate-600 dark:text-slate-300">کارت‌های وضعیت نوبت:</span>
+            <div class="flex items-center gap-2.5 flex-wrap">
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['CONFIRMED']['color'] ?? '#10b981' }};"></span> {{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}</span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['PENDING']['color'] ?? '#f59e0b' }};"></span> {{ $statusLabelsMap['PENDING']['name'] ?? 'در انتظار تایید' }}</span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['DONE']['color'] ?? '#3b82f6' }};"></span> {{ $statusLabelsMap['DONE']['name'] ?? 'انجام شده' }}</span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['DRAFT']['color'] ?? '#6b7280' }};"></span> {{ $statusLabelsMap['DRAFT']['name'] ?? 'پیش‌نویس' }}</span>
+                <span class="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"><span class="w-2 h-2 rounded-full" style="background-color: {{ $statusLabelsMap['CANCELED_BY_ADMIN']['color'] ?? '#dc2626' }};"></span> لغو</span>
             </div>
         </div>
     </div>
@@ -572,19 +571,22 @@
                                                             };
                                                             $statusBadge = match($apt['status']) {
                                                                 \Modules\Booking\Entities\Appointment::STATUS_DRAFT => ['label' => 'پیش‌نویس', 'class' => 'bg-indigo-200/90 text-indigo-900 dark:bg-indigo-900/90 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-700 font-extrabold'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => ['label' => 'قطعی', 'class' => 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_PENDING => ['label' => 'در انتظار', 'class' => 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => ['label' => 'در انتظار پرداخت', 'class' => 'bg-yellow-200/80 text-yellow-900 dark:bg-yellow-900/80 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_DONE => ['label' => 'انجام شده', 'class' => 'bg-blue-200/80 text-blue-900 dark:bg-blue-900/80 dark:text-blue-200 border border-blue-300 dark:border-blue-700'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW => ['label' => 'عدم حضور', 'class' => 'bg-slate-200/80 text-slate-800 dark:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN => ['label' => 'لغو ادمین', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => ['label' => 'لغو بیمار', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
-                                                                \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => ['label' => 'جابجا شده', 'class' => 'bg-purple-200/80 text-purple-900 dark:bg-purple-900/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700'],
-                                                                default => ['label' => $apt['status'], 'class' => 'bg-gray-100 text-gray-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => ['label' => $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده', 'class' => 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_PENDING => ['label' => $statusLabelsMap['PENDING']['name'] ?? 'در انتظار تایید', 'class' => 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => ['label' => $statusLabelsMap['PENDING_PAYMENT']['name'] ?? 'در انتظار پرداخت', 'class' => 'bg-yellow-200/80 text-yellow-900 dark:bg-yellow-900/80 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_IN_PROGRESS => ['label' => $statusLabelsMap['IN_PROGRESS']['name'] ?? 'در حال انجام', 'class' => 'bg-cyan-200/80 text-cyan-900 dark:bg-cyan-900/80 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_DONE => ['label' => $statusLabelsMap['DONE']['name'] ?? 'انجام شده', 'class' => 'bg-blue-200/80 text-blue-900 dark:bg-blue-900/80 dark:text-blue-200 border border-blue-300 dark:border-blue-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW => ['label' => $statusLabelsMap['NO_SHOW']['name'] ?? 'عدم حضور', 'class' => 'bg-slate-200/80 text-slate-800 dark:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN => ['label' => $statusLabelsMap['CANCELED_BY_ADMIN']['name'] ?? 'لغو توسط ادمین', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => ['label' => $statusLabelsMap['CANCELED_BY_CLIENT']['name'] ?? 'لغو توسط مشتری', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
+                                                                \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => ['label' => $statusLabelsMap['RESCHEDULED']['name'] ?? 'جابجا شده', 'class' => 'bg-purple-200/80 text-purple-900 dark:bg-purple-900/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700'],
+                                                                default => ['label' => $statusLabelsMap[$apt['status']]['name'] ?? $apt['status'], 'class' => 'bg-gray-100 text-gray-700'],
                                                             };
+                                                            $aptSvcColor = $apt['service_color'] ?? '#4f46e5';
                                                         @endphp
                                                         <div draggable="true" @dragstart="handleDragStart($event, {{ $apt['id'] }})" @dragend="handleDragEnd($event)"
                                                              wire:click="openDetailsModal({{ $apt['id'] }})"
+                                                             style="border-right-color: {{ $aptSvcColor }}; background-color: {{ $aptSvcColor }}14;"
                                                              class="flex flex-col justify-between p-3 rounded-xl {{ $cardBg }} shadow-2xs cursor-pointer hover:shadow-xs transition-all relative group">
                                                             <div class="flex justify-between items-center gap-2">
                                                                 <span class="text-xs font-black truncate text-gray-900 dark:text-white">{{ $apt['client_name'] }}</span>
@@ -593,13 +595,14 @@
                                                                 </span>
                                                                 <div class="opacity-0 group-hover:opacity-100 transition-opacity absolute top-1.5 left-1.5 bg-white/95 dark:bg-gray-900/95 rounded-xl flex gap-1 p-1 shadow-md border border-gray-200 dark:border-gray-700 z-20">
                                                                     @if ($apt['status'] === \Modules\Booking\Entities\Appointment::STATUS_DRAFT)
-                                                                        <button wire:click.stop="updateStatus({{ $apt['id'] }}, '{{ \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED }}')" class="bg-emerald-600 text-white p-1 rounded-lg hover:bg-emerald-700" title="تایید قطعی"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg></button>
+                                                                        <button wire:click.stop="updateStatus({{ $apt['id'] }}, '{{ \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED }}')" class="bg-emerald-600 text-white p-1 rounded-lg hover:bg-emerald-700" title="{{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg></button>
                                                                     @endif
                                                                     <button wire:click.stop="cancelAppointment({{ $apt['id'] }})" class="bg-rose-600 text-white p-1 rounded-lg hover:bg-rose-700" title="لغو نوبت"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg></button>
                                                                 </div>
                                                             </div>
-                                                            <div class="text-[11px] font-bold opacity-85 truncate mt-1">
-                                                                {{ $apt['service_name'] }} @if($apt['client_phone']) <span class="opacity-60">• {{ $apt['client_phone'] }}</span> @endif
+                                                            <div class="flex items-center gap-1.5 text-[11px] font-bold opacity-85 truncate mt-1">
+                                                                <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {{ $aptSvcColor }};"></span>
+                                                                <span class="truncate">{{ $apt['service_name'] }} @if($apt['client_phone']) <span class="opacity-60">• {{ $apt['client_phone'] }}</span> @endif</span>
                                                             </div>
                                                         </div>
                                                     @endforeach
@@ -682,19 +685,22 @@
                                                         };
                                                         $statusBadge = match($apt['status']) {
                                                             \Modules\Booking\Entities\Appointment::STATUS_DRAFT => ['label' => 'پیش‌نویس', 'class' => 'bg-indigo-200/90 text-indigo-900 dark:bg-indigo-900/90 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-700 font-extrabold'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => ['label' => 'قطعی', 'class' => 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING => ['label' => 'در انتظار', 'class' => 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => ['label' => 'در انتظار پرداخت', 'class' => 'bg-yellow-200/80 text-yellow-900 dark:bg-yellow-900/80 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_DONE => ['label' => 'انجام شده', 'class' => 'bg-blue-200/80 text-blue-900 dark:bg-blue-900/80 dark:text-blue-200 border border-blue-300 dark:border-blue-700'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW => ['label' => 'عدم حضور', 'class' => 'bg-slate-200/80 text-slate-800 dark:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN => ['label' => 'لغو ادمین', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => ['label' => 'لغو بیمار', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
-                                                            \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => ['label' => 'جابجا شده', 'class' => 'bg-purple-200/80 text-purple-900 dark:bg-purple-900/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700'],
-                                                            default => ['label' => $apt['status'], 'class' => 'bg-gray-100 text-gray-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => ['label' => $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده', 'class' => 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING => ['label' => $statusLabelsMap['PENDING']['name'] ?? 'در انتظار تایید', 'class' => 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => ['label' => $statusLabelsMap['PENDING_PAYMENT']['name'] ?? 'در انتظار پرداخت', 'class' => 'bg-yellow-200/80 text-yellow-900 dark:bg-yellow-900/80 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_IN_PROGRESS => ['label' => $statusLabelsMap['IN_PROGRESS']['name'] ?? 'در حال انجام', 'class' => 'bg-cyan-200/80 text-cyan-900 dark:bg-cyan-900/80 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_DONE => ['label' => $statusLabelsMap['DONE']['name'] ?? 'انجام شده', 'class' => 'bg-blue-200/80 text-blue-900 dark:bg-blue-900/80 dark:text-blue-200 border border-blue-300 dark:border-blue-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW => ['label' => $statusLabelsMap['NO_SHOW']['name'] ?? 'عدم حضور', 'class' => 'bg-slate-200/80 text-slate-800 dark:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN => ['label' => $statusLabelsMap['CANCELED_BY_ADMIN']['name'] ?? 'لغو توسط ادمین', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => ['label' => $statusLabelsMap['CANCELED_BY_CLIENT']['name'] ?? 'لغو توسط مشتری', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
+                                                            \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => ['label' => $statusLabelsMap['RESCHEDULED']['name'] ?? 'جابجا شده', 'class' => 'bg-purple-200/80 text-purple-900 dark:bg-purple-900/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700'],
+                                                            default => ['label' => $statusLabelsMap[$apt['status']]['name'] ?? $apt['status'], 'class' => 'bg-gray-100 text-gray-700'],
                                                         };
+                                                        $aptSvcColor = $apt['service_color'] ?? '#4f46e5';
                                                     @endphp
                                                     <div draggable="true" @dragstart="handleDragStart($event, {{ $apt['id'] }})" @dragend="handleDragEnd($event)"
                                                          wire:click="openDetailsModal({{ $apt['id'] }})"
+                                                         style="border-right-color: {{ $aptSvcColor }}; background-color: {{ $aptSvcColor }}14;"
                                                          class="flex flex-col justify-between p-3.5 rounded-2xl {{ $cardBg }} shadow-sm cursor-pointer hover:shadow-md transition-all relative group min-h-[105px]">
                                                         <div class="flex justify-between items-center gap-2">
                                                             <span class="text-sm font-black truncate text-gray-900 dark:text-white">{{ $apt['client_name'] }}</span>
@@ -703,13 +709,14 @@
                                                             </span>
                                                             <div class="opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 left-2 bg-white/95 dark:bg-gray-900/95 rounded-xl flex gap-1 p-1 shadow-md border border-gray-200 dark:border-gray-700 z-20">
                                                                 @if ($apt['status'] === \Modules\Booking\Entities\Appointment::STATUS_DRAFT)
-                                                                    <button wire:click.stop="updateStatus({{ $apt['id'] }}, '{{ \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED }}')" class="bg-emerald-600 text-white p-1 rounded-lg hover:bg-emerald-700" title="تایید قطعی"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg></button>
+                                                                    <button wire:click.stop="updateStatus({{ $apt['id'] }}, '{{ \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED }}')" class="bg-emerald-600 text-white p-1 rounded-lg hover:bg-emerald-700" title="{{ $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده' }}"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg></button>
                                                                 @endif
                                                                 <button wire:click.stop="cancelAppointment({{ $apt['id'] }})" class="bg-rose-600 text-white p-1 rounded-lg hover:bg-rose-700" title="لغو نوبت"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg></button>
                                                             </div>
                                                         </div>
-                                                        <div class="text-xs font-bold opacity-85 truncate mt-1">
-                                                            {{ $apt['service_name'] }} @if($apt['client_phone']) <span class="opacity-60">• {{ $apt['client_phone'] }}</span> @endif
+                                                        <div class="flex items-center gap-1.5 text-xs font-bold opacity-85 truncate mt-1">
+                                                            <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {{ $aptSvcColor }};"></span>
+                                                            <span class="truncate">{{ $apt['service_name'] }} @if($apt['client_phone']) <span class="opacity-60">• {{ $apt['client_phone'] }}</span> @endif</span>
                                                         </div>
                                                         <div class="flex items-center justify-between mt-3 pt-2 border-t border-current/15">
                                                             <div class="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 font-black text-xs dir-ltr shadow-xs">
@@ -882,16 +889,18 @@
 
                                         $statusBadge = match($apt['status']) {
                                             \Modules\Booking\Entities\Appointment::STATUS_DRAFT => ['label' => 'پیش‌نویس', 'class' => 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => ['label' => 'قطعی', 'class' => 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING => ['label' => 'در انتظار', 'class' => 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => ['label' => 'در انتظار پرداخت', 'class' => 'bg-yellow-200/80 text-yellow-900 dark:bg-yellow-900/80 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_DONE => ['label' => 'انجام شده', 'class' => 'bg-blue-200/80 text-blue-900 dark:bg-blue-900/80 dark:text-blue-200 border border-blue-300 dark:border-blue-700'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW => ['label' => 'عدم حضور', 'class' => 'bg-slate-200/80 text-slate-800 dark:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN => ['label' => 'لغو ادمین', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => ['label' => 'لغو بیمار', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
-                                            \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => ['label' => 'جابجا شده', 'class' => 'bg-purple-200/80 text-purple-900 dark:bg-purple-900/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700'],
-                                            default => ['label' => $apt['status'], 'class' => 'bg-gray-100 text-gray-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => ['label' => $statusLabelsMap['CONFIRMED']['name'] ?? 'تایید شده', 'class' => 'bg-emerald-200/80 text-emerald-900 dark:bg-emerald-900/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING => ['label' => $statusLabelsMap['PENDING']['name'] ?? 'در انتظار تایید', 'class' => 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => ['label' => $statusLabelsMap['PENDING_PAYMENT']['name'] ?? 'در انتظار پرداخت', 'class' => 'bg-yellow-200/80 text-yellow-900 dark:bg-yellow-900/80 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_IN_PROGRESS => ['label' => $statusLabelsMap['IN_PROGRESS']['name'] ?? 'در حال انجام', 'class' => 'bg-cyan-200/80 text-cyan-900 dark:bg-cyan-900/80 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_DONE => ['label' => $statusLabelsMap['DONE']['name'] ?? 'انجام شده', 'class' => 'bg-blue-200/80 text-blue-900 dark:bg-blue-900/80 dark:text-blue-200 border border-blue-300 dark:border-blue-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW => ['label' => $statusLabelsMap['NO_SHOW']['name'] ?? 'عدم حضور', 'class' => 'bg-slate-200/80 text-slate-800 dark:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN => ['label' => $statusLabelsMap['CANCELED_BY_ADMIN']['name'] ?? 'لغو توسط ادمین', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => ['label' => $statusLabelsMap['CANCELED_BY_CLIENT']['name'] ?? 'لغو توسط مشتری', 'class' => 'bg-rose-200/80 text-rose-900 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700'],
+                                            \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => ['label' => $statusLabelsMap['RESCHEDULED']['name'] ?? 'جابجا شده', 'class' => 'bg-purple-200/80 text-purple-900 dark:bg-purple-900/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700'],
+                                            default => ['label' => $statusLabelsMap[$apt['status']]['name'] ?? $apt['status'], 'class' => 'bg-gray-100 text-gray-700'],
                                         };
+                                        $aptSvcColor = $apt['service_color'] ?? '#4f46e5';
 
                                         $cIdx = $apt['col_index'] ?? 0;
                                         $mCols = max(1, $apt['max_cols'] ?? 1);
@@ -901,7 +910,7 @@
                                     <div draggable="true" @dragstart="handleDragStart($event, {{ $apt['id'] }})" @dragend="handleDragEnd($event)"
                                          wire:click="openDetailsModal({{ $apt['id'] }})"
                                          title="{{ $apt['client_name'] }} - {{ $apt['service_name'] }} ({{ $apt['start_time'] }} تا {{ $apt['end_time'] }})"
-                                         style="top: {{ $apt['left_percent'] }}%; height: calc({{ max(4.0, $apt['width_percent']) }}% - 2px); min-height: 60px; width: calc({{ $colWidthPct }}% - 0.25rem); right: calc({{ $colRightPct }}% + 0.25rem);"
+                                         style="top: {{ $apt['left_percent'] }}%; height: calc({{ max(4.0, $apt['width_percent']) }}% - 2px); min-height: 60px; width: calc({{ $colWidthPct }}% - 0.25rem); right: calc({{ $colRightPct }}% + 0.25rem); border-right-color: {{ $aptSvcColor }}; background-color: {{ $aptSvcColor }}18;"
                                          class="absolute rounded-2xl p-3 sm:p-3.5 shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-between z-10 overflow-hidden group {{ $vCard }}">
 
                                         <div class="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
@@ -924,8 +933,9 @@
                                                         {{ $statusBadge['label'] }}
                                                     </span>
                                                 </div>
-                                                <p class="text-[11px] sm:text-xs font-bold opacity-80 truncate mt-0.5">
-                                                    {{ $apt['service_name'] }} @if($apt['client_phone']) <span class="opacity-60">• {{ $apt['client_phone'] }}</span> @endif
+                                                <p class="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold opacity-80 truncate mt-0.5">
+                                                    <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {{ $aptSvcColor }};"></span>
+                                                    <span class="truncate">{{ $apt['service_name'] }} @if($apt['client_phone']) <span class="opacity-60">• {{ $apt['client_phone'] }}</span> @endif</span>
                                                 </p>
                                             </div>
                                         </div>
@@ -1030,23 +1040,13 @@
                                                         default => 'border-r-4 border-r-indigo-500 bg-indigo-50 dark:bg-indigo-950/90 text-indigo-950 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-700',
                                                     };
 
-                                                    $statusLabel = match($apt['status']) {
-                                                        \Modules\Booking\Entities\Appointment::STATUS_DRAFT => 'پیش‌نویس',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => 'قطعی',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_PENDING => 'در انتظار',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => 'در انتظار پرداخت',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_DONE => 'انجام شده',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW => 'عدم حضور',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN => 'لغو ادمین',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => 'لغو بیمار',
-                                                        \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => 'جابجا شده',
-                                                        default => $apt['status'],
-                                                    };
+                                                    $statusLabel = $statusLabelsMap[$apt['status']]['name'] ?? $apt['status'];
+                                                    $aptSvcColor = $apt['service_color'] ?? '#4f46e5';
                                                 @endphp
                                                 <div draggable="true" @dragstart="handleDragStart($event, {{ $apt['id'] }})" @dragend="handleDragEnd($event)"
                                                      wire:click="openDetailsModal({{ $apt['id'] }})"
                                                      title="{{ $apt['client_name'] }} - {{ $apt['service_name'] }} ({{ $apt['start_time'] }} تا {{ $apt['end_time'] }})"
-                                                     style="right: {{ $apt['left_percent'] }}%; width: calc({{ max(2.5, $apt['width_percent']) }}% - 2px); min-width: 75px;"
+                                                     style="right: {{ $apt['left_percent'] }}%; width: calc({{ max(2.5, $apt['width_percent']) }}% - 2px); min-width: 75px; border-right-color: {{ $aptSvcColor }}; background-color: {{ $aptSvcColor }}18;"
                                                      class="absolute inset-y-0 rounded-2xl p-2 sm:p-2.5 pointer-events-auto cursor-pointer flex flex-col justify-between overflow-hidden shadow-sm hover:shadow-md transition-all z-20 group {{ $hCard }}">
 
                                                     <div class="flex items-center justify-between gap-1">
@@ -1057,7 +1057,10 @@
                                                     </div>
 
                                                     <div class="flex items-center justify-between gap-1 text-[9px] font-extrabold mt-auto pt-1 border-t border-current/15">
-                                                        <span class="truncate">{{ $apt['service_name'] }}</span>
+                                                        <span class="flex items-center gap-1 truncate min-w-0">
+                                                            <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color: {{ $aptSvcColor }};"></span>
+                                                            <span class="truncate">{{ $apt['service_name'] }}</span>
+                                                        </span>
                                                         <span class="flex-none font-black dir-ltr bg-black/10 dark:bg-white/10 px-1 py-0.2 rounded">{{ $apt['start_time'] }}</span>
                                                     </div>
                                                 </div>
@@ -1107,27 +1110,22 @@
                         </div>
                     </div>
 
-                    {{-- 7 Days Grid (Spacious 3-Column Responsive Grid) --}}
-                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                    {{-- 7 Days Grid (4 Columns Per Row on Desktop) --}}
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                         @foreach ($wpData['days'] as $wDay)
                             <div class="bg-gray-50/80 dark:bg-gray-900/60 rounded-3xl border-2 transition-all overflow-hidden flex flex-col justify-between
                                  {{ $wDay['is_today'] ? 'border-indigo-500 shadow-md shadow-indigo-500/10' : 'border-gray-200 dark:border-gray-700/80 hover:border-indigo-400 dark:hover:border-indigo-600' }}">
 
                                 {{-- Day Header --}}
-                                <div class="p-4 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700/80 flex items-center justify-between">
-                                    <div class="flex items-center gap-2.5">
-                                        <div class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm {{ $wDay['is_today'] ? 'bg-indigo-600 text-white shadow-sm' : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200' }}">
-                                            {{ $wDay['day_num'] }}
-                                        </div>
-                                        <div>
-                                            <h4 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-1.5">
-                                                {{ $wDay['day_name'] }}
-                                                @if ($wDay['is_today'])
-                                                    <span class="text-[9px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-600 text-white shadow-2xs">امروز</span>
-                                                @endif
-                                            </h4>
-                                            <span class="text-[11px] font-extrabold text-gray-500 dark:text-gray-400">{{ $wDay['jalali_date'] }}</span>
-                                        </div>
+                                <div class="p-3.5 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700/80 flex items-center justify-between gap-2">
+                                    <div>
+                                        <h4 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-1.5">
+                                            {{ $wDay['day_name'] }}
+                                            @if ($wDay['is_today'])
+                                                <span class="text-[9px] font-extrabold px-2 py-0.5 rounded-lg bg-indigo-600 text-white shadow-2xs">امروز</span>
+                                            @endif
+                                        </h4>
+                                        <span class="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">{{ $wDay['jalali_date'] }}</span>
                                     </div>
 
                                     <div class="text-left">
@@ -1179,47 +1177,42 @@
                                             @if ($item['type'] === 'appointment')
                                                 @php
                                                     $mApt = $item['data'];
-                                                    $wStatusBadge = match($mApt['status']) {
-                                                        \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => ['label' => 'قطعی', 'class' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'],
-                                                        \Modules\Booking\Entities\Appointment::STATUS_DRAFT => ['label' => 'پیش‌نویس', 'class' => 'bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200 border-slate-300 dark:border-slate-700'],
-                                                        \Modules\Booking\Entities\Appointment::STATUS_DONE => ['label' => 'انجام شده', 'class' => 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-300 dark:border-blue-700'],
-                                                        default => ['label' => 'در انتظار', 'class' => 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300 dark:border-amber-700'],
-                                                    };
+                                                    $mStatusMeta = $statusLabelsMap[$mApt['status']] ?? null;
+                                                    $mStatusLabel = $mStatusMeta['name'] ?? $mApt['status'];
+                                                    $mStatusColor = $mStatusMeta['color'] ?? '#6b7280';
+                                                    $mSvcColor = $mApt['service_color'] ?? '#4f46e5';
                                                 @endphp
                                                 <div wire:click="openDetailsModal({{ $mApt['id'] }})"
-                                                     class="p-3 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-indigo-500 dark:hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 group border-r-4 border-r-indigo-500 shadow-2xs">
+                                                     style="border-right-color: {{ $mSvcColor }}; background-color: {{ $mSvcColor }}14;"
+                                                     class="p-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:shadow-md transition-all cursor-pointer flex flex-col gap-2 group border-r-4 shadow-2xs">
                                                     
-                                                    {{-- Patient & Service Details --}}
-                                                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                                                        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center justify-center flex-none shadow-xs">
-                                                            {{ mb_substr($mApt['client_name'], 0, 1) }}
-                                                        </div>
-                                                        <div class="truncate">
-                                                            <h5 class="text-sm font-black text-gray-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                                                    {{-- Patient & Service Details (without avatar) --}}
+                                                    <div class="min-w-0">
+                                                        <div class="flex items-start justify-between gap-2">
+                                                            <h5 class="text-xs font-black text-gray-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
                                                                 {{ $mApt['client_name'] }}
                                                             </h5>
-                                                            <p class="text-[11px] font-bold text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                                                                {{ $mApt['service_name'] }}
-                                                            </p>
+                                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 whitespace-nowrap"
+                                                                  style="background-color: {{ $mStatusColor }}1f; border-color: {{ $mStatusColor }}55; color: {{ $mStatusColor }};">
+                                                                {{ $mStatusLabel }}
+                                                            </span>
                                                         </div>
+                                                        <p class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate mt-1">
+                                                            <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {{ $mSvcColor }};"></span>
+                                                            <span class="truncate">{{ $mApt['service_name'] }}</span>
+                                                        </p>
                                                     </div>
 
-                                                    {{-- Time & Status Badges --}}
-                                                    <div class="flex items-center justify-between sm:justify-end gap-2 flex-none pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 dark:border-gray-700/60">
-                                                        {{-- Time Badge --}}
-                                                        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 font-black text-xs dir-ltr shadow-xs">
-                                                            <svg class="w-3.5 h-3.5 text-indigo-400 dark:text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    {{-- Time Badge --}}
+                                                    <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-gray-200/70 dark:border-gray-700/60">
+                                                        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 font-black text-[11px] dir-ltr shadow-xs">
+                                                            <svg class="w-3 h-3 text-indigo-400 dark:text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                                             </svg>
                                                             <span>{{ $mApt['start_time'] }}</span>
-                                                            <span class="text-[10px] opacity-70 font-normal">تا</span>
+                                                            <span class="text-[9px] opacity-70 font-normal">تا</span>
                                                             <span>{{ $mApt['end_time'] }}</span>
                                                         </div>
-
-                                                        {{-- Status Badge --}}
-                                                        <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-lg border {{ $wStatusBadge['class'] }}">
-                                                            {{ $wStatusBadge['label'] }}
-                                                        </span>
                                                     </div>
                                                 </div>
                                             @elseif ($item['type'] === 'empty_slot')

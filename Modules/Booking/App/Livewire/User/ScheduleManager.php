@@ -448,7 +448,7 @@ class ScheduleManager extends Component
             ->update(['status' => Appointment::STATUS_CONFIRMED]);
 
         if ($count > 0) {
-            $this->toastSuccess = sprintf('%d نوبت پیش‌نویس با موفقیت تایید قطعی شدند.', $count);
+            $this->toastSuccess = sprintf('%d نوبت پیش‌نویس با موفقیت تایید شدند.', $count);
         } else {
             $this->toastError = 'هیچ نوبت پیش‌نویسی برای تایید یافت نشد.';
         }
@@ -1661,7 +1661,7 @@ class ScheduleManager extends Component
             Appointment::STATUS_DRAFT => ['label' => 'پیش‌نویس', 'badge' => 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border-gray-300'],
             Appointment::STATUS_PENDING => ['label' => 'در انتظار تایید', 'badge' => 'bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 border-amber-300'],
             Appointment::STATUS_PENDING_PAYMENT => ['label' => 'در انتظار پرداخت', 'badge' => 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300 border-yellow-300'],
-            Appointment::STATUS_CONFIRMED => ['label' => 'قطعی / تایید شده', 'badge' => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 border-emerald-300'],
+            Appointment::STATUS_CONFIRMED => ['label' => 'تایید شده', 'badge' => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 border-emerald-300'],
             Appointment::STATUS_IN_PROGRESS => ['label' => 'در حال انجام', 'badge' => 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-300 border-cyan-300'],
             Appointment::STATUS_DONE => ['label' => 'انجام شده', 'badge' => 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border-blue-300'],
             Appointment::STATUS_NO_SHOW => ['label' => 'عدم حضور', 'badge' => 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-400'],
@@ -2218,6 +2218,7 @@ class ScheduleManager extends Component
                             'id' => $apt->id,
                             'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                             'service_name' => $apt->service?->name ?? '',
+                            'service_color' => $this->normalizeHexColor($apt->service?->color),
                             'status' => $apt->status,
                             'start_time' => $aptStartLocal->format('H:i'),
                             'end_time' => $aptEndLocal->format('H:i'),
@@ -2727,6 +2728,7 @@ class ScheduleManager extends Component
                                 'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                                 'client_phone' => $apt->client?->phone ?? '',
                                 'service_name' => $apt->service?->name ?? 'خدمت عمومی',
+                                'service_color' => $this->normalizeHexColor($apt->service?->color),
                                 'status' => $apt->status,
                                 'start_time' => $aptStartLocal->format('H:i'),
                                 'end_time' => $aptEndLocal->format('H:i'),
@@ -2823,6 +2825,7 @@ class ScheduleManager extends Component
                                             'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                                             'client_phone' => $apt->client?->phone ?? '',
                                             'service_name' => $apt->service?->name ?? 'خدمت عمومی',
+                                            'service_color' => $this->normalizeHexColor($apt->service?->color),
                                             'status' => $apt->status,
                                             'start_time' => $aptStartLocal->format('H:i'),
                                             'end_time' => $aptEndLocal->format('H:i'),
@@ -2984,6 +2987,7 @@ class ScheduleManager extends Component
                                     'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                                     'client_phone' => $apt->client?->phone ?? '',
                                     'service_name' => $apt->service?->name ?? 'خدمت عمومی',
+                                    'service_color' => $this->normalizeHexColor($apt->service?->color),
                                     'status' => $apt->status,
                                     'start_time' => $aptStartLocal->format('H:i'),
                                     'end_time' => $aptEndLocal->format('H:i'),
@@ -3076,6 +3080,7 @@ class ScheduleManager extends Component
                                                 'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                                                 'client_phone' => $apt->client?->phone ?? '',
                                                 'service_name' => $apt->service?->name ?? 'خدمت عمومی',
+                                                'service_color' => $this->normalizeHexColor($apt->service?->color),
                                                 'status' => $apt->status,
                                                 'start_time' => $aptStartLocal->format('H:i'),
                                                 'end_time' => $aptEndLocal->format('H:i'),
@@ -3145,6 +3150,7 @@ class ScheduleManager extends Component
                     'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                     'client_phone' => $apt->client?->phone ?? '',
                     'service_name' => $apt->service?->name ?? 'خدمت عمومی',
+                    'service_color' => $this->normalizeHexColor($apt->service?->color),
                     'status' => $apt->status,
                     'start_time' => $aptStartLocal->format('H:i'),
                     'end_time' => $aptEndLocal->format('H:i'),
@@ -3174,6 +3180,7 @@ class ScheduleManager extends Component
                             'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                             'client_phone' => $apt->client?->phone ?? '',
                             'service_name' => $apt->service?->name ?? 'خدمت عمومی',
+                            'service_color' => $this->normalizeHexColor($apt->service?->color),
                             'status' => $apt->status,
                             'start_time' => $aptStartLocal->format('H:i'),
                             'end_time' => $aptEndLocal->format('H:i'),
@@ -3207,6 +3214,7 @@ class ScheduleManager extends Component
                     'client_name' => $apt->client?->full_name ?? 'بیمار جدید',
                     'client_phone' => $apt->client?->phone ?? '',
                     'service_name' => $apt->service?->name ?? 'خدمت عمومی',
+                    'service_color' => $this->normalizeHexColor($apt->service?->color),
                     'status' => $apt->status,
                     'start_time' => $aptStartLocal->format('H:i'),
                     'end_time' => $aptEndLocal->format('H:i'),
@@ -3538,6 +3546,16 @@ class ScheduleManager extends Component
         $labelClients   = BookingSetting::getValue('label_clients', $defaultClients);
 
         $timeStepPresets = BookingSetting::getScheduleManagerSettings()['time_step_presets'];
+        $appointmentStatuses = BookingSetting::current()->appointment_statuses ?? BookingSetting::defaultAppointmentStatuses();
+        $statusLabelsMap = [];
+        foreach ($appointmentStatuses as $stItem) {
+            if (!empty($stItem['id'])) {
+                $statusLabelsMap[$stItem['id']] = [
+                    'name'  => $stItem['name'] ?? $stItem['id'],
+                    'color' => $this->normalizeHexColor($stItem['color'] ?? '#6b7280'),
+                ];
+            }
+        }
 
         return view('booking::livewire.user.schedule-manager', [
             'localDate' => $localDate,
@@ -3569,6 +3587,8 @@ class ScheduleManager extends Component
             'gridEndHour' => $gridEndHour,
             'isStepLocked' => $isStepLocked,
             'timeStepPresets' => $timeStepPresets,
+            'appointmentStatuses' => $appointmentStatuses,
+            'statusLabelsMap' => $statusLabelsMap,
             'activeService' => $activeService,
             'totalAppointmentsCount' => $totalAppointmentsCount,
             'confirmedCount' => $confirmedCount,
@@ -3577,5 +3597,17 @@ class ScheduleManager extends Component
             'doneCount' => $doneCount,
             'totalRemainingCapacitySum' => $totalRemainingCapacitySum,
         ]);
+    }
+
+    protected function normalizeHexColor(?string $color): string
+    {
+        $c = trim((string) $color);
+        if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $c)) {
+            if (strlen($c) === 4) {
+                return '#' . $c[1] . $c[1] . $c[2] . $c[2] . $c[3] . $c[3];
+            }
+            return strtolower($c);
+        }
+        return '#4f46e5';
     }
 }
