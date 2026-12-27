@@ -380,6 +380,11 @@ class SettingsController extends Controller
             app(\App\Services\PwaAssetService::class)->clearGeneratedIcons();
         }
 
+        if ($activeTab === 'widgets' || array_key_exists('widget_visits_enabled', $data)) {
+            \App\Services\SiteVisitTrackerService::clearSettingsCache();
+            app(\App\Services\SiteVisitAnalyticsService::class)->clearWidgetCache();
+        }
+
         $redirect = redirect()->route('settings.index')->with('success', 'تنظیمات با موفقیت ذخیره شد.');
         if ($activeTab) {
             $redirect->withFragment($activeTab);

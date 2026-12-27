@@ -40,6 +40,22 @@
         </button>
 
         {{-- در صورت اضافه شدن ویجت‌های جدید، تب‌های بعدی در اینجا اضافه می‌شوند --}}
+        <button type="button"
+                @click="widgetTab = 'visits'"
+                :class="widgetTab === 'visits' ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 font-bold shadow-sm ring-1 ring-indigo-200 dark:ring-indigo-500/30' : 'text-slate-600 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-gray-800/50'"
+                class="flex items-center gap-2.5 px-4 py-2.5 rounded-xl transition-all duration-200 text-sm">
+            <div
+                :class="widgetTab === 'visits' ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-slate-300'"
+                class="p-1 rounded-lg transition-colors">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                </svg>
+            </div>
+            <span>ویجت آمار بازدید سایت</span>
+            <span
+                class="px-2 py-0.5 text-[11px] font-bold rounded-md bg-indigo-100/70 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">هسته</span>
+        </button>
     </div>
 
     {{-- ویجت ۱: تنظیمات تقویم و رویدادها --}}
@@ -656,6 +672,200 @@
                         </svg>
                         به‌روزرسانی و دریافت مناسبت‌ها
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ویجت ۲: تنظیمات آمار بازدید سایت (صفحات فرانت) --}}
+    @php
+        $visitsStorage = app(\App\Services\SiteVisitAnalyticsService::class)->getStorageOverview();
+        $visitsEnabled = isset($settings['widget_visits_enabled']) ? (bool)(int)$settings['widget_visits_enabled'] : (bool)config('visits.enabled', true);
+        $visitsExcludeAuth = isset($settings['widget_visits_exclude_auth_users']) ? (bool)(int)$settings['widget_visits_exclude_auth_users'] : (bool)config('visits.exclude_authenticated_users', true);
+        $visitsDefaultRange = $settings['widget_visits_default_range'] ?? '7d';
+        $visitsShowDevices = isset($settings['widget_visits_show_devices']) ? (bool)(int)$settings['widget_visits_show_devices'] : true;
+        $visitsShowTopPages = isset($settings['widget_visits_show_top_pages']) ? (bool)(int)$settings['widget_visits_show_top_pages'] : true;
+        $visitsTopPagesLimit = (int)($settings['widget_visits_top_pages_limit'] ?? 5);
+    @endphp
+    <div x-show="widgetTab === 'visits'"
+         style="display: none;"
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 translate-y-3"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         class="space-y-6 font-sans">
+
+        {{-- بخش ۱: کنترل ردیابی و حریم خصوصی --}}
+        <div class="{{ $cardClass }}">
+            <div class="{{ $headerClass }}">
+                <div
+                    class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 flex items-center justify-center text-indigo-600 dark:text-indigo-300">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="text-base font-bold text-gray-900 dark:text-white">تنظیمات ثبت آمار بازدید فرانت</h2>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                        مسیرهای پنل مدیریت و کاربری، درخواست‌های API و ربات‌ها به‌صورت خودکار از آمار حذف می‌شوند.
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-6 space-y-5">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {{-- فعال بودن ردیابی --}}
+                    <label class="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 cursor-pointer transition-all">
+                        <input type="hidden" name="widget_visits_enabled" value="0">
+                        <input type="checkbox" name="widget_visits_enabled" value="1"
+                               {{ $visitsEnabled ? 'checked' : '' }}
+                               class="mt-1 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                        <div>
+                            <span class="text-sm font-bold text-gray-900 dark:text-white">فعال بودن ثبت آمار بازدید صفحات فرانت</span>
+                            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                بازدیدهای واقعی با پاسخ موفق HTML پس از ارسال پاسخ (بدون افت سرعت) ثبت می‌شوند.
+                            </p>
+                        </div>
+                    </label>
+
+                    {{-- عدم شمارش کاربران لاگین‌شده پنل --}}
+                    <label class="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 cursor-pointer transition-all">
+                        <input type="hidden" name="widget_visits_exclude_auth_users" value="0">
+                        <input type="checkbox" name="widget_visits_exclude_auth_users" value="1"
+                               {{ $visitsExcludeAuth ? 'checked' : '' }}
+                               class="mt-1 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                        <div>
+                            <span class="text-sm font-bold text-gray-900 dark:text-white">عدم شمارش کاربران لاگین‌شده پنل</span>
+                            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                بازدید مدیران و پرسنل لاگین‌شده (guard: web) در صفحات فرانت شمرده نمی‌شود؛ مشتریان سایت همچنان شمارش می‌شوند.
+                            </p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        {{-- بخش ۲: تنظیمات نمایش ویجت در داشبورد --}}
+        <div class="{{ $cardClass }}">
+            <div class="{{ $headerClass }}">
+                <div
+                    class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center text-emerald-600 dark:text-emerald-300">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="text-base font-bold text-gray-900 dark:text-white">شخصی‌سازی نمایش ویجت داشبورد</h2>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                        تعیین بازه زمانی پیش‌فرض و بخش‌های قابل نمایش در ویجت آمار بازدید
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-6 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="{{ $labelClass }}">بازه زمانی پیش‌فرض نمودار</label>
+                        <select name="widget_visits_default_range" class="{{ $inputClass }}">
+                            <option value="7d" {{ $visitsDefaultRange === '7d' ? 'selected' : '' }}>۷ روز اخیر (پیش‌فرض)</option>
+                            <option value="30d" {{ $visitsDefaultRange === '30d' ? 'selected' : '' }}>۳۰ روز اخیر</option>
+                            <option value="12m" {{ $visitsDefaultRange === '12m' ? 'selected' : '' }}>۱۲ ماه اخیر (شمسی)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="{{ $labelClass }}">تعداد صفحات پربازدید قابل نمایش</label>
+                        <select name="widget_visits_top_pages_limit" class="{{ $inputClass }}">
+                            <option value="3" {{ $visitsTopPagesLimit === 3 ? 'selected' : '' }}>۳ صفحه برتر</option>
+                            <option value="5" {{ $visitsTopPagesLimit === 5 ? 'selected' : '' }}>۵ صفحه برتر (پیش‌فرض)</option>
+                            <option value="10" {{ $visitsTopPagesLimit === 10 ? 'selected' : '' }}>۱۰ صفحه برتر</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label class="flex items-center gap-3 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/60 cursor-pointer transition-all">
+                        <input type="hidden" name="widget_visits_show_devices" value="0">
+                        <input type="checkbox" name="widget_visits_show_devices" value="1"
+                               {{ $visitsShowDevices ? 'checked' : '' }}
+                               class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                        <span class="text-sm font-bold text-gray-900 dark:text-white">نمایش تفکیک دستگاه‌ها (موبایل / دسکتاپ / تبلت)</span>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/60 cursor-pointer transition-all">
+                        <input type="hidden" name="widget_visits_show_top_pages" value="0">
+                        <input type="checkbox" name="widget_visits_show_top_pages" value="1"
+                               {{ $visitsShowTopPages ? 'checked' : '' }}
+                               class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                        <span class="text-sm font-bold text-gray-900 dark:text-white">نمایش فهرست صفحات پربازدید (کل و یکتا)</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        {{-- بخش ۳: وضعیت بهینه‌سازی و تجمیع روزانه دیتابیس --}}
+        <div class="{{ $cardClass }}">
+            <div class="{{ $headerClass }} justify-between flex-wrap gap-3">
+                <div class="flex items-center gap-3">
+                    <div
+                        class="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-500/15 flex items-center justify-center text-violet-600 dark:text-violet-300">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-gray-900 dark:text-white">وضعیت ذخیره‌سازی و پاکسازی خودکار روزانه</h2>
+                        <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                            هر روز ساعت ۰۰:۱۰، دستور <span class="font-bold text-indigo-600 dark:text-indigo-300" dir="ltr">visits:aggregate-daily</span> آمار روزهای قبل را تجمیع و ریز رکوردها را پاک می‌کند.
+                        </p>
+                    </div>
+                </div>
+                @if(\Illuminate\Support\Facades\Route::has('admin.cron.index'))
+                    <a href="{{ route('admin.cron.index') }}"
+                       class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 hover:bg-indigo-600 hover:text-white transition-colors">
+                        مدیریت کرون‌جاب‌ها
+                    </a>
+                @endif
+            </div>
+
+            <div class="p-6">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/70 dark:border-gray-700/70">
+                        <span class="text-xs text-slate-600 dark:text-slate-300 font-medium">بازدید زنده امروز</span>
+                        <div class="text-lg font-black text-indigo-600 dark:text-indigo-300 mt-1">
+                            {{ number_format($visitsStorage['today_views']) }}
+                        </div>
+                        <span class="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold">
+                            {{ number_format($visitsStorage['today_unique']) }} یکتا
+                        </span>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/70 dark:border-gray-700/70">
+                        <span class="text-xs text-slate-600 dark:text-slate-300 font-medium">ریز رکوردهای جدول موقت</span>
+                        <div class="text-lg font-black text-gray-900 dark:text-white mt-1">
+                            {{ number_format($visitsStorage['live_rows']) }}
+                        </div>
+                        <span class="text-[11px] text-slate-600 dark:text-slate-300">
+                            {{ $visitsStorage['pending_old_rows'] > 0 ? number_format($visitsStorage['pending_old_rows']) . ' ردیف در صف پاکسازی' : 'پاکسازی به‌روز است' }}
+                        </span>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/70 dark:border-gray-700/70">
+                        <span class="text-xs text-slate-600 dark:text-slate-300 font-medium">روزهای آرشیو‌شده</span>
+                        <div class="text-lg font-black text-gray-900 dark:text-white mt-1">
+                            {{ number_format($visitsStorage['archived_days']) }}
+                        </div>
+                        <span class="text-[11px] text-slate-600 dark:text-slate-300">۱ ردیف خلاصه به ازای هر روز</span>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200/70 dark:border-gray-700/70">
+                        <span class="text-xs text-slate-600 dark:text-slate-300 font-medium">آخرین تجمیع موفق</span>
+                        <div class="text-sm font-black text-gray-900 dark:text-white mt-2">
+                            {{ $visitsStorage['last_aggregated_at'] ?? 'هنوز اجرا نشده' }}
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

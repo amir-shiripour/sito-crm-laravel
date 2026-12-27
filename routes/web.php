@@ -89,6 +89,9 @@ Route::middleware(['web', 'auth'])->prefix('user')->name('user.')->group(functio
     Route::put('/calendar/events/{id}', [\App\Http\Controllers\User\CalendarController::class, 'updateEvent'])->name('calendar.events.update');
     Route::delete('/calendar/events/{id}', [\App\Http\Controllers\User\CalendarController::class, 'deleteEvent'])->name('calendar.events.delete');
     Route::get('/calendar/widget-data', [\App\Http\Controllers\User\CalendarController::class, 'widgetData'])->name('calendar.widget-data');
+
+    // روت داده ویجت هسته آمار بازدید سایت
+    Route::get('/visits/widget-data', [\App\Http\Controllers\User\SiteVisitsWidgetController::class, 'widgetData'])->name('visits.widget-data');
 });
 
 // Override Fortify's default register routes

@@ -22,6 +22,13 @@ class WidgetServiceProvider extends ServiceProvider
             'group'      => 'هسته',
         ]);
 
+        WidgetRegistry::register('site_visits_widget', [
+            'label'      => 'آمار بازدید سایت',
+            'view'       => 'widgets.visits.card',
+            'permission' => null,
+            'group'      => 'هسته',
+        ]);
+
         // اینجا هر ویجت هسته‌ای دیگری خواستی اضافه کن
     }
 }
