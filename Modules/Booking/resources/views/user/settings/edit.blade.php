@@ -1377,7 +1377,172 @@
             <div x-show="activeTab === 'schedule'" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
                 {{-- ستون چپ --}}
-                <div class="lg:col-span-2 space-y-4">
+                <div class="lg:col-span-2 space-y-6">
+                    {{-- کارت: تنظیمات پیش‌فرض مدیریت برنامه زمانی --}}
+                    @php
+                        $smSettings = $scheduleManagerSettings ?? \Modules\Booking\Entities\BookingSetting::getScheduleManagerSettings();
+                        $smCalendarView = old('schedule_default_calendar_view', $smSettings['default_calendar_view'] ?? 'day');
+                        $smViewMode = old('schedule_default_view_mode', $smSettings['default_view_mode'] ?? 'grid');
+                        $smShowEmptySlots = old('schedule_default_show_empty_slots', ($smSettings['default_show_empty_slots'] ?? true) ? '1' : '0');
+                        $smDefaultStep = old('schedule_default_time_step_minutes', $smSettings['default_time_step_minutes'] ?? 30);
+                        $smPresets = old('schedule_time_step_presets', $smSettings['time_step_presets'] ?? [15, 30, 60, 90]);
+                        if (!is_array($smPresets)) {
+                            $smPresets = [15, 30, 60, 90];
+                        }
+                        $smPresets = array_values(array_unique(array_map('intval', $smPresets)));
+                        sort($smPresets);
+                    @endphp
+                    <div class="{{ $cardClass }}" x-data="{
+                        presets: {{ json_encode($smPresets) }},
+                        newStep: '',
+                        error: '',
+                        addPreset(val) {
+                            this.error = '';
+                            const num = parseInt(val !== undefined ? val : this.newStep, 10);
+                            if (isNaN(num) || num < 5 || num > 480) {
+                                this.error = 'گام زمانی باید عددی بین ۵ تا ۴۸۰ دقیقه باشد.';
+                                return;
+                            }
+                            if (this.presets.includes(num)) {
+                                this.error = 'این گام زمانی قبلاً اضافه شده است.';
+                                return;
+                            }
+                            this.presets.push(num);
+                            this.presets.sort((a, b) => a - b);
+                            if (val === undefined) {
+                                this.newStep = '';
+                            }
+                        },
+                        removePreset(num) {
+                            this.error = '';
+                            this.presets = this.presets.filter(p => p !== num);
+                        },
+                        resetDefaults() {
+                            this.error = '';
+                            this.presets = [15, 30, 60, 90];
+                        }
+                    }">
+                        <input type="hidden" name="schedule_manager_settings_present" value="1">
+                        <div class="{{ $headerClass }}">
+                            <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 flex items-center justify-center text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-gray-900 dark:text-white">تنظیمات پیش‌فرض مدیریت برنامه زمانی</h2>
+                                <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">پیکربندی نمای اولیه، گام زمانی پیش‌فرض و گام‌های سریع صفحه مدیریت برنامه زمانی</p>
+                            </div>
+                        </div>
+                        <div class="p-6 space-y-6">
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div>
+                                    <label class="{{ $labelClass }}">نمای پیش‌فرض تقویم</label>
+                                    <div class="relative">
+                                        <select name="schedule_default_calendar_view" class="{{ $selectClass }}">
+                                            <option value="day" @selected($smCalendarView === 'day')>روزانه (پیش‌فرض)</option>
+                                            <option value="week" @selected($smCalendarView === 'week')>هفتگی</option>
+                                            <option value="month" @selected($smCalendarView === 'month')>ماهانه</option>
+                                        </select>
+                                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center px-3 text-gray-500 dark:text-slate-400">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="{{ $labelClass }}">حالت نمایش روزانه</label>
+                                    <div class="relative">
+                                        <select name="schedule_default_view_mode" class="{{ $selectClass }}">
+                                            <option value="grid" @selected($smViewMode === 'grid')>ماتریسی (پیش‌فرض)</option>
+                                            <option value="timeline" @selected($smViewMode === 'timeline')>تایم‌لاین</option>
+                                        </select>
+                                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center px-3 text-gray-500 dark:text-slate-400">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="{{ $labelClass }}">نمایش اسلات‌های خالی (هفتگی)</label>
+                                    <div class="relative">
+                                        <select name="schedule_default_show_empty_slots" class="{{ $selectClass }}">
+                                            <option value="1" @selected((string)$smShowEmptySlots === '1')>فعال (پیش‌فرض)</option>
+                                            <option value="0" @selected((string)$smShowEmptySlots === '0')>غیرفعال</option>
+                                        </select>
+                                        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center px-3 text-gray-500 dark:text-slate-400">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="{{ $labelClass }}">گام زمانی پیش‌فرض (دقیقه)</label>
+                                    <input type="number" name="schedule_default_time_step_minutes" min="5" max="480" step="5"
+                                           class="{{ $inputClass }} text-center font-sans"
+                                           value="{{ $smDefaultStep }}" placeholder="30">
+                                </div>
+                            </div>
+
+                            {{-- مدیریت دکمه‌های انتخاب سریع گام زمانی --}}
+                            <div class="pt-4 border-t border-gray-100 dark:border-gray-700 space-y-3">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <label class="block text-xs font-bold text-gray-700 dark:text-gray-200">دکمه‌های انتخاب سریع گام زمانی تقویم</label>
+                                        <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">می‌توانید گام‌هایی مانند ۱۵ دقیقه را حذف یا گام‌های جدید (مثلاً ۴۵، ۹۰ یا ۱۲۰ دقیقه) اضافه کنید.</p>
+                                    </div>
+                                    <button type="button" @click="resetDefaults()"
+                                            class="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline self-start sm:self-auto">
+                                        بازنشانی به پیش‌فرض (۱۵، ۳۰، ۶۰، ۹۰)
+                                    </button>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2 min-h-[42px] p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700">
+                                    <template x-for="step in presets" :key="step">
+                                        <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-indigo-500/15 border border-gray-200 dark:border-indigo-500/30 text-xs font-bold text-gray-800 dark:text-indigo-200 font-sans">
+                                            <input type="hidden" name="schedule_time_step_presets[]" :value="step">
+                                            <span x-text="step + ' دقیقه'"></span>
+                                            <button type="button" @click="removePreset(step)"
+                                                    class="text-gray-400 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400 transition-colors p-0.5"
+                                                    :title="'حذف ' + step + ' دقیقه'">
+                                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                                            </button>
+                                        </div>
+                                    </template>
+                                    <span x-show="presets.length === 0" class="text-xs text-slate-600 dark:text-slate-300">
+                                        هیچ دکمه انتخاب سریعی فعال نیست (فقط فیلد عددی نمایش داده می‌شود).
+                                    </span>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <input type="number" x-model="newStep" min="5" max="480" step="5"
+                                               @keydown.enter.prevent="addPreset()"
+                                               class="w-28 rounded-xl border-gray-200 bg-gray-50 px-3 py-2 text-xs text-center text-gray-900 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 font-sans"
+                                               placeholder="مثلاً ۴۵">
+                                        <button type="button" @click="addPreset()"
+                                                class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors">
+                                            افزودن گام
+                                        </button>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-1.5 mr-auto">
+                                        <span class="text-[11px] text-slate-600 dark:text-slate-300">پیشنهاد سریع:</span>
+                                        <template x-for="quick in [10, 15, 20, 30, 45, 60, 90, 120]" :key="'q-' + quick">
+                                            <button type="button"
+                                                    x-show="!presets.includes(quick)"
+                                                    @click="addPreset(quick)"
+                                                    class="px-2 py-1 rounded-lg text-[11px] font-bold bg-gray-100 hover:bg-indigo-50 text-gray-700 hover:text-indigo-700 dark:bg-gray-800 dark:text-slate-200 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-300 border border-gray-200 dark:border-gray-700 transition-colors font-sans"
+                                                    x-text="'+ ' + quick"></button>
+                                        </template>
+                                    </div>
+                                </div>
+                                <p x-show="error" x-text="error" class="text-xs font-bold text-rose-600 dark:text-rose-400" x-cloak></p>
+                                <p class="text-[11px] text-slate-600 dark:text-slate-300">
+                                    با ذخیره این بخش، تنظیمات کش‌شده نشست فعلی پاک می‌شود تا پیش‌فرض‌های جدید بلافاصله در صفحه مدیریت برنامه زمانی اعمال شوند.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
                     <div class="flex items-center justify-between px-1">
                         <div class="flex items-center gap-3">
                             <h2 class="text-lg font-bold text-gray-900 dark:text-white">برنامه زمانی سراسری</h2>
@@ -1552,6 +1717,7 @@
                                 </div>
                             </div>
                         @endfor
+                    </div>
                     </div>
                 </div>
 

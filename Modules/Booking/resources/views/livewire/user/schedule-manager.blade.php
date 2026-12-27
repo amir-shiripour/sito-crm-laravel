@@ -59,67 +59,52 @@
     {{-- Executive Dashboard KPI Cards --}}
     <div class="grid grid-cols-2 sm:grid-cols-4 {{ ($isQueueEnabled && $waitlistCount > 0) ? 'lg:grid-cols-5' : '' }} gap-4">
         {{-- Card 1: Total --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between transition-shadow hover:shadow-md">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
             <div>
-                <span class="text-xs font-bold text-gray-500 dark:text-gray-400 block">کل نوبت‌های امروز</span>
+                <span class="text-xs font-bold text-slate-600 dark:text-slate-300 block">کل نوبت‌های امروز</span>
                 <span class="text-2xl font-black text-gray-900 dark:text-gray-100 mt-1.5 block">{{ $totalAppointmentsCount }}</span>
-            </div>
-            <div class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xl">
-                📅
             </div>
         </div>
 
         {{-- Card 2: Confirmed --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between transition-shadow hover:shadow-md">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
             <div>
-                <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 block">نوبت‌های قطعی</span>
+                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 block">نوبت‌های قطعی</span>
                 <span class="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-1.5 block">{{ $confirmedCount }}</span>
-            </div>
-            <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xl">
-                🟢
             </div>
         </div>
 
         {{-- Card 3: Drafts --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between transition-shadow hover:shadow-md">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
             <div>
                 <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-gray-500 dark:text-gray-400 block">پیش‌نویس‌ها</span>
+                    <span class="text-xs font-bold text-slate-600 dark:text-slate-300 block">پیش‌نویس‌ها</span>
                     @if ($draftCount > 0)
                         <button wire:click="confirmAllDrafts" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 transition" title="تایید قطعی همه">تایید همه</button>
                     @endif
                 </div>
-                <span class="text-2xl font-black text-gray-700 dark:text-gray-300 mt-1.5 block">{{ $draftCount }}</span>
-            </div>
-            <div class="w-12 h-12 rounded-xl bg-gray-100 dark:bg-gray-900 text-gray-600 dark:text-gray-400 flex items-center justify-center font-bold text-xl">
-                📝
+                <span class="text-2xl font-black text-gray-700 dark:text-gray-200 mt-1.5 block">{{ $draftCount }}</span>
             </div>
         </div>
 
         {{-- Card 4: Capacity --}}
-        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between transition-shadow hover:shadow-md">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
             <div>
-                <span class="text-xs font-bold text-amber-600 dark:text-amber-400 block">ظرفیت خالی پذیرش</span>
+                <span class="text-xs font-bold text-amber-700 dark:text-amber-400 block">ظرفیت خالی پذیرش</span>
                 <span class="text-2xl font-black text-amber-700 dark:text-amber-300 mt-1.5 block">{{ $totalRemainingCapacitySum }}</span>
-            </div>
-            <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xl">
-                ⏳
             </div>
         </div>
 
         {{-- Card 5: Smart Waitlist (When Queue is Enabled and has waiting clients) --}}
         @if ($isQueueEnabled && $waitlistCount > 0)
             <div wire:click="toggleWaitlistDrawer"
-                 class="bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-orange-500/10 dark:from-amber-950/40 dark:to-orange-950/30 rounded-2xl p-5 border border-amber-300/80 dark:border-amber-700/80 shadow-sm flex items-center justify-between transition-all hover:shadow-md hover:border-amber-400 cursor-pointer group">
+                 class="bg-amber-50/70 dark:bg-amber-950/30 rounded-2xl p-5 border border-amber-300/80 dark:border-amber-700/80 shadow-sm flex items-center justify-between transition-colors hover:border-amber-400 cursor-pointer">
                 <div>
                     <div class="flex items-center gap-1.5">
                         <span class="text-xs font-black text-amber-800 dark:text-amber-300 block">در صف انتظار</span>
-                        <span class="text-[9px] font-extrabold bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 rounded-full animate-pulse">مشاهده صف</span>
+                        <span class="text-[9px] font-bold bg-amber-200/80 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 rounded-md">مشاهده صف</span>
                     </div>
                     <span class="text-2xl font-black text-amber-900 dark:text-amber-100 mt-1.5 block">{{ $waitlistCount }} نفر</span>
-                </div>
-                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center font-black text-lg shadow-md shadow-amber-500/25 group-hover:scale-108 transition-transform">
-                    📋
                 </div>
             </div>
         @endif
@@ -154,13 +139,13 @@
                            placeholder="انتخاب تاریخ...">
                 </div>
 
-                <div class="hidden sm:block text-xs font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/50 px-3.5 py-2.5 rounded-xl whitespace-nowrap border border-indigo-100 dark:border-indigo-900/60 shadow-xs">
+                <div class="hidden sm:block text-xs font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-500/15 px-3.5 py-2.5 rounded-xl whitespace-nowrap border border-indigo-100 dark:border-indigo-500/30">
                     @if ($calendarView === 'week')
-                        📅 هفته: {{ $weekDays[0]['jalali_date'] ?? '' }} تا {{ $weekDays[6]['jalali_date'] ?? '' }}
+                        هفته: {{ $weekDays[0]['jalali_date'] ?? '' }} تا {{ $weekDays[6]['jalali_date'] ?? '' }}
                     @elseif ($calendarView === 'month')
-                        🗓️ {{ $monthData['year_month_title'] ?? '' }}
+                        {{ $monthData['year_month_title'] ?? '' }}
                     @else
-                        📆 {{ $dayOfWeekJalali }}
+                        {{ $dayOfWeekJalali }}
                     @endif
                 </div>
             </div>
@@ -198,14 +183,14 @@
                 @endif
 
                 <div class="flex items-center bg-gray-100 dark:bg-gray-900 p-1 rounded-xl border border-gray-200 dark:border-gray-700/80">
-                    <button wire:click="setCalendarView('day')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'day' ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs border border-gray-200/50 dark:border-gray-700' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50' }}">
-                        📅 روزانه
+                    <button wire:click="setCalendarView('day')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'day' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
+                        روزانه
                     </button>
-                    <button wire:click="setCalendarView('week')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'week' ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs border border-gray-200/50 dark:border-gray-700' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50' }}">
-                        📋 هفتگی
+                    <button wire:click="setCalendarView('week')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'week' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
+                        هفتگی
                     </button>
-                    <button wire:click="setCalendarView('month')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'month' ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs border border-gray-200/50 dark:border-gray-700' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50' }}">
-                        🗓️ ماهانه
+                    <button wire:click="setCalendarView('month')" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs font-black transition flex items-center gap-1 {{ $calendarView === 'month' ? 'bg-white dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-gray-200/70 dark:border-indigo-500/30' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 border border-transparent' }}">
+                        ماهانه
                     </button>
                 </div>
 
@@ -235,7 +220,7 @@
                     return el ? el.dataset.name : 'همه {{ config("booking.labels.providers") }}';
                 }
             }" @click.outside="open = false" class="relative">
-                <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">👨‍⚕️ {{ config('booking.labels.provider') }}</label>
+                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{{ config('booking.labels.provider') }}</label>
                 <button @click="open = !open" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right shadow-xs">
                     <div class="flex items-center gap-2 truncate">
                         <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
@@ -289,7 +274,7 @@
                     return el ? el.dataset.name : 'همه {{ config('booking.labels.services', 'سرویس‌ها') }}';
                 }
             }" @click.outside="open = false" class="relative">
-                <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">🛠️ {{ config('booking.labels.service', 'سرویس') }} نوبت‌دهی</label>
+                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{{ config('booking.labels.service', 'سرویس') }} نوبت‌دهی</label>
                 <button @click="open = !open" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right shadow-xs">
                     <div class="flex items-center gap-2 truncate">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
@@ -311,13 +296,13 @@
                             </template>
                         </button>
                         @foreach ($services as $svc)
-                            <div id="svc-opt-{{ $svc->id }}" data-name="{{ $svc->name }}{{ $svc->custom_schedule_enabled ? ' ⚡' : '' }}" class="hidden"></div>
+                            <div id="svc-opt-{{ $svc->id }}" data-name="{{ $svc->name }}" class="hidden"></div>
                             <button type="button"
                                     x-show="search === '' || '{{ addslashes($svc->name) }}'.toLowerCase().includes(search.toLowerCase())"
                                     @click="selectedId = {{ $svc->id }}; $wire.set('selectedServiceId', {{ $svc->id }}); open = false;"
                                     class="w-full text-right px-3 py-2 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 flex items-center justify-between font-bold transition-colors"
                                     :class="selectedId == {{ $svc->id }} ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/40' : 'text-gray-700 dark:text-gray-300'">
-                                <span class="truncate">{{ $svc->name }} {{ $svc->custom_schedule_enabled ? '⚡' : '' }}</span>
+                                <span class="truncate">{{ $svc->name }}</span>
                                 <template x-if="selectedId == {{ $svc->id }}">
                                     <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                                 </template>
@@ -348,7 +333,7 @@
                     return this.statuses.find(s => s.val === (this.selectedVal || '')) || this.statuses[0];
                 }
             }" @click.outside="open = false" class="relative">
-                <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">🏷️ وضعیت نوبت</label>
+                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">وضعیت نوبت</label>
                 <button @click="open = !open" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-black text-gray-800 dark:text-gray-100 hover:bg-white dark:hover:bg-gray-800 transition-all text-right shadow-xs">
                     <div class="flex items-center gap-2 truncate">
                         <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="selectedStatus.color"></span>
@@ -385,64 +370,59 @@
             {{-- 4. Step Control & Reset Action Column --}}
             <div>
                 <div class="flex items-center justify-between gap-1 mb-1">
-                    <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400">⏱️ گام زمانی تقویم</label>
+                    <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300">گام زمانی تقویم</label>
                     @if ($selectedProviderId || $selectedServiceId || $statusFilter)
                         <button wire:click="resetFilters" class="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-0.5">
-                            ✕ پاکسازی فیلترها
+                            پاکسازی فیلترها
                         </button>
                     @endif
                 </div>
                 @if ($isStepLocked)
                     <div class="flex items-center gap-2 h-[42px] px-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-bold dark:bg-amber-900/30 dark:border-amber-800 dark:text-amber-200">
-                        🔒 ثابت ({{ $timeStepMinutes }} دقیقه)
+                        ثابت ({{ $timeStepMinutes }} دقیقه)
                     </div>
                 @else
-                    <div class="flex items-center gap-2 h-[42px] px-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl">
+                    <div class="flex items-center gap-2 min-h-[42px] px-3 py-1.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl flex-wrap">
                         <input type="number" min="5" max="480" step="5" wire:model.blur="timeStepMinutes"
-                               class="w-16 px-1 py-0.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-center text-xs font-black text-indigo-600 dark:text-indigo-400 focus:ring-2 focus:ring-indigo-500"
+                               class="w-16 px-1 py-0.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-center text-xs font-black text-indigo-600 dark:text-indigo-300 focus:ring-2 focus:ring-indigo-500 font-sans"
                                title="گام زمانی (دقیقه)">
-                        <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 shrink-0">دقیقه</span>
-                        <div class="hidden xl:flex gap-1 pr-1">
-                            @foreach([15, 30, 60] as $step)
-                                <button wire:click="setStep({{ $step }})"
-                                        class="px-2 py-0.5 rounded text-[10px] font-black transition-all {{ $timeStepMinutes == $step ? 'bg-indigo-600 text-white shadow-xs' : 'bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-700' }}">
-                                    {{ $step }}
-                                </button>
-                            @endforeach
-                        </div>
+                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">دقیقه</span>
+                        @if (!empty($timeStepPresets))
+                            <div class="flex flex-wrap gap-1 pr-1">
+                                @foreach($timeStepPresets as $step)
+                                    <button type="button" wire:click="setStep({{ $step }})"
+                                            class="px-2 py-0.5 rounded text-[10px] font-black transition-all font-sans {{ $timeStepMinutes == $step ? 'bg-indigo-600 text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-slate-300 hover:bg-gray-300 dark:hover:bg-gray-700' }}">
+                                        {{ $step }}
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                 @endif
             </div>
 
-        </div>
-
-        {{-- Hint Banner --}}
-        <div class="pt-2 flex justify-end">
-            <div class="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-900/50 px-3.5 py-1.5 rounded-xl shadow-xs inline-flex items-center gap-1.5">
-                <span>💡 ثبت نوبت فقط با کلیک روی تایم‌های خالی جدول انجام می‌شود. (کلیک روی نوبت = جزئیات | درگ = تغییر ساعت)</span>
-            </div>
         </div>
     </div>
 
     {{-- Status & Slot Type Legend (راهنمای تفکیک رنگی زمان‌ها و وضعیت‌های نوبت) --}}
     <div class="bg-white dark:bg-gray-800 rounded-2xl p-3.5 border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between gap-4 overflow-x-auto text-xs font-bold">
         <div class="flex items-center gap-3 shrink-0">
-            <span class="text-gray-500 dark:text-gray-400 whitespace-nowrap flex items-center gap-1.5 pl-3 border-l border-gray-200 dark:border-gray-700">
+            <span class="text-slate-600 dark:text-slate-300 whitespace-nowrap flex items-center gap-1.5 pl-3 border-l border-gray-200 dark:border-gray-700">
                 <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                 راهنمای انواع زمان‌ها:
             </span>
             <div class="flex items-center gap-2.5 flex-wrap">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 shadow-2xs">
-                    <span class="w-2 h-2 rounded-full bg-gray-400"></span> ⚪ زمان کاملاً آزاد
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300">
+                    <span class="w-2 h-2 rounded-full bg-gray-400"></span> زمان کاملاً آزاد
                 </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 shadow-2xs">
-                    <span class="w-2 h-2 rounded-full bg-slate-500"></span> 👥 گروه چندظرفیتی
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+                    <span class="w-2 h-2 rounded-full bg-slate-500"></span> گروه چندظرفیتی
                 </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-dotted border-gray-400 dark:border-gray-600 text-gray-600 dark:text-gray-400 shadow-2xs">
-                    <span class="w-2 h-2 rounded-full bg-gray-400"></span> 🔹 تایم آزاد بین نوبت‌ها
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-dotted border-gray-400 dark:border-gray-600 text-slate-600 dark:text-slate-300">
+                    <span class="w-2 h-2 rounded-full bg-gray-400"></span> تایم آزاد بین نوبت‌ها
                 </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-200/60 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 shadow-2xs">
-                    <span class="w-2 h-2 rounded-full bg-slate-400"></span> ☕ استراحت
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-200/60 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span> استراحت
                 </span>
             </div>
         </div>
@@ -481,7 +461,7 @@
                                     <h3 class="text-sm font-black text-gray-900 dark:text-white">{{ $pData['provider']->name }}</h3>
                                     <div class="flex items-center gap-2 mt-1 flex-wrap">
                                         <p class="text-xs font-bold {{ $pData['policy']['is_closed'] ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400' }}">
-                                            {{ $pData['policy']['is_closed'] ? '🌙 تعطیل' : '🟢 حضور دارد' }}
+                                            {{ $pData['policy']['is_closed'] ? 'تعطیل' : 'حضور دارد' }}
                                         </p>
                                         @if (!$pData['policy']['is_closed'] && !empty($pData['policy']['rule_source']))
                                             @php
@@ -502,15 +482,15 @@
                             @if (!$pData['policy']['is_closed'])
                                 <div class="text-[11px] text-gray-600 dark:text-gray-300 space-y-1.5 font-bold border-t border-gray-200 dark:border-gray-700/80 pt-3.5 mt-3 bg-white/60 dark:bg-gray-800/60 p-3 rounded-2xl border">
                                     <div class="flex items-center justify-between">
-                                        <span>⏱️ مدت اسلات:</span>
+                                        <span>مدت اسلات:</span>
                                         <span class="font-black text-gray-900 dark:text-gray-100">{{ $pData['effective_slot_duration'] }} دقیقه</span>
                                     </div>
                                     <div class="flex items-center justify-between">
-                                        <span>👥 ظرفیت اسلات:</span>
+                                        <span>ظرفیت اسلات:</span>
                                         <span class="font-black text-gray-900 dark:text-gray-100">{{ $pData['policy']['capacity_per_slot'] ?: 'نامحدود' }}</span>
                                     </div>
                                     <div class="flex items-center justify-between">
-                                        <span>📅 ظرفیت کل روز:</span>
+                                        <span>ظرفیت کل روز:</span>
                                         <span class="font-black {{ $pData['daily_remaining'] === 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-gray-100' }}">
                                             {{ $pData['capacity_per_day'] !== null ? $pData['capacity_per_day'] . ' نوبت' : 'نامحدود' }}
                                             @if ($pData['capacity_per_day'] !== null)
@@ -526,15 +506,14 @@
                     {{-- Time Slots Matrix (Right Content) --}}
 <div class="flex-1 p-5">
                         @if ($pData['policy']['is_closed'] && empty($pData['slots']))
-                            <div class="h-full flex flex-col items-center justify-center text-gray-400 py-10">
-                                <span class="text-3xl mb-2">🌙</span>
+                            <div class="h-full flex flex-col items-center justify-center text-slate-600 dark:text-slate-300 py-10">
                                 <span class="text-sm font-black">امروز برنامه کاری ندارد</span>
                             </div>
                         @else
                             @if ($pData['policy']['is_closed'])
                                 <div class="mb-4 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 rounded-2xl text-xs font-black flex items-center justify-between">
                                     <span class="flex items-center gap-2">
-                                        <span>🌙 این تاریخ تعطیل است (نوبت‌دهی جدید غیرفعال است)</span>
+                                        <span>این تاریخ تعطیل است (نوبت‌دهی جدید غیرفعال است)</span>
                                     </span>
                                     <span class="text-[11px] font-bold opacity-80">{{ count($pData['slots']) }} نوبت ثبت‌شده</span>
                                 </div>
@@ -824,9 +803,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 px-3 py-1.5 rounded-xl shadow-xs">
-                            💡 ثبت نوبت فقط با کلیک روی تایم‌های خالی جدول
-                        </div>
+
                     </div>
 
                     {{-- بدنه اسکرول‌پذیر تایم‌لاین عمودی (با ارتفاع داخلی ۲۲۰۰ پیکسل و اسکرول داخلی نرم) --}}
@@ -862,7 +839,7 @@
                             @else
                                 @if ($pData['policy']['is_closed'])
                                     <div class="sticky top-2 z-30 mx-4 p-2.5 bg-amber-500/90 text-white rounded-xl text-xs font-black backdrop-blur flex items-center justify-between shadow-md">
-                                        <span>🌙 این تاریخ تعطیل است (نوبت‌دهی جدید غیرفعال است)</span>
+                                        <span>این تاریخ تعطیل است (نوبت‌دهی جدید غیرفعال است)</span>
                                         <span class="text-[11px] font-bold">{{ count($pData['appointments']) }} نوبت ثبت‌شده</span>
                                     </div>
                                 @endif
@@ -983,7 +960,7 @@
                                     </div>
                                     <div class="truncate">
                                         <h4 class="text-xs font-black text-gray-900 dark:text-gray-100 truncate">{{ $pData['provider']->name }}</h4>
-                                        <p class="text-[10px] font-bold mt-0.5 text-gray-500 dark:text-gray-400">{{ $pData['policy']['is_closed'] ? '🌙 تعطیل' : 'گام: '.$pData['effective_slot_duration'].'m' }}</p>
+                                        <p class="text-[10px] font-bold mt-0.5 text-gray-500 dark:text-gray-400">{{ $pData['policy']['is_closed'] ? 'تعطیل' : 'گام: '.$pData['effective_slot_duration'].' دقیقه' }}</p>
                                     </div>
                                 </div>
                             @endforeach
@@ -1015,8 +992,8 @@
                                     </div>
 
                                     @if ($pData['policy']['is_closed'] && empty($pData['appointments']))
-                                        <div class="absolute inset-0 flex items-center justify-center text-gray-400 text-xs font-black bg-gray-50/70 dark:bg-gray-900/70">
-                                            🌙 تعطیل
+                                        <div class="absolute inset-0 flex items-center justify-center text-slate-600 dark:text-slate-300 text-xs font-black bg-gray-50/70 dark:bg-gray-900/70">
+                                            تعطیل
                                         </div>
                                     @else
                                         @if ($pData['policy']['is_closed'])
@@ -1156,7 +1133,7 @@
                                     <div class="text-left">
                                         @if ($wDay['is_closed'])
                                             <span class="inline-flex items-center gap-1 text-xs font-black text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950/80 px-2.5 py-1 rounded-xl border border-rose-200 dark:border-rose-800">
-                                                🌙 تعطیل
+                                                تعطیل
                                             </span>
                                         @else
                                             <div class="flex flex-col items-end">
@@ -1190,7 +1167,7 @@
                                     @else
                                         @if ($wDay['is_closed'])
                                             <div class="mb-2 p-2 bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 text-[11px] font-black rounded-xl text-center border border-amber-300 dark:border-amber-800">
-                                                🌙 این روز تعطیل است (نوبت‌های ثبت‌شده قبلی)
+                                                این روز تعطیل است (نوبت‌های ثبت‌شده قبلی)
                                             </div>
                                         @endif
 
@@ -1320,13 +1297,10 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-200 dark:border-gray-700/80">
                 <div>
                     <h3 class="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-                        🗓️ تقویم ماه {{ $monthData['year_month_title'] ?? '' }}
+                        تقویم ماه {{ $monthData['year_month_title'] ?? '' }}
                     </h3>
-                    <p class="text-xs font-bold text-gray-500 dark:text-gray-400 mt-0.5">نمای کلی وضعیت پذیرش و نوبت‌های ثبت‌شده ماه</p>
+                    <p class="text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">نمای کلی وضعیت پذیرش و نوبت‌های ثبت‌شده ماه</p>
                 </div>
-                <span class="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 px-3 py-1.5 rounded-2xl flex items-center gap-1.5 self-start sm:self-auto">
-                    <span>💡 جهت ورود به روز، روی خانه کلیک کنید</span>
-                </span>
             </div>
 
             {{-- 7 Columns Header --}}
@@ -1398,7 +1372,7 @@
                  @click.outside="$wire.closeModal()">
 
                 {{-- Top Gradient Accent Line --}}
-                <div class="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 shrink-0"></div>
+                <div class="h-1 w-full bg-indigo-600 shrink-0"></div>
 
                 {{-- Modal Header (Fixed) --}}
                 <div class="px-6 sm:px-7 py-4 border-b border-gray-100 dark:border-gray-700/80 flex items-center justify-between shrink-0 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md">
@@ -1505,7 +1479,7 @@
                                                     <span>{{ $selectedModalClient->full_name }}</span>
                                                     @if ($modalWaitlistId)
                                                         <span class="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-md font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200 border border-amber-300 dark:border-amber-700/70">
-                                                            ⚡ تخصیص از صف انتظار @if($selectedWaitlistEntry?->global_queue_rank) (نفر {{ $selectedWaitlistEntry->global_queue_rank }} کلینیک) @endif
+                                                            تخصیص از صف انتظار @if($selectedWaitlistEntry?->global_queue_rank) (نفر {{ $selectedWaitlistEntry->global_queue_rank }} کلینیک) @endif
                                                             @if($selectedWaitlistEntry?->duration_minutes)
                                                                 <span>• {{ $selectedWaitlistEntry->duration_minutes }} دقیقه</span>
                                                             @endif
@@ -1513,9 +1487,9 @@
                                                     @endif
                                                 </div>
                                                 <div class="text-xs font-semibold text-emerald-700 dark:text-emerald-300 mt-1.5 flex items-center flex-wrap gap-x-4 gap-y-1">
-                                                    @if ($selectedModalClient->phone) <span class="dir-ltr text-right">📞 {{ $selectedModalClient->phone }}</span> @endif
-                                                    @if ($selectedModalClient->national_code) <span>🆔 کد ملی: {{ $selectedModalClient->national_code }}</span> @endif
-                                                    @if ($selectedModalClient->case_number) <span>📋 پرونده: {{ $selectedModalClient->case_number }}</span> @endif
+                                                    @if ($selectedModalClient->phone) <span class="dir-ltr text-right">{{ $selectedModalClient->phone }}</span> @endif
+                                                    @if ($selectedModalClient->national_code) <span>کد ملی: {{ $selectedModalClient->national_code }}</span> @endif
+                                                    @if ($selectedModalClient->case_number) <span>پرونده: {{ $selectedModalClient->case_number }}</span> @endif
                                                 </div>
                                             </div>
                                         </div>
@@ -1734,7 +1708,7 @@
                                                                 <div>
                                                                     <span class="font-black text-xs sm:text-sm block text-gray-900 dark:text-white">{{ $c->full_name }}</span>
                                                                     <div class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2 mt-0.5 flex-wrap">
-                                                                        @if($c->phone) <span class="dir-ltr text-right">📞 {{ $c->phone }}</span> @endif
+                                                                        @if($c->phone) <span class="dir-ltr text-right">{{ $c->phone }}</span> @endif
                                                                         @if($c->national_code) <span>• کد ملی: {{ $c->national_code }}</span> @endif
                                                                         @if($c->case_number) <span>• پرونده: {{ $c->case_number }}</span> @endif
                                                                     </div>
@@ -1779,7 +1753,7 @@
                                                                     {{-- Queue Rank Badge --}}
                                                                     @if($wEntry->global_queue_rank === 1)
                                                                         <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-black text-xs shadow-2xs border border-emerald-300 dark:border-emerald-800">
-                                                                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                                                                             نفر ۱ کلینیک
                                                                         </span>
                                                                     @else
@@ -1803,19 +1777,19 @@
                                                                 <div>
                                                                     @if($isMatchBoth)
                                                                         <span class="text-[10px] font-black px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                                                            🎯 تطابق کامل
+                                                                            تطابق کامل
                                                                         </span>
                                                                     @elseif($isMatchService)
                                                                         <span class="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
-                                                                            🛠️ {{ config('booking.labels.service', 'سرویس') }} مرتبط
+                                                                            {{ config('booking.labels.service', 'سرویس') }} مرتبط
                                                                         </span>
                                                                     @elseif($isMatchProvider)
                                                                         <span class="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300">
-                                                                            👤 ارائه‌دهنده
+                                                                            ارائه‌دهنده
                                                                         </span>
                                                                     @elseif($isGeneral)
                                                                         <span class="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
-                                                                            🌐 صف عمومی
+                                                                            صف عمومی
                                                                         </span>
                                                                     @endif
                                                                 </div>
@@ -1835,7 +1809,7 @@
                                                                     @endif
                                                                     @if(!empty($wEntry->appointment_form_response_json))
                                                                         <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold border border-indigo-200 dark:border-indigo-800/60">
-                                                                            📝 فرم اختصاصی
+                                                                            فرم اختصاصی
                                                                         </span>
                                                                     @endif
                                                                 </div>
@@ -1943,7 +1917,7 @@
                                         <div class="mt-2.5 pt-2 border-t border-gray-100 dark:border-gray-700/60">
                                             <div class="flex items-center justify-between gap-2 mb-1.5">
                                                 <span class="text-[10px] font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1">
-                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                                     <span>اسلات‌های خالی پیشنهادی امروز:</span>
                                                 </span>
                                                 @if (!empty($modalStartTime) && in_array($modalStartTime, $freeSlots))
@@ -1992,12 +1966,12 @@
                             {{-- Step 1 Summary Banner --}}
                             <div class="p-4 bg-indigo-50/80 dark:bg-indigo-950/40 rounded-2xl border border-indigo-200 dark:border-indigo-800 flex items-center justify-between gap-3 flex-wrap shadow-2xs">
                                 <div class="flex items-center gap-3 flex-wrap text-xs sm:text-sm font-bold text-indigo-950 dark:text-indigo-200">
-                                    <span>👤 مراجع: <strong class="text-indigo-600 dark:text-indigo-400">{{ $selectedModalClient?->full_name }}</strong></span>
-                                    <span>• 🛠️ {{ config('booking.labels.service', 'سرویس') }}: <strong class="text-indigo-600 dark:text-indigo-400">{{ $modalSelectedService?->name }}</strong></span>
+                                    <span>مراجع: <strong class="text-indigo-600 dark:text-indigo-400">{{ $selectedModalClient?->full_name }}</strong></span>
+                                    <span>• {{ config('booking.labels.service', 'سرویس') }}: <strong class="text-indigo-600 dark:text-indigo-400">{{ $modalSelectedService?->name }}</strong></span>
                                     @if($modalSelectedProvider)
                                         <span>• {{ config('booking.labels.provider') }}: <strong class="text-indigo-600 dark:text-indigo-400">{{ $modalSelectedProvider->name }}</strong></span>
                                     @endif
-                                    <span>• ⏰ ساعت: <strong class="text-indigo-600 dark:text-indigo-400 dir-ltr">{{ $modalStartTime }} تا {{ $modalEndTime }}</strong></span>
+                                    <span>• ساعت: <strong class="text-indigo-600 dark:text-indigo-400 dir-ltr">{{ $modalStartTime }} تا {{ $modalEndTime }}</strong></span>
                                 </div>
                                 <button type="button" wire:click="goToModalStep(1)" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
                                     ویرایش مشخصات ↵
@@ -2072,7 +2046,7 @@
             <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-xl w-full shadow-2xl border border-gray-100 dark:border-gray-700/80 relative overflow-hidden animate-in fade-in zoom-in-95 duration-200 font-sans">
 
                 {{-- Top Gradient Accent Line --}}
-                <div class="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-sky-500 to-indigo-600"></div>
+                <div class="h-1 w-full bg-indigo-600"></div>
 
                 <div class="p-6 space-y-5 font-sans">
                     {{-- Modal Header --}}
@@ -2140,7 +2114,7 @@
                                 </div>
                                 <div class="space-y-1 pt-1.5 border-t border-gray-150 dark:border-gray-700/50">
                                     @if(!empty($detailsAppointment['client_phone']) && $detailsAppointment['client_phone'] !== '—')
-                                        <span class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block dir-ltr text-right font-sans">📞 {{ $detailsAppointment['client_phone'] }}</span>
+                                        <span class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 block dir-ltr text-right font-sans">{{ $detailsAppointment['client_phone'] }}</span>
                                     @endif
                                     @if(!empty($detailsAppointment['client_national_code']) && $detailsAppointment['client_national_code'] !== '—')
                                         <span class="text-[10px] text-gray-400 block font-sans">کد ملی: {{ $detailsAppointment['client_national_code'] }}</span>
@@ -2309,13 +2283,13 @@
                 <div class="w-screen max-w-md sm:max-w-lg bg-white dark:bg-gray-800 shadow-2xl border-l border-gray-200 dark:border-gray-700 flex flex-col transform transition ease-in-out duration-300 animate-in slide-in-from-right relative z-10 overflow-hidden">
                     
                     {{-- Top Accent Gradient Bar --}}
-                    <div class="h-1.5 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 shrink-0"></div>
+                    <div class="h-1 w-full bg-amber-500 shrink-0"></div>
 
                     {{-- Drawer Header --}}
                     <div class="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between bg-white dark:bg-gray-800 shrink-0">
                         <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800/80 flex items-center justify-center text-amber-600 dark:text-amber-400 font-bold text-lg shrink-0 shadow-2xs">
-                                📋
+                            <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800/80 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
                             </div>
                             <div>
                                 <h3 id="waitlist-drawer-title" class="text-sm sm:text-base font-black text-gray-900 dark:text-gray-100 flex items-center gap-2">
@@ -2390,7 +2364,7 @@
                                     <span>فیلترهای صف فعال است</span>
                                 </span>
                                 <button type="button" wire:click="resetDrawerFilters" class="text-[10px] font-black text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">
-                                    ✕ پاکسازی فیلترها
+                                    پاکسازی فیلترها
                                 </button>
                             </div>
                         @endif
@@ -2414,7 +2388,7 @@
                                 <div class="flex items-start justify-between gap-2 border-b border-gray-100 dark:border-gray-700/80 pb-3">
                                     <div class="flex items-center gap-3 min-w-0">
                                         {{-- Position Badge --}}
-                                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-sm">
+                                        <div class="w-9 h-9 rounded-xl bg-amber-600 text-white font-black text-xs flex items-center justify-center shrink-0">
                                             #{{ $wItem->global_queue_rank }}
                                         </div>
                                         <div class="min-w-0">
@@ -2436,25 +2410,25 @@
                                 {{-- Details Grid --}}
                                 <div class="grid grid-cols-2 gap-2.5 text-[11px] font-bold text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-900/60 p-3 rounded-xl border border-gray-100 dark:border-gray-700/60">
                                     <div>
-                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">🛠️ {{ config('booking.labels.service', 'سرویس') }} مورد نیاز:</span>
+                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">{{ config('booking.labels.service', 'سرویس') }} مورد نیاز:</span>
                                         <span class="text-gray-900 dark:text-gray-100 font-extrabold truncate block">
                                             {{ $wItem->service?->name ?? 'صف عمومی' }}
                                         </span>
                                     </div>
                                     <div>
-                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">👨‍⚕️ {{ config('booking.labels.provider') }} انتخابی:</span>
+                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">{{ config('booking.labels.provider') }} انتخابی:</span>
                                         <span class="text-gray-900 dark:text-gray-100 font-extrabold truncate block">
                                             {{ $wItem->provider?->name ?? 'هر ' . config('booking.labels.provider') . 'ی' }}
                                         </span>
                                     </div>
                                     <div>
-                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">⏱️ مدت زمان خدمت:</span>
+                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">مدت زمان خدمت:</span>
                                         <span class="text-indigo-600 dark:text-indigo-400 font-black">
                                             {{ $wItem->duration_minutes ?: 30 }} دقیقه
                                         </span>
                                     </div>
                                     <div>
-                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">📅 تاریخ ترجیحی:</span>
+                                        <span class="text-gray-400 dark:text-gray-500 block text-[10px]">تاریخ ترجیحی:</span>
                                         <span class="text-gray-800 dark:text-gray-200 font-extrabold">
                                             @if ($wItem->preferred_date)
                                                 {{ \Morilog\Jalali\Jalalian::fromCarbon(\Carbon\Carbon::parse($wItem->preferred_date))->format('Y/m/d') }}
@@ -2495,7 +2469,7 @@
                                     @if($canCreateAppt)
                                     <button type="button"
                                             wire:click="bookFromWaitlist({{ $wItem->id }})"
-                                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-[11px] font-black transition-all shadow-xs active:scale-98 cursor-pointer"
+                                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition-all shadow-xs active:scale-98 cursor-pointer"
                                             title="باز کردن مودال ثبت نوبت با تمام اطلاعات از پیش تکمیل‌شده">
                                         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                                         <span>ثبت نوبت فوری</span>
@@ -2505,8 +2479,8 @@
                             </div>
                         @empty
                             <div class="text-center py-12 px-4 bg-white dark:bg-gray-800 rounded-3xl border border-dashed border-gray-300 dark:border-gray-700">
-                                <div class="w-14 h-14 mx-auto rounded-3xl bg-amber-50 dark:bg-amber-950/50 text-amber-500 flex items-center justify-center text-2xl mb-3 shadow-inner">
-                                    ⏳
+                                <div class="w-12 h-12 mx-auto rounded-xl bg-gray-100 dark:bg-gray-900 text-slate-600 dark:text-slate-300 flex items-center justify-center mb-3">
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                 </div>
                                 <h4 class="text-xs sm:text-sm font-black text-gray-800 dark:text-gray-200">
                                     هیچ مراجعی در این بخش از صف یافت نشد
@@ -2525,7 +2499,7 @@
                     {{-- Drawer Footer Note --}}
                     <div class="p-3.5 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-gray-300 shrink-0">
                         <span class="flex items-center gap-1 text-gray-600 dark:text-gray-300">
-                            💡 کلیک روی دکمه‌ها کشوی صف را می‌بندد تا تقویم یا فرم ثبت را ببینید.
+                            کلیک روی دکمه‌ها کشوی صف را می‌بندد تا تقویم یا فرم ثبت را ببینید.
                         </span>
                         @if(\Modules\Booking\Entities\BookingSetting::isQueueEnabled() && auth()->user()?->can('booking.queue.access'))
                         <a href="{{ route('user.booking.waitlist.index') }}" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline font-black shrink-0">

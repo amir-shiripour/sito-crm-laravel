@@ -5,17 +5,9 @@
         {{-- Header Section --}}
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-                <h1 class="text-2xl font-black text-gray-900 dark:text-gray-100 flex items-center gap-2.5">
-                    <span class="w-3 h-8 bg-indigo-600 rounded-full inline-block"></span>
-                    مدیریت برنامه زمانی (تقویم نوبت‌ها)
+                <h1 class="text-2xl font-black text-gray-900 dark:text-gray-100">
+                    مدیریت برنامه زمانی
                 </h1>
-                @php
-                    $labelProviders = \Modules\Booking\Entities\BookingSetting::getValue('label_providers', config('booking.labels.providers', 'ارائه‌دهندگان'));
-                    $labelServices = \Modules\Booking\Entities\BookingSetting::getValue('label_services', config('booking.labels.services', 'سرویس‌ها'));
-                @endphp
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-sans">
-                    بررسی چیدمان روزانه نوبت‌ها، زمان‌های خالی، و برنامه کاری {{ $labelProviders }} و {{ $labelServices }}
-                </p>
             </div>
 
             <div class="flex items-center gap-3">

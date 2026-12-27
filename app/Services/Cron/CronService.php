@@ -232,6 +232,16 @@ class CronService
                 'is_active' => true,
                 'is_system' => true,
             ],
+            [
+                'module' => 'Core',
+                'command' => 'visits:aggregate-daily',
+                'name' => 'تجمیع روزانه و پاکسازی ریز رکوردهای آمار بازدید',
+                'description' => 'محاسبه آمار کل، یکتا، نرخ پرش، تفکیک دستگاه و صفحات پربازدید روزهای گذشته و حذف دسته‌ای ریز رکوردهای جدول موقت',
+                'expression' => '10 0 * * *',
+                'prevent_overlap' => true,
+                'is_active' => true,
+                'is_system' => true,
+            ],
         ];
 
         foreach ($defaults as $taskData) {

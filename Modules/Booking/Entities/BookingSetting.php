@@ -56,6 +56,7 @@ class BookingSetting extends Model
             'queue_enabled',
             'queue_max_size',
             'client_schedule_enabled',
+            'schedule_manager_settings',
             'monitoring_quick_status_enabled',
             'monitoring_refresh_interval_seconds',
             'laboratory_enabled',
@@ -70,6 +71,7 @@ class BookingSetting extends Model
             'queue_enabled' => 'boolean',
             'queue_max_size' => 'integer',
             'client_schedule_enabled' => 'boolean',
+            'schedule_manager_settings' => 'array',
             'monitoring_quick_status_enabled' => 'boolean',
             'monitoring_refresh_interval_seconds' => 'integer',
             'laboratory_enabled' => 'boolean',
@@ -917,6 +919,73 @@ class BookingSetting extends Model
     {
         $setting = static::current();
         return (bool) ($setting->client_schedule_enabled ?? true);
+    }
+
+    public static function defaultScheduleManagerSettings(): array
+    {
+        return [
+            'default_calendar_view'     => 'day',
+            'default_view_mode'         => 'grid',
+            'default_show_empty_slots'  => true,
+            'default_time_step_minutes' => 30,
+            'time_step_presets'         => [15, 30, 60, 90],
+        ];
+    }
+
+    public static function getScheduleManagerSettings(): array
+    {
+        $defaults = static::defaultScheduleManagerSettings();
+        $setting = static::current();
+        $raw = $setting->schedule_manager_settings ?? null;
+
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($raw)) {
+            $raw = [];
+        }
+
+        $calendarView = $raw['default_calendar_view'] ?? $defaults['default_calendar_view'];
+        if (!in_array($calendarView, ['day', 'week', 'month'], true)) {
+            $calendarView = $defaults['default_calendar_view'];
+        }
+
+        $viewMode = $raw['default_view_mode'] ?? $defaults['default_view_mode'];
+        if (!in_array($viewMode, ['grid', 'timeline'], true)) {
+            $viewMode = $defaults['default_view_mode'];
+        }
+
+        $showEmptySlots = array_key_exists('default_show_empty_slots', $raw)
+            ? (bool) $raw['default_show_empty_slots']
+            : $defaults['default_show_empty_slots'];
+
+        $defaultStep = isset($raw['default_time_step_minutes'])
+            ? (int) $raw['default_time_step_minutes']
+            : $defaults['default_time_step_minutes'];
+        $defaultStep = max(5, min(480, $defaultStep));
+
+        $presetsRaw = array_key_exists('time_step_presets', $raw) && is_array($raw['time_step_presets'])
+            ? $raw['time_step_presets']
+            : $defaults['time_step_presets'];
+
+        $presets = [];
+        foreach ($presetsRaw as $val) {
+            $intVal = (int) $val;
+            if ($intVal >= 5 && $intVal <= 480) {
+                $presets[] = $intVal;
+            }
+        }
+        $presets = array_values(array_unique($presets));
+        sort($presets);
+
+        return [
+            'default_calendar_view'     => $calendarView,
+            'default_view_mode'         => $viewMode,
+            'default_show_empty_slots'  => $showEmptySlots,
+            'default_time_step_minutes' => $defaultStep,
+            'time_step_presets'         => $presets,
+        ];
     }
 
     public static function getValue(string $key, $default = null)
