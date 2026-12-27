@@ -174,9 +174,9 @@
                 @if ($calendarView === 'week')
                     <button type="button"
                             wire:click="toggleShowEmptySlots"
-                            class="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 border shadow-2xs {{ $showEmptySlots ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200' : 'bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-700/80 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800' }}"
+                            class="px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 border shadow-2xs {{ $showEmptySlots ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300' : 'bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-700/80 text-slate-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-gray-800' }}"
                             title="نمایش یا عدم نمایش اسلات‌های خالی در تقویم هفتگی">
-                        <span class="w-2.5 h-2.5 rounded-full {{ $showEmptySlots ? 'bg-emerald-500 ring-2 ring-emerald-300 dark:ring-emerald-800' : 'bg-gray-400' }}"></span>
+                        <span class="w-2 h-2 rounded-full {{ $showEmptySlots ? 'bg-indigo-500' : 'bg-slate-400' }}"></span>
                         <span>نمایش اسلات‌های خالی:</span>
                         <span class="font-extrabold">{{ $showEmptySlots ? 'فعال' : 'غیرفعال' }}</span>
                     </button>
@@ -1181,63 +1181,67 @@
                                                     $mStatusLabel = $mStatusMeta['name'] ?? $mApt['status'];
                                                     $mStatusColor = $mStatusMeta['color'] ?? '#6b7280';
                                                     $mSvcColor = $mApt['service_color'] ?? '#4f46e5';
+                                                    $mStatusClass = match($mApt['status']) {
+                                                        \Modules\Booking\Entities\Appointment::STATUS_CONFIRMED => 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+                                                        \Modules\Booking\Entities\Appointment::STATUS_PENDING => 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+                                                        \Modules\Booking\Entities\Appointment::STATUS_PENDING_PAYMENT => 'bg-orange-100 text-orange-800 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30',
+                                                        \Modules\Booking\Entities\Appointment::STATUS_IN_PROGRESS => 'bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30',
+                                                        \Modules\Booking\Entities\Appointment::STATUS_DONE => 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30',
+                                                        \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_ADMIN, \Modules\Booking\Entities\Appointment::STATUS_CANCELED_BY_CLIENT => 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
+                                                        \Modules\Booking\Entities\Appointment::STATUS_RESCHEDULED => 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30',
+                                                        \Modules\Booking\Entities\Appointment::STATUS_NO_SHOW, \Modules\Booking\Entities\Appointment::STATUS_DRAFT => 'bg-slate-200/80 text-slate-700 border-slate-300 dark:bg-slate-700/50 dark:text-slate-200 dark:border-slate-600',
+                                                        default => '',
+                                                    };
                                                 @endphp
                                                 <div wire:click="openDetailsModal({{ $mApt['id'] }})"
-                                                     style="border-right-color: {{ $mSvcColor }}; background-color: {{ $mSvcColor }}14;"
-                                                     class="p-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:shadow-md transition-all cursor-pointer flex flex-col gap-2 group border-r-4 shadow-2xs">
+                                                     style="border-right-color: {{ $mSvcColor }}; background-color: {{ $mSvcColor }}12;"
+                                                     class="px-2.5 py-2 rounded-xl border border-gray-200/90 dark:border-slate-700/90 bg-white dark:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 hover:shadow-sm transition-all cursor-pointer flex flex-col gap-1.5 group border-r-4">
                                                     
-                                                    {{-- Patient & Service Details (without avatar) --}}
-                                                    <div class="min-w-0">
-                                                        <div class="flex items-start justify-between gap-2">
-                                                            <h5 class="text-xs font-black text-gray-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
-                                                                {{ $mApt['client_name'] }}
-                                                            </h5>
-                                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 whitespace-nowrap"
-                                                                  style="background-color: {{ $mStatusColor }}1f; border-color: {{ $mStatusColor }}55; color: {{ $mStatusColor }};">
-                                                                {{ $mStatusLabel }}
-                                                            </span>
-                                                        </div>
-                                                        <p class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate mt-1">
+                                                    {{-- Row 1: Client Name + Status --}}
+                                                    <div class="flex items-center justify-between gap-2 min-w-0">
+                                                        <h5 class="text-xs font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
+                                                            {{ $mApt['client_name'] }}
+                                                        </h5>
+                                                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 whitespace-nowrap {{ $mStatusClass }}"
+                                                              @if($mStatusClass === '') style="background-color: {{ $mStatusColor }}1f; border-color: {{ $mStatusColor }}55; color: {{ $mStatusColor }};" @endif>
+                                                            {{ $mStatusLabel }}
+                                                        </span>
+                                                    </div>
+
+                                                    {{-- Row 2: Service (with color dot) + Clean Time Range --}}
+                                                    <div class="flex items-center justify-between gap-2 min-w-0">
+                                                        <p class="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate min-w-0">
                                                             <span class="w-2 h-2 rounded-full shrink-0" style="background-color: {{ $mSvcColor }};"></span>
                                                             <span class="truncate">{{ $mApt['service_name'] }}</span>
                                                         </p>
-                                                    </div>
-
-                                                    {{-- Time Badge --}}
-                                                    <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-gray-200/70 dark:border-gray-700/60">
-                                                        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900 font-black text-[11px] dir-ltr shadow-xs">
-                                                            <svg class="w-3 h-3 text-indigo-400 dark:text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                            </svg>
-                                                            <span>{{ $mApt['start_time'] }}</span>
-                                                            <span class="text-[9px] opacity-70 font-normal">تا</span>
-                                                            <span>{{ $mApt['end_time'] }}</span>
-                                                        </div>
+                                                        <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-slate-100/90 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 px-1.5 py-0.5 rounded-md dir-ltr tabular-nums shrink-0 whitespace-nowrap font-sans">
+                                                            {{ $mApt['start_time'] }} - {{ $mApt['end_time'] }}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             @elseif ($item['type'] === 'empty_slot')
                                                 @php $eSlot = $item['data']; @endphp
                                                 <div wire:click="openCreateModal({{ $wpData['provider']->id }}, '{{ $eSlot['start_time'] }}', '{{ $wDay['jalali_date'] }}')"
-                                                     class="p-2.5 rounded-2xl border border-dashed border-emerald-300 dark:border-emerald-700/70 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 hover:border-emerald-500 transition-all cursor-pointer flex items-center justify-between gap-2 group shadow-2xs">
-                                                    <div class="flex items-center gap-2">
-                                                        <div class="w-6 h-6 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-black text-xs flex items-center justify-center group-hover:scale-110 transition-transform">
+                                                     class="px-2.5 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/40 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 hover:border-indigo-400 dark:hover:border-indigo-500/60 transition-all cursor-pointer flex items-center justify-between gap-2 group">
+                                                    <div class="flex items-center gap-1.5 min-w-0">
+                                                        <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center shrink-0">
                                                             +
-                                                        </div>
-                                                        <span class="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                                                        </span>
+                                                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
                                                             اسلات خالی
                                                         </span>
                                                         @if (($eSlot['capacity'] ?? 1) > 1)
-                                                            <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-200/70 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200">
+                                                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0">
                                                                 {{ $eSlot['remaining_capacity'] }} از {{ $eSlot['capacity'] }}
                                                             </span>
                                                         @endif
                                                     </div>
-                                                    <div class="flex items-center gap-2">
-                                                        <span class="px-2 py-0.5 rounded-lg bg-white/90 dark:bg-gray-800 text-[11px] font-black text-gray-800 dark:text-gray-200 dir-ltr border border-emerald-200 dark:border-emerald-800/80 shadow-2xs">
+                                                    <div class="flex items-center gap-1.5 shrink-0">
+                                                        <span class="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 dir-ltr tabular-nums border border-slate-200 dark:border-slate-700 font-sans">
                                                             {{ $eSlot['start_time'] }} - {{ $eSlot['end_time'] }}
                                                         </span>
-                                                        <span class="text-[10px] font-black text-emerald-700 dark:text-emerald-400 group-hover:underline">
-                                                            ثبت ↵
+                                                        <span class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 group-hover:underline">
+                                                            ثبت
                                                         </span>
                                                     </div>
                                                 </div>
