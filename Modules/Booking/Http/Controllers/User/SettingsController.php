@@ -120,9 +120,10 @@ class SettingsController extends Controller
         }
 
         $allUsers = \App\Models\User::orderBy('name')->get(['id', 'name', 'email']);
+        $scheduleManagerSettings = BookingSetting::getScheduleManagerSettings();
 
         return view('booking::user.settings.edit', compact(
-            'settings', 'rules', 'roles', 'categories', 'globalExceptions', 'services', 'providers', 'syncGroups', 'allUsers'
+            'settings', 'rules', 'roles', 'categories', 'globalExceptions', 'services', 'providers', 'syncGroups', 'allUsers', 'scheduleManagerSettings'
         ));
     }
 
@@ -210,6 +211,12 @@ class SettingsController extends Controller
             'monitoring_refresh_interval_seconds' => ['nullable', 'integer', 'min:5', 'max:3600'],
             'laboratory_enabled' => ['nullable'],
             'laboratory_default_partner' => ['nullable', 'string', 'max:100'],
+            'schedule_default_calendar_view' => ['nullable', 'in:day,week,month'],
+            'schedule_default_view_mode' => ['nullable', 'in:grid,timeline'],
+            'schedule_default_show_empty_slots' => ['nullable'],
+            'schedule_default_time_step_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
+            'schedule_time_step_presets' => ['nullable', 'array'],
+            'schedule_time_step_presets.*' => ['integer', 'min:5', 'max:480'],
         ]);
 
         $generalData['global_online_booking_enabled'] = (bool) $generalData['global_online_booking_enabled'];
@@ -233,6 +240,40 @@ class SettingsController extends Controller
         }
 
         $settings->fill($generalData);
+
+        if ($request->boolean('schedule_manager_settings_present')) {
+            $defaults = BookingSetting::defaultScheduleManagerSettings();
+            $presetsInput = $request->input('schedule_time_step_presets', []);
+            $presets = [];
+            if (is_array($presetsInput)) {
+                foreach ($presetsInput as $presetVal) {
+                    $intVal = (int) $presetVal;
+                    if ($intVal >= 5 && $intVal <= 480) {
+                        $presets[] = $intVal;
+                    }
+                }
+            }
+            $presets = array_values(array_unique($presets));
+            sort($presets);
+
+            $settings->schedule_manager_settings = [
+                'default_calendar_view'     => $request->input('schedule_default_calendar_view', $defaults['default_calendar_view']),
+                'default_view_mode'         => $request->input('schedule_default_view_mode', $defaults['default_view_mode']),
+                'default_show_empty_slots'  => $request->boolean('schedule_default_show_empty_slots'),
+                'default_time_step_minutes' => $request->filled('schedule_default_time_step_minutes')
+                    ? max(5, min(480, (int) $request->input('schedule_default_time_step_minutes')))
+                    : $defaults['default_time_step_minutes'],
+                'time_step_presets'         => $presets,
+            ];
+
+            // Clear cached schedule view preferences in session so new defaults apply immediately
+            $request->session()->forget([
+                'schedule_calendar_view',
+                'schedule_view_mode',
+                'schedule_show_empty_slots',
+                'schedule_time_step',
+            ]);
+        }
 
         if ($request->has('laboratory_settings') || $request->has('laboratory_settings_json')) {
             $labSettingsInput = $request->input('laboratory_settings_json') ?? $request->input('laboratory_settings');

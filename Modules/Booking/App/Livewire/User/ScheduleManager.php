@@ -80,6 +80,13 @@ class ScheduleManager extends Component
             $this->selectedDateJalali = Jalalian::fromDateTime($now)->format('Y/m/d');
         }
 
+        // Load admin-configured defaults from BookingSetting
+        $prefs = BookingSetting::getScheduleManagerSettings();
+        $this->calendarView = $prefs['default_calendar_view'];
+        $this->viewMode = $prefs['default_view_mode'];
+        $this->showEmptySlots = $prefs['default_show_empty_slots'];
+        $this->timeStepMinutes = $prefs['default_time_step_minutes'];
+
         // Restore view preferences from session (persists across refreshes)
         $savedCalendarView = session('schedule_calendar_view');
         if ($savedCalendarView && in_array($savedCalendarView, ['day', 'week', 'month'], true)) {
@@ -93,6 +100,11 @@ class ScheduleManager extends Component
 
         if (session()->has('schedule_show_empty_slots')) {
             $this->showEmptySlots = (bool) session('schedule_show_empty_slots');
+        }
+
+        $savedTimeStep = session('schedule_time_step');
+        if ($savedTimeStep !== null && (int) $savedTimeStep >= 5 && (int) $savedTimeStep <= 480) {
+            $this->timeStepMinutes = (int) $savedTimeStep;
         }
 
         $this->modalStatus = $this->resolveDefaultModalStatus($this->selectedServiceId);
@@ -258,6 +270,7 @@ class ScheduleManager extends Component
         } elseif ($v > 480) {
             $this->timeStepMinutes = 480;
         }
+        session(['schedule_time_step' => $this->timeStepMinutes]);
     }
 
     public function setStep(int $step): void
@@ -270,6 +283,7 @@ class ScheduleManager extends Component
             }
         }
         $this->timeStepMinutes = max(5, min(480, $step));
+        session(['schedule_time_step' => $this->timeStepMinutes]);
     }
 
     public function setViewMode(string $mode): void
@@ -3523,6 +3537,8 @@ class ScheduleManager extends Component
         $labelClient    = BookingSetting::getValue('label_client', $defaultClient);
         $labelClients   = BookingSetting::getValue('label_clients', $defaultClients);
 
+        $timeStepPresets = BookingSetting::getScheduleManagerSettings()['time_step_presets'];
+
         return view('booking::livewire.user.schedule-manager', [
             'localDate' => $localDate,
             'dayOfWeekJalali' => $dayOfWeekJalali,
@@ -3552,6 +3568,7 @@ class ScheduleManager extends Component
             'gridStartHour' => $gridStartHour,
             'gridEndHour' => $gridEndHour,
             'isStepLocked' => $isStepLocked,
+            'timeStepPresets' => $timeStepPresets,
             'activeService' => $activeService,
             'totalAppointmentsCount' => $totalAppointmentsCount,
             'confirmedCount' => $confirmedCount,
