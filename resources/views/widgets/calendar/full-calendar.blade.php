@@ -99,7 +99,7 @@
 >
 
     {{-- نوار ابزار تک‌ردیفه و فشرده تقویم --}}
-    <div class="relative z-40 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 bg-white dark:bg-gray-800 px-3 sm:px-3.5 py-2 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex-shrink-0">
+    <div class="relative z-30 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 bg-white dark:bg-gray-800 px-3 sm:px-3.5 py-2 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex-shrink-0">
 
         {{-- سمت راست: عنوان بازه فعال، معادل میلادی و ناوبری تاریخ --}}
         <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-wrap sm:flex-nowrap">
@@ -970,6 +970,7 @@
             </div>
 
         </div>
+        </div>
 
         {{-- ۳. نمای روزانه / جزئیات (دارای دو سطح نمایش ۱ و ۲) --}}
         <div x-show="viewMode === 'day'" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden flex flex-col transition-colors">
@@ -1209,7 +1210,7 @@
     </div>
 
     {{-- مدال جزئیات رویداد --}}
-    <div x-show="activeEvent" @click.self="activeEvent = null" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-hidden" x-cloak>
+    <div x-show="activeEvent" @click.self="activeEvent = null" class="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-hidden" x-cloak>
         <div class="bg-white dark:bg-gray-800 rounded-2xl max-w-lg w-full max-h-[90vh] p-6 border border-gray-200 dark:border-gray-700 shadow-2xl space-y-4 overflow-y-auto custom-modal-scrollbar">
             <div class="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-700">
                 <div class="flex items-center gap-2">
@@ -1349,7 +1350,7 @@
     </div>
 
     {{-- مدال ایجاد / ویرایش سریع رویداد به سبک Google Calendar --}}
-    <div x-show="isEventModalOpen" @click.self="closeEventModal()" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-hidden" x-cloak>
+    <div x-show="isEventModalOpen" @click.self="closeEventModal()" class="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-hidden" x-cloak>
         <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col border border-gray-200 dark:border-gray-700 shadow-2xl transition-all animate-in fade-in zoom-in-95 overflow-hidden">
             
             {{-- هدر مدال (ثابت) --}}
@@ -2018,7 +2019,7 @@
     </div>
 
     {{-- مدال انتخاب دامنه تغییر/حذف رویداد تکرارشونده (مشابه Google Calendar با ۳ حالت) --}}
-    <div x-show="isScopeModalOpen" @click.self="closeScopeModal()" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-hidden" x-cloak>
+    <div x-show="isScopeModalOpen" @click.self="closeScopeModal()" class="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-hidden" x-cloak>
         <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-md w-full max-h-[90vh] flex flex-col p-6 border border-gray-200 dark:border-gray-700 shadow-2xl space-y-5 transition-all animate-in fade-in zoom-in-95 overflow-y-auto custom-modal-scrollbar">
             <div class="flex items-center gap-3">
                 <div 
