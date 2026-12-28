@@ -494,6 +494,7 @@ class CalendarEventService
                     'client_name'      => $clientName,
                     'client_phone'     => $clientPhone,
                     'provider_name'    => $providerName,
+                    'notes'            => filled($app->notes) ? trim((string) $app->notes) : null,
                     'description'      => "{$clientLabel}: {$clientName}" . ($clientPhone ? " ({$clientPhone})" : '') . " | ارائه دهنده: {$providerName}",
                     'datetime'         => $startLocal ? $startLocal->toIso8601String() : null,
                     'time'             => $timeStr,
