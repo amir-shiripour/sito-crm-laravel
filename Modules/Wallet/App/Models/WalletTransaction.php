@@ -24,6 +24,7 @@ class WalletTransaction extends Model
         'payable_id',
         'uuid',
         'description',
+        'received_at',
         'meta',
     ];
 
@@ -33,6 +34,7 @@ class WalletTransaction extends Model
         'amount' => 'decimal:4',
         'balance_before' => 'decimal:4',
         'balance_after' => 'decimal:4',
+        'received_at' => 'date',
         'meta' => 'array',
     ];
 

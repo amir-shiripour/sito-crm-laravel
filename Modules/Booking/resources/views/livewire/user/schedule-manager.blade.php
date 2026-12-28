@@ -1057,37 +1057,16 @@
     @elseif ($calendarView === 'week')
         <div class="flex flex-col gap-6">
             @forelse ($weekProviderSchedules as $wpData)
-                <div class="bg-white dark:bg-gray-800 rounded-3xl border border-gray-200 dark:border-gray-700 shadow-sm p-5 sm:p-6 space-y-6">
+                <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm p-4 space-y-3">
 
-                    {{-- Provider Info Header & Summary Bar --}}
-                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-gray-200 dark:border-gray-700/80">
-                        <div class="flex items-center gap-3.5">
-                            <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-black text-lg flex items-center justify-center shadow-md shadow-indigo-500/20">
-                                {{ mb_substr($wpData['provider']->name, 0, 2) }}
-                            </div>
-                            <div>
-                                <h3 class="text-base font-black text-gray-900 dark:text-white flex items-center gap-2">
-                                    {{ $wpData['provider']->name }}
-                                </h3>
-                                <p class="text-xs font-bold text-gray-500 dark:text-gray-400 mt-0.5">برنامه نوبت‌دهی هفته جاری شمسی (شنبه تا جمعه)</p>
-                            </div>
+                    {{-- Provider Header (only shown when more than 1 provider is visible) --}}
+                    @if (count($weekProviderSchedules) > 1)
+                        <div class="pb-2.5 border-b border-gray-200 dark:border-gray-700/80">
+                            <h3 class="text-sm font-black text-gray-900 dark:text-white">
+                                {{ $wpData['provider']->name }}
+                            </h3>
                         </div>
-
-                        {{-- Quick 7-Day Navigation Strip --}}
-                        <div class="flex items-center gap-2 overflow-x-auto pb-1 max-w-full">
-                            @foreach ($wpData['days'] as $wDayNav)
-                                <button wire:click="goToDay('{{ $wDayNav['jalali_date'] }}')"
-                                        class="px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all flex flex-col items-center flex-none border shadow-2xs
-                                        {{ $wDayNav['is_today'] ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-black' : 'border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-200 hover:border-indigo-400 dark:hover:border-indigo-600' }}">
-                                    <span class="text-[10px] font-bold opacity-75">{{ $wDayNav['day_name'] }}</span>
-                                    <span class="font-black text-sm mt-0.5">{{ $wDayNav['day_num'] }}</span>
-                                    <span class="text-[9px] font-extrabold mt-1 px-2 py-0.5 rounded-lg {{ $wDayNav['is_closed'] ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300' : ($wDayNav['daily_booked'] > 0 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300') }}">
-                                        {{ $wDayNav['is_closed'] ? 'تعطیل' : $wDayNav['daily_booked'].' نوبت' }}
-                                    </span>
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
+                    @endif
 
                     {{-- 7 Days Grid (4 Columns Per Row on Desktop) --}}
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">

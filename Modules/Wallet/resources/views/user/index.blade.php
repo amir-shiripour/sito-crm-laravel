@@ -508,6 +508,10 @@
                                 <th scope="col" class="px-5 py-3.5 text-center text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     وضعیت
                                 </th>
+                                <th scope="col" class="px-5 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider"
+                                    title="آخرین تاریخ دریافتی ثبت‌شده در تراکنش‌های این کیف پول">
+                                    آخرین تاریخ دریافتی
+                                </th>
                                 <th scope="col" class="px-5 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     تاریخ ایجاد
                                 </th>
@@ -616,7 +620,14 @@
                                         @endif
                                     </td>
 
-                                    {{-- 6. Created Date --}}
+                                    {{-- 6. Latest Received Date --}}
+                                    <td class="px-5 py-4 whitespace-nowrap text-xs text-gray-600 dark:text-gray-300">
+                                        <div class="font-medium">
+                                            {{ $wallet->latest_received_at ? (class_exists(\Morilog\Jalali\Jalalian::class) ? \Morilog\Jalali\Jalalian::fromCarbon(\Carbon\Carbon::parse($wallet->latest_received_at))->format('Y/m/d') : \Carbon\Carbon::parse($wallet->latest_received_at)->format('Y-m-d')) : '—' }}
+                                        </div>
+                                    </td>
+
+                                    {{-- 7. Created Date --}}
                                     <td class="px-5 py-4 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
                                         <div class="font-medium">
                                             {{ $wallet->created_at ? (class_exists(\Morilog\Jalali\Jalalian::class) ? \Morilog\Jalali\Jalalian::fromCarbon($wallet->created_at)->format('Y/m/d H:i') : $wallet->created_at->format('Y-m-d')) : '—' }}
@@ -747,7 +758,7 @@
              class="fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
              @keydown.escape.window="closeModal()">
             <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-gray-100 dark:border-gray-700 relative space-y-5 text-gray-900 dark:text-gray-100"
-                 @click.outside="closeModal()">
+                 @click.outside="if (!$event.target.closest('jdp-container, jdp-overlay')) closeModal()">
 
                 {{-- Modal Header --}}
                 <div class="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-700/80">
@@ -957,6 +968,36 @@
                         </template>
                     </div>
 
+                    {{-- Section 3.5: Optional Received Date (Deposit only) --}}
+                    <div x-show="mode === 'deposit'">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="wallet_received_at" class="{{ $labelClass }} mb-0">تاریخ دریافتی (اختیاری)</label>
+                            <button type="button"
+                                    x-show="receivedAt"
+                                    @click="receivedAt = ''"
+                                    class="text-[11px] font-bold text-gray-500 hover:text-rose-600 dark:text-gray-300 dark:hover:text-rose-400 transition">
+                                پاک کردن
+                            </button>
+                        </div>
+                        <div class="relative">
+                            <input type="text"
+                                   id="wallet_received_at"
+                                   name="received_at"
+                                   data-jdp-only-date
+                                   x-model="receivedAt"
+                                   @input="receivedAt = $event.target.value"
+                                   @change="receivedAt = $event.target.value"
+                                   :disabled="mode !== 'deposit'"
+                                   autocomplete="off"
+                                   readonly
+                                   placeholder="انتخاب تاریخ شمسی (مثلاً: ۱۴۰۵/۱۰/۰۶)"
+                                   class="{{ $inputClass }} pl-10 cursor-pointer">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-400 pointer-events-none">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            </span>
+                        </div>
+                    </div>
+
                     {{-- Section 4: Description & Presets --}}
                     <div>
                         <label class="{{ $labelClass }}">توضیحات و دلیل تراکنش (اختیاری)</label>
@@ -1015,6 +1056,7 @@
                 isLoading: false,
                 isOpenSearch: false,
                 amount: '',
+                receivedAt: '',
                 description: '',
                 activeCurrencyLabel: currencyLabel,
                 isRialSystem: isRial,
@@ -1047,6 +1089,7 @@
                 openModal(mode = 'deposit', preloadedHolder = null) {
                     this.mode = mode;
                     this.amount = '';
+                    this.receivedAt = '';
                     this.description = '';
                     this.searchQuery = '';
                     this.searchResults = [];

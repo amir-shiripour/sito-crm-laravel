@@ -12,6 +12,7 @@ use Modules\Wallet\App\Models\PlatformAccount;
 use Modules\Wallet\App\Models\Wallet;
 use Modules\Wallet\App\Models\WalletTransaction;
 use Modules\Wallet\App\Services\WalletService;
+use Morilog\Jalali\CalendarUtils;
 
 class WalletController extends Controller
 {
@@ -26,7 +27,8 @@ class WalletController extends Controller
         // Ensure the standalone platform wallet exists so admins can always inspect it
         $this->walletService->getOrCreatePlatformWallet();
 
-        $query = Wallet::with('holder');
+        $query = Wallet::with('holder')
+            ->withMax('transactions as latest_received_at', 'received_at');
 
         // 1. Text Search (Wallets + Morph Holders: User & Client)
         if ($request->filled('search')) {
@@ -449,7 +451,19 @@ class WalletController extends Controller
             'holder_id'   => 'required|integer',
             'amount'      => 'required|numeric|min:1',
             'description' => 'nullable|string|max:255',
+            'received_at' => 'nullable|string|max:20',
         ]);
+
+        $receivedAt = null;
+        if ($request->filled('received_at')) {
+            $receivedAt = $this->parseJalaliDate($request->input('received_at'));
+            if ($receivedAt === null) {
+                return redirect()->back()
+                    ->withErrors(['received_at' => 'فرمت تاریخ دریافتی معتبر نیست. لطفاً یک تاریخ شمسی معتبر (مانند ۱۴۰۵/۱۰/۰۶) انتخاب کنید.'])
+                    ->withInput()
+                    ->with('error', 'فرمت تاریخ دریافتی معتبر نیست.');
+            }
+        }
 
         $holder = $request->holder_type === 'user'
             ? User::findOrFail($request->holder_id)
@@ -461,7 +475,8 @@ class WalletController extends Controller
                 amount: (float) $request->amount,
                 type: TransactionType::DEPOSIT,
                 description: $request->description ?? 'شارژ دستی توسط مدیریت',
-                meta: ['admin_user_id' => auth()->id()]
+                meta: ['admin_user_id' => auth()->id()],
+                receivedAt: $receivedAt
             );
 
             return redirect()->back()->with('success', 'شارژ کیف پول با موفقیت انجام شد.');
@@ -520,6 +535,51 @@ class WalletController extends Controller
 
         $statusStr = $wallet->is_active ? 'فعال' : 'غیرفعال';
         return redirect()->back()->with('success', "وضعیت کیف پول با موفقیت {$statusStr} شد.");
+    }
+
+    protected function parseJalaliDate(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $persian = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+        $arabic  = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+        $latin   = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+        $normalized = str_replace($persian, $latin, trim($value));
+        $normalized = str_replace($arabic, $latin, $normalized);
+
+        if ($normalized === '') {
+            return null;
+        }
+
+        if (! preg_match('/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/', $normalized, $matches)) {
+            return null;
+        }
+
+        $y = (int) $matches[1];
+        $m = (int) $matches[2];
+        $d = (int) $matches[3];
+
+        if ($y >= 1300 && $y <= 1500) {
+            if (! CalendarUtils::checkDate($y, $m, $d, true)) {
+                return null;
+            }
+
+            try {
+                [$gy, $gm, $gd] = CalendarUtils::toGregorian($y, $m, $d);
+                return sprintf('%04d-%02d-%02d', $gy, $gm, $gd);
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        if ($y >= 1900 && $y <= 2200 && checkdate($m, $d, $y)) {
+            return sprintf('%04d-%02d-%02d', $y, $m, $d);
+        }
+
+        return null;
     }
 
     protected function authorizePermission(string $permission): void

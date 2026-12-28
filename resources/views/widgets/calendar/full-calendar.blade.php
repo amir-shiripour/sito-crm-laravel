@@ -90,223 +90,488 @@
 
 <div 
     :class="{
-        'fixed inset-0 z-[100] bg-gray-100/95 dark:bg-gray-950/95 backdrop-blur-md p-3 sm:p-5 overflow-y-auto custom-calendar-scrollbar flex flex-col space-y-3': isFocusMode,
-        'space-y-4': !isFocusMode
+        'fixed inset-0 z-[100] bg-gray-100/95 dark:bg-gray-950/95 backdrop-blur-md p-2.5 sm:p-4 overflow-y-auto custom-calendar-scrollbar flex flex-col space-y-2': isFocusMode,
+        'space-y-2.5': !isFocusMode
     }"
     x-data="fullCalendarManager()" 
     x-init="initCalendar()"
-    @keydown.window.escape="if(isFocusMode) toggleFocusMode()"
+    @keydown.window.escape="if (openPopover) { openPopover = null; } else if (isFocusMode) { toggleFocusMode(); }"
 >
 
-    {{-- هدر صفحه، انتخاب حالت نمایش و کنترل‌های ناوبری --}}
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-gray-800 p-4 sm:p-5 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex-shrink-0">
-        <div>
-            <div class="flex items-center gap-3">
-                <span class="flex items-center justify-center w-11 h-11 rounded-2xl bg-rose-500 text-white shadow-lg shadow-rose-500/30 flex-shrink-0">
-                    <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    {{-- نوار ابزار تک‌ردیفه و فشرده تقویم --}}
+    <div class="relative z-40 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 bg-white dark:bg-gray-800 px-3 sm:px-3.5 py-2 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex-shrink-0">
+
+        {{-- سمت راست: عنوان بازه فعال، معادل میلادی و ناوبری تاریخ --}}
+        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-wrap sm:flex-nowrap">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="flex items-center justify-center w-8 h-8 rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-600/25 flex-shrink-0">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
                 </span>
-                <div>
-                    <h1 class="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 flex-wrap">
-                        <span>تقویم جامع شمسی و میلادی</span>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300 flex items-center gap-1.5 shadow-sm">
-                            <span x-text="activeDisplayTitle"></span>
-                            <svg x-show="isLoading" class="w-3.5 h-3.5 animate-spin text-rose-600 dark:text-rose-400 inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                        </span>
+                <div class="min-w-0">
+                    <h1 class="text-sm sm:text-[15px] font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1.5 whitespace-nowrap leading-tight">
+                        <span class="sr-only">تقویم جامع شمسی و میلادی - </span>
+                        <span x-text="activeDisplayTitle"></span>
+                        <svg x-show="isLoading" x-cloak class="w-3.5 h-3.5 animate-spin text-indigo-600 dark:text-indigo-400 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
                         <template x-if="isFocusMode">
-                            <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 flex items-center gap-1 shadow-sm">
-                                <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
-                                <span>حالت تمرکز</span>
+                            <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
+                                <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                                <span>تمرکز</span>
                             </span>
                         </template>
                     </h1>
-                    <p class="text-sm font-medium text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
-                        <span>معادل میلادی:</span>
-                        <span class="font-bold text-indigo-600 dark:text-indigo-400" x-text="gregorianTitle"></span>
+                    <p class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate leading-tight mt-0.5">
+                        <span>میلادی:</span>
+                        <span class="font-semibold text-indigo-600 dark:text-indigo-400" x-text="gregorianTitle"></span>
                     </p>
                 </div>
             </div>
+
+            <span class="hidden sm:block w-px h-6 bg-gray-200 dark:bg-gray-700 flex-shrink-0" aria-hidden="true"></span>
+
+            {{-- کنترل ناوبری یکپارچه (قبل / امروز / بعد) --}}
+            <div class="flex items-center bg-gray-100/90 dark:bg-gray-700/60 p-0.5 rounded-xl border border-gray-200 dark:border-gray-600/60 flex-shrink-0">
+                <button
+                    type="button"
+                    @click="prevPeriod()"
+                    class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-gray-600/80 text-slate-700 dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    :title="viewMode === 'week' ? 'هفته قبل' : 'ماه قبل'"
+                    :aria-label="viewMode === 'week' ? 'هفته قبل' : 'ماه قبل'"
+                >
+                    <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    @click="goToToday()"
+                    class="px-2.5 h-7 rounded-lg text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                    <span x-text="viewMode === 'week' ? 'این هفته' : 'امروز'"></span>
+                </button>
+                <button
+                    type="button"
+                    @click="nextPeriod()"
+                    class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-gray-600/80 text-slate-700 dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    :title="viewMode === 'week' ? 'هفته بعد' : 'ماه بعد'"
+                    :aria-label="viewMode === 'week' ? 'هفته بعد' : 'ماه بعد'"
+                >
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                </button>
+            </div>
         </div>
 
-        {{-- سوییچر نماها و کنترل‌های ناوبری --}}
-        <div class="flex items-center gap-2 flex-wrap self-end lg:self-auto">
-            
-            {{-- دکمه ثبت رویداد جدید (به سبک Google Calendar) --}}
+        {{-- سمت چپ: پاپ‌اورهای جستجو، تنظیمات نمایش و فیلترها + حالت تمرکز + ثبت رویداد --}}
+        <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap flex-shrink-0">
+
+            {{-- پاپ‌اور جستجوی AJAX بر اساس عنوان (هماهنگ با فیلترهای فعال) --}}
+            <div class="relative" @click.outside="if (openPopover === 'search') openPopover = null">
+                <button
+                    type="button"
+                    @click="togglePopover('search')"
+                    :aria-expanded="openPopover === 'search'"
+                    aria-haspopup="true"
+                    :class="(openPopover === 'search' || searchQuery.trim().length >= 2)
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 ring-1 ring-indigo-500/20'
+                        : 'bg-gray-100/90 dark:bg-gray-700/60 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-600/60 hover:bg-gray-200/70 dark:hover:bg-gray-700'"
+                    class="h-8 px-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    title="جستجو در عنوان رویدادها"
+                    aria-label="جستجو در عنوان رویدادها"
+                >
+                    <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <span class="hidden sm:inline">جستجو</span>
+                    <span
+                        x-show="searchQuery.trim().length >= 2"
+                        x-cloak
+                        class="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400"
+                        aria-hidden="true"
+                    ></span>
+                </button>
+
+                <div
+                    x-show="openPopover === 'search'"
+                    x-cloak
+                    x-transition:enter="transition ease-out duration-150"
+                    x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                    x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                    x-transition:leave="transition ease-in duration-100"
+                    x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                    x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                    class="absolute right-0 lg:right-auto lg:left-0 top-full mt-2 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-2xl p-3 space-y-2.5"
+                    role="region"
+                    aria-label="جستجوی رویدادها"
+                >
+                    <div class="relative flex items-center">
+                        <svg class="w-4 h-4 text-slate-400 dark:text-slate-300 absolute right-3 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <input
+                            x-ref="calendarSearchInput"
+                            type="text"
+                            x-model="searchQuery"
+                            @input="onSearchInput()"
+                            @keydown.enter.prevent="performSearch()"
+                            placeholder="جستجو بر اساس عنوان..."
+                            class="w-full h-9 pr-9 pl-8 rounded-xl bg-gray-50 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-900 dark:text-gray-100 placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-colors"
+                            autocomplete="off"
+                        >
+                        <button
+                            x-show="searchQuery.length > 0 && !isSearching"
+                            x-cloak
+                            type="button"
+                            @click="clearSearch()"
+                            class="absolute left-2 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                            aria-label="پاک کردن جستجو"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                        <svg x-show="isSearching" x-cloak class="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400 absolute left-2.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </div>
+
+                    {{-- وضعیت هماهنگی با فیلترهای فعال --}}
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-300 px-0.5">
+                        <span x-show="selectedSources.length === availableSources.length">جستجو در همه منابع فعال</span>
+                        <span x-show="selectedSources.length > 0 && selectedSources.length < availableSources.length" x-cloak>
+                            هماهنگ با فیلترها (<span class="font-bold text-indigo-600 dark:text-indigo-300" x-text="selectedSources.length + '/' + availableSources.length"></span> منبع)
+                        </span>
+                        <span x-show="selectedSources.length === 0" x-cloak class="text-amber-700 dark:text-amber-300">هیچ منبعی انتخاب نشده است</span>
+                        <button
+                            x-show="selectedSources.length === 0"
+                            x-cloak
+                            type="button"
+                            @click="selectAllSources()"
+                            class="text-indigo-600 dark:text-indigo-300 font-bold hover:underline whitespace-nowrap"
+                        >
+                            فعال‌سازی همه
+                        </button>
+                    </div>
+
+                    {{-- پیام‌های راهنما و نتایج --}}
+                    <div class="max-h-72 overflow-y-auto custom-calendar-scrollbar space-y-1.5">
+                        <template x-if="searchError">
+                            <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-medium text-rose-700 dark:text-rose-300 text-center" x-text="searchError"></div>
+                        </template>
+
+                        <template x-if="!searchError && searchQuery.trim().length < 2">
+                            <div class="py-5 px-2 text-center text-xs font-medium text-slate-600 dark:text-slate-300">
+                                حداقل ۲ حرف از عنوان را وارد کنید (جستجو در بازه ±۶ ماه)
+                            </div>
+                        </template>
+
+                        <template x-if="!searchError && searchQuery.trim().length >= 2 && !isSearching && searchResults.length === 0 && searchHasRun">
+                            <div class="py-5 px-2 text-center text-xs font-medium text-slate-600 dark:text-slate-300">
+                                موردی با این عنوان در فیلترهای فعال یافت نشد.
+                            </div>
+                        </template>
+
+                        <template x-for="ev in searchResults" :key="'sres_' + ev.id">
+                            <div class="flex items-center gap-1.5 p-2 rounded-xl border border-gray-200/80 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/50 hover:bg-indigo-50/70 dark:hover:bg-indigo-500/10 hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-colors group">
+                                <button
+                                    type="button"
+                                    @click="openSearchResult(ev)"
+                                    class="flex-1 min-w-0 text-right space-y-1 focus:outline-none"
+                                >
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        <span
+                                            class="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                                            :style="(ev.source === 'booking' && ev.service_color) || (ev.source === 'custom_events' && ev.color) ? { backgroundColor: ev.service_color || ev.color } : {}"
+                                            :class="{
+                                                'bg-blue-500': ev.source === 'booking' && !ev.service_color,
+                                                'bg-indigo-500': ev.source === 'custom_events' && !ev.color,
+                                                'bg-amber-500': ev.source === 'tasks',
+                                                'bg-purple-500': ev.source === 'reminders',
+                                                'bg-rose-500': ev.source === 'jalali_holidays' && ev.is_holiday,
+                                                'bg-emerald-500': ev.source === 'jalali_holidays' && !ev.is_holiday,
+                                                'bg-teal-500': ev.source === 'google_calendar'
+                                            }"
+                                        ></span>
+                                        <span class="text-xs font-bold text-gray-900 dark:text-gray-100 truncate" x-text="ev.title"></span>
+                                    </div>
+                                    <div class="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 flex-wrap">
+                                        <span class="px-1.5 py-0.5 rounded-md bg-white dark:bg-gray-800 border border-gray-200/80 dark:border-gray-700 text-[10px] font-bold" x-text="ev.source_label"></span>
+                                        <span x-text="ev.date_fa"></span>
+                                        <span x-show="ev.time" x-text="ev.time" class="opacity-90"></span>
+                                    </div>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click.stop="jumpToEventDate(ev)"
+                                    class="w-7 h-7 flex-shrink-0 flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 hover:text-indigo-700 dark:hover:text-indigo-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    title="رفتن به تاریخ در تقویم"
+                                    aria-label="رفتن به تاریخ در تقویم"
+                                >
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div x-show="searchTotal > searchResults.length" x-cloak class="pt-2 border-t border-gray-200 dark:border-gray-700 text-center text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        نمایش <span class="font-bold" x-text="searchResults.length"></span> از <span class="font-bold" x-text="searchTotal"></span> نتیجه
+                    </div>
+                </div>
+            </div>
+
+            {{-- پاپ‌اور تنظیمات نمایش (ماهانه/هفتگی + سطح ۱/۲) --}}
+            <div class="relative" @click.outside="if (openPopover === 'view') openPopover = null">
+                <button
+                    type="button"
+                    @click="togglePopover('view')"
+                    :aria-expanded="openPopover === 'view'"
+                    aria-haspopup="true"
+                    :class="openPopover === 'view'
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 ring-1 ring-indigo-500/20'
+                        : 'bg-gray-100/90 dark:bg-gray-700/60 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-600/60 hover:bg-gray-200/70 dark:hover:bg-gray-700'"
+                    class="h-8 px-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    title="تنظیمات نمای تقویم"
+                >
+                    <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10" />
+                    </svg>
+                    <span x-text="viewSummaryLabel"></span>
+                    <svg class="w-3.5 h-3.5 opacity-70 transition-transform duration-150" :class="openPopover === 'view' ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </button>
+
+                <div
+                    x-show="openPopover === 'view'"
+                    x-cloak
+                    x-transition:enter="transition ease-out duration-150"
+                    x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                    x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                    x-transition:leave="transition ease-in duration-100"
+                    x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                    x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                    class="absolute right-0 lg:right-auto lg:left-0 top-full mt-2 z-50 w-[min(17rem,calc(100vw-2rem))] rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-2xl p-3 space-y-3"
+                    role="region"
+                    aria-label="تنظیمات نمایش تقویم"
+                >
+                    <div class="space-y-1.5">
+                        <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 px-0.5">حالت نمایش</div>
+                        <div class="grid grid-cols-2 gap-1.5 bg-gray-100 dark:bg-gray-900/50 p-1 rounded-xl border border-gray-200/80 dark:border-gray-700">
+                            <button
+                                type="button"
+                                @click="changeViewMode('month')"
+                                :aria-pressed="viewMode === 'month'"
+                                :class="viewMode === 'month'
+                                    ? 'bg-indigo-600 text-white shadow-sm dark:bg-indigo-500/20 dark:text-indigo-200 dark:border-indigo-500/40 font-bold'
+                                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-700/60 font-medium border-transparent'"
+                                class="px-2.5 py-1.5 rounded-lg border border-transparent text-xs transition-all flex items-center justify-center gap-1.5 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                                <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                                </svg>
+                                <span>ماهانه</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="changeViewMode('week')"
+                                :aria-pressed="viewMode === 'week'"
+                                :class="viewMode === 'week'
+                                    ? 'bg-indigo-600 text-white shadow-sm dark:bg-indigo-500/20 dark:text-indigo-200 dark:border-indigo-500/40 font-bold'
+                                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-700/60 font-medium border-transparent'"
+                                class="px-2.5 py-1.5 rounded-lg border border-transparent text-xs transition-all flex items-center justify-center gap-1.5 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                                <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+                                </svg>
+                                <span>هفتگی</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- سطح‌بندی نمایش تقویم (فقط در نمای هفتگی و روزانه) --}}
+                    <div x-show="viewMode === 'week' || viewMode === 'day'" x-transition class="space-y-1.5 pt-2.5 border-t border-gray-200 dark:border-gray-700">
+                        <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 px-0.5">سطح نمایش جدول</div>
+                        <div class="space-y-1.5">
+                            <button
+                                type="button"
+                                @click="changeCalendarLevel('level1')"
+                                :aria-pressed="calendarLevel === 'level1'"
+                                :class="calendarLevel === 'level1'
+                                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-200 dark:border-indigo-500/40 font-bold'
+                                    : 'bg-gray-50/70 dark:bg-gray-900/40 text-slate-700 dark:text-slate-300 border-gray-200/80 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 font-medium'"
+                                class="w-full px-2.5 py-2 rounded-xl border text-xs transition-all flex items-center gap-2 text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                                <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+                                </svg>
+                                <span>سطح ۱ (کارت)</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="changeCalendarLevel('level2')"
+                                :aria-pressed="calendarLevel === 'level2'"
+                                :class="calendarLevel === 'level2'
+                                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-200 dark:border-indigo-500/40 font-bold'
+                                    : 'bg-gray-50/70 dark:bg-gray-900/40 text-slate-700 dark:text-slate-300 border-gray-200/80 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 font-medium'"
+                                class="w-full px-2.5 py-2 rounded-xl border text-xs transition-all flex items-center gap-2 text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                                <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span>سطح ۲ (ساعتی گوگل)</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- پاپ‌اور فیلتر منابع و راهنمای رنگ‌ها --}}
+            <div class="relative" @click.outside="if (openPopover === 'filter') openPopover = null">
+                <button
+                    type="button"
+                    @click="togglePopover('filter')"
+                    :aria-expanded="openPopover === 'filter'"
+                    aria-haspopup="true"
+                    :class="(openPopover === 'filter' || isSourceFiltered)
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 ring-1 ring-indigo-500/20'
+                        : 'bg-gray-100/90 dark:bg-gray-700/60 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-600/60 hover:bg-gray-200/70 dark:hover:bg-gray-700'"
+                    class="h-8 px-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    title="فیلتر منابع و راهنمای رنگ‌ها"
+                >
+                    <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                    </svg>
+                    <span>فیلترها</span>
+                    <span
+                        x-show="isSourceFiltered"
+                        x-cloak
+                        class="px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold bg-indigo-600 text-white dark:bg-indigo-500/30 dark:text-indigo-200"
+                        x-text="selectedSources.length + '/' + availableSources.length"
+                    ></span>
+                    <svg class="w-3.5 h-3.5 opacity-70 transition-transform duration-150" :class="openPopover === 'filter' ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </button>
+
+                <div
+                    x-show="openPopover === 'filter'"
+                    x-cloak
+                    x-transition:enter="transition ease-out duration-150"
+                    x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                    x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                    x-transition:leave="transition ease-in duration-100"
+                    x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                    x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                    class="absolute right-0 lg:right-auto lg:left-0 top-full mt-2 z-50 w-[min(20rem,calc(100vw-2rem))] rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-2xl p-3.5 space-y-3"
+                    role="region"
+                    aria-label="فیلتر منابع و راهنمای رنگ‌ها"
+                >
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-gray-900 dark:text-gray-100">فیلتر منابع</span>
+                        <div class="flex items-center gap-1.5 text-[11px] font-bold bg-gray-100 dark:bg-gray-700/60 px-2 py-0.5 rounded-lg border border-gray-200/70 dark:border-gray-600/50">
+                            <button type="button" @click="selectAllSources()" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 transition-colors" title="انتخاب همه منابع">همه</button>
+                            <span class="text-gray-300 dark:text-gray-500">|</span>
+                            <button type="button" @click="deselectAllSources()" class="text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 transition-colors" title="عدم انتخاب همه">هیچکدام</button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach($sources as $src)
+                            <label
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-all select-none"
+                                :class="{
+                                    @if($src['key'] === 'booking')
+                                        'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-700/60 ring-1 ring-blue-500/20': selectedSources.includes('{{ $src['key'] }}'),
+                                    @elseif($src['key'] === 'tasks')
+                                        'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700/60 ring-1 ring-amber-500/20': selectedSources.includes('{{ $src['key'] }}'),
+                                    @elseif($src['key'] === 'reminders')
+                                        'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-700/60 ring-1 ring-purple-500/20': selectedSources.includes('{{ $src['key'] }}'),
+                                    @elseif($src['key'] === 'jalali_holidays')
+                                        'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-700/60 ring-1 ring-rose-500/20': selectedSources.includes('{{ $src['key'] }}'),
+                                    @elseif($src['key'] === 'google_calendar')
+                                        'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-700/60 ring-1 ring-teal-500/20': selectedSources.includes('{{ $src['key'] }}'),
+                                    @else
+                                        'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 ring-1 ring-indigo-500/20': selectedSources.includes('{{ $src['key'] }}'),
+                                    @endif
+                                    'bg-gray-100/70 text-slate-600 border-gray-200 dark:bg-gray-900/50 dark:text-slate-300 dark:border-gray-700/80 opacity-65 hover:opacity-100': !selectedSources.includes('{{ $src['key'] }}')
+                                }"
+                            >
+                                <input type="checkbox" value="{{ $src['key'] }}" x-model="selectedSources" class="rounded text-indigo-600 dark:text-indigo-500 focus:ring-indigo-500 bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 w-3.5 h-3.5 cursor-pointer">
+                                <span class="whitespace-nowrap">{{ $src['label'] }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+
+                    <div class="pt-2.5 border-t border-gray-200 dark:border-gray-700 space-y-2">
+                        <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300">راهنمای رنگ‌ها</div>
+                        <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500 flex-shrink-0"></span> نوبت‌ها</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 flex-shrink-0"></span> وظایف</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-500 flex-shrink-0"></span> یادآوری‌ها</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 flex-shrink-0"></span> تعطیلات رسمی</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0"></span> مناسبت‌ها</span>
+                            @if(collect($sources)->contains('key', 'google_calendar'))
+                                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-teal-500 flex-shrink-0"></span> گوگل کلندر</span>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- دکمه حالت تمرکز (تمام‌صفحه بدون تغییر صفحه) --}}
+            <button
+                type="button"
+                @click="toggleFocusMode()"
+                :aria-pressed="isFocusMode"
+                :class="isFocusMode
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-600/25 px-2.5'
+                    : 'bg-gray-100/90 dark:bg-gray-700/60 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-600/60 hover:bg-gray-200/70 dark:hover:bg-gray-700 w-8 justify-center'"
+                class="h-8 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                :title="isFocusMode ? 'خروج از حالت تمرکز (Esc)' : 'حالت تمرکز و تمام‌صفحه'"
+                :aria-label="isFocusMode ? 'خروج از حالت تمرکز' : 'حالت تمرکز و تمام‌صفحه'"
+            >
+                <template x-if="!isFocusMode">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                    </svg>
+                </template>
+                <template x-if="isFocusMode">
+                    <span class="flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        <span>خروج (Esc)</span>
+                    </span>
+                </template>
+            </button>
+
+            {{-- دکمه ثبت رویداد جدید --}}
             @if($allowEventCreation ?? true)
-            <button 
-                type="button" 
-                @click="openCreateEventModal()" 
-                class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-indigo-600 hover:from-rose-600 hover:to-indigo-700 text-white text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 active:scale-95"
+            <button
+                type="button"
+                @click="openCreateEventModal()"
+                class="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 whitespace-nowrap active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
                 title="ثبت رویداد جدید در تقویم"
             >
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
                 </svg>
                 <span>رویداد جدید</span>
             </button>
             @endif
-
-            {{-- دکمه حالت تمرکز (تمام‌صفحه بدون تغییر صفحه) --}}
-            <button 
-                type="button" 
-                @click="toggleFocusMode()" 
-                :class="isFocusMode ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'bg-gray-100 dark:bg-gray-700/60 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'" 
-                class="px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border border-gray-200 dark:border-gray-600/60"
-                :title="isFocusMode ? 'خروج از حالت تمرکز (Esc)' : 'حالت تمرکز و تمام‌صفحه'"
-            >
-                <template x-if="!isFocusMode">
-                    <div class="flex items-center gap-1.5">
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                        </svg>
-                        <span class="hidden sm:inline">حالت تمرکز</span>
-                    </div>
-                </template>
-                <template x-if="isFocusMode">
-                    <div class="flex items-center gap-1.5">
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                        <span>خروج (Esc)</span>
-                    </div>
-                </template>
-            </button>
-
-            {{-- انتخاب حالت نمایش (ماهانه / هفتگی) --}}
-            <div class="flex items-center bg-gray-100 dark:bg-gray-700/60 p-1 rounded-xl border border-gray-200 dark:border-gray-600/60">
-                <button 
-                    type="button" 
-                    @click="changeViewMode('month')" 
-                    :class="viewMode === 'month' ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm font-bold' : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white font-medium'" 
-                    class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5"
-                >
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-                    </svg>
-                    <span>نمای ماهانه</span>
-                </button>
-                <button 
-                    type="button" 
-                    @click="changeViewMode('week')" 
-                    :class="viewMode === 'week' ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm font-bold' : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white font-medium'" 
-                    class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5"
-                >
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
-                    </svg>
-                    <span>نمای هفتگی</span>
-                </button>
-            </div>
-
-            {{-- سوییچر سطح‌بندی نمایش تقویم (سطح ۱: کارت ساده / سطح ۲: ساعتی Google Calendar) --}}
-            <div x-show="viewMode === 'week' || viewMode === 'day'" x-transition class="flex items-center bg-gray-100 dark:bg-gray-700/60 p-1 rounded-xl border border-gray-200 dark:border-gray-600/60">
-                <button 
-                    type="button" 
-                    @click="changeCalendarLevel('level1')" 
-                    :class="calendarLevel === 'level1' ? 'bg-white dark:bg-gray-800 text-rose-600 dark:text-rose-400 shadow-sm font-black' : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white font-medium'" 
-                    class="px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5"
-                    title="سطح ۱: نمایش کارتی روزها (حالت کلاسیک)"
-                >
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
-                    </svg>
-                    <span>سطح ۱ (کارت)</span>
-                </button>
-                <button 
-                    type="button" 
-                    @click="changeCalendarLevel('level2')" 
-                    :class="calendarLevel === 'level2' ? 'bg-white dark:bg-gray-800 text-rose-600 dark:text-rose-400 shadow-sm font-black' : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white font-medium'" 
-                    class="px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5"
-                    title="سطح ۲: جدول زمانی ۲۴ ساعته پیشرفته Google Calendar"
-                >
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span>سطح ۲ (ساعتی گوگل)</span>
-                </button>
-            </div>
-
-            {{-- دکمه امروز / این هفته --}}
-            <button @click="goToToday()" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 font-bold text-xs transition-colors flex items-center gap-1.5 shadow-sm">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span x-text="viewMode === 'week' ? 'این هفته' : 'امروز'"></span>
-            </button>
-
-            {{-- دکمه‌های ناوبری دوره (قبل / بعد) --}}
-            <div class="flex items-center bg-gray-100 dark:bg-gray-700/60 p-1 rounded-xl border border-gray-200 dark:border-gray-600/60">
-                <button @click="prevPeriod()" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 transition-colors" :title="viewMode === 'week' ? 'هفته قبل' : 'ماه قبل'">
-                    <svg class="w-5 h-5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-                    </svg>
-                </button>
-                <span class="px-3 text-xs font-bold text-gray-900 dark:text-gray-100" x-text="activeDisplayTitle"></span>
-                <button @click="nextPeriod()" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 transition-colors" :title="viewMode === 'week' ? 'هفته بعد' : 'ماه بعد'">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-                    </svg>
-                </button>
-            </div>
-        </div>
-    </div>
-
-    {{-- فیلتر منابع رویداد --}}
-    <div class="flex items-center justify-between gap-4 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex-wrap">
-        <div class="flex items-center gap-2 flex-wrap">
-            <div class="flex items-center gap-2">
-                <span class="text-xs sm:text-sm font-bold text-gray-700 dark:text-gray-300">فیلتر منابع:</span>
-                <div class="flex items-center gap-1 text-[11px] font-bold bg-gray-100 dark:bg-gray-700/60 px-2 py-0.5 rounded-lg border border-gray-200/60 dark:border-gray-600/50">
-                    <button type="button" @click="selectAllSources()" class="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 transition-colors" title="انتخاب همه منابع">همه</button>
-                    <span class="text-gray-300 dark:text-gray-500">|</span>
-                    <button type="button" @click="deselectAllSources()" class="text-gray-500 dark:text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors" title="عدم انتخاب همه">هیچکدام</button>
-                </div>
-            </div>
-
-            @foreach($sources as $src)
-                <label 
-                    class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold cursor-pointer transition-all select-none shadow-sm"
-                    :class="{
-                        @if($src['key'] === 'booking')
-                            'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-700/60 ring-1 ring-blue-500/20': selectedSources.includes('{{ $src['key'] }}'),
-                        @elseif($src['key'] === 'tasks')
-                            'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700/60 ring-1 ring-amber-500/20': selectedSources.includes('{{ $src['key'] }}'),
-                        @elseif($src['key'] === 'reminders')
-                            'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-700/60 ring-1 ring-purple-500/20': selectedSources.includes('{{ $src['key'] }}'),
-                        @elseif($src['key'] === 'jalali_holidays')
-                            'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-700/60 ring-1 ring-rose-500/20': selectedSources.includes('{{ $src['key'] }}'),
-                        @elseif($src['key'] === 'google_calendar')
-                            'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-700/60 ring-1 ring-teal-500/20': selectedSources.includes('{{ $src['key'] }}'),
-                        @else
-                            'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-700/60 ring-1 ring-indigo-500/20': selectedSources.includes('{{ $src['key'] }}'),
-                        @endif
-                        'bg-gray-100/70 text-gray-500 border-gray-200 dark:bg-gray-800/60 dark:text-gray-400 dark:border-gray-700/80 opacity-60 hover:opacity-90': !selectedSources.includes('{{ $src['key'] }}')
-                    }"
-                >
-                    <input type="checkbox" value="{{ $src['key'] }}" x-model="selectedSources" class="rounded text-rose-600 dark:text-rose-500 focus:ring-rose-500 bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600 w-4 h-4 cursor-pointer">
-                    <span>{{ $src['label'] }}</span>
-                </label>
-            @endforeach
-        </div>
-
-        <div class="flex items-center gap-3.5 text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300 flex-wrap">
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-500"></span> نوبت‌ها</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> وظایف</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-purple-500"></span> یادآوری‌ها</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-500"></span> تعطیلات رسمی</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> مناسبت‌ها</span>
-            @if(collect($sources)->contains('key', 'google_calendar'))
-                <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-teal-500"></span> گوگل کلندر</span>
-            @endif
         </div>
     </div>
 
     {{-- بخش اصلی تقویم (ماهانه، هفتگی و روزانه) همراه با لودینگ اختصاصی --}}
-    <div class="relative min-h-[440px]">
+    <div class="relative z-10 min-h-[440px]">
         {{-- لودینگ شیشه‌ای مدرن و ملایم --}}
         <div 
             x-show="isLoading" 
@@ -353,7 +618,7 @@
                         @click="selectDay(cell)"
                         :class="{
                             'bg-gray-50/40 dark:bg-gray-900/60 opacity-40 select-none': !cell.day,
-                            'bg-rose-50/50 dark:bg-rose-950/30 ring-2 ring-rose-500/50 z-10': cell.isToday,
+                            'bg-indigo-50/60 dark:bg-indigo-500/10 ring-2 ring-inset ring-indigo-500/60 z-10': cell.isToday,
                             'hover:bg-gray-50/80 dark:hover:bg-gray-700/40 cursor-pointer': cell.day
                         }"
                         class="p-2 sm:p-3 min-h-[100px] sm:min-h-[150px] transition-colors flex flex-col justify-between relative group overflow-hidden"
@@ -364,7 +629,7 @@
                                 <span 
                                     x-text="cell.day || ''" 
                                     :class="{
-                                        'bg-rose-500 text-white font-black px-2.5 py-0.5 sm:py-1 rounded-full shadow-md shadow-rose-500/30': cell.isToday,
+                                        'bg-indigo-600 dark:bg-indigo-500 text-white font-black px-2.5 py-0.5 sm:py-1 rounded-full shadow-sm shadow-indigo-600/30': cell.isToday,
                                         'text-rose-600 dark:text-rose-400 font-black': !cell.isToday && cell.isHoliday,
                                         'text-gray-900 dark:text-gray-100 font-bold': !cell.isToday && !cell.isHoliday
                                     }"
@@ -431,7 +696,7 @@
                     <template x-for="wday in weekDays" :key="wday.key">
                         <div 
                             :class="{
-                                'bg-rose-50/40 dark:bg-rose-950/20': wday.is_today,
+                                'bg-indigo-50/40 dark:bg-indigo-500/10': wday.is_today,
                                 'bg-white dark:bg-gray-800': !wday.is_today
                             }"
                             class="flex flex-col min-h-[350px] sm:min-h-[460px] transition-colors"
@@ -440,21 +705,21 @@
                             <div 
                                 @click="selectDay({ day: wday.day, formattedEn: wday.formatted_en, events: wday.events })"
                                 :class="{
-                                    'bg-rose-500 text-white shadow-md': wday.is_today,
+                                    'bg-indigo-600 dark:bg-indigo-500/20 dark:border-b dark:border-indigo-500/40 text-white dark:text-indigo-200 shadow-sm': wday.is_today,
                                     'bg-gray-50/90 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700': !wday.is_today
                                 }"
                                 class="p-3 text-center cursor-pointer hover:opacity-90 transition-all flex flex-col items-center justify-between gap-1 select-none"
                             >
-                                <span class="text-xs font-bold" :class="wday.is_today ? 'text-white' : (wday.day_name === 'جمعه' ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-gray-700 dark:text-gray-300')" x-text="wday.day_name"></span>
+                                <span class="text-xs font-bold" :class="wday.is_today ? 'text-white dark:text-indigo-200' : (wday.day_name === 'جمعه' ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-gray-700 dark:text-gray-300')" x-text="wday.day_name"></span>
                                 
                                 <div class="flex items-center gap-2 my-0.5">
-                                    <span class="text-base sm:text-lg font-black" :class="wday.is_today ? 'text-white' : (wday.is_holiday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-gray-100')" x-text="wday.day + ' ' + wday.month_name"></span>
+                                    <span class="text-base sm:text-lg font-black" :class="wday.is_today ? 'text-white dark:text-indigo-100' : (wday.is_holiday ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-gray-100')" x-text="wday.day + ' ' + wday.month_name"></span>
                                 </div>
 
                                 <div class="flex items-center gap-1.5 text-[10px]">
-                                    <span :class="wday.is_today ? 'text-white/80' : 'text-gray-500 dark:text-gray-400'" x-text="wday.short_en"></span>
+                                    <span :class="wday.is_today ? 'text-indigo-100 dark:text-indigo-300' : 'text-gray-500 dark:text-gray-400'" x-text="wday.short_en"></span>
                                     <template x-if="wday.is_today">
-                                        <span class="bg-white text-rose-600 text-[9px] font-black px-1.5 py-0.2 rounded-full">امروز</span>
+                                        <span class="bg-white/95 text-indigo-700 dark:bg-indigo-500/30 dark:text-indigo-100 text-[9px] font-bold px-1.5 py-0.5 rounded-full">امروز</span>
                                     </template>
                                     <template x-if="wday.is_holiday && !wday.is_today">
                                         <span class="bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full">تعطیل</span>
@@ -525,16 +790,16 @@
                             <div 
                                 @click="selectDay({ day: wday.day, formattedEn: wday.formatted_en, events: wday.events, is_today: wday.is_today })"
                                 :class="{
-                                    'bg-rose-50/80 dark:bg-rose-950/60': wday.is_today,
+                                    'bg-indigo-50/70 dark:bg-indigo-500/15': wday.is_today,
                                     'hover:bg-gray-100/70 dark:hover:bg-gray-700/50': !wday.is_today
                                 }"
                                 class="p-2 sm:p-3 text-center cursor-pointer transition-colors flex flex-col items-center justify-center gap-1 min-w-0 border-l border-gray-200 dark:border-gray-700 last:border-l-0"
                             >
-                                <span class="text-[11px] sm:text-xs font-bold truncate" :class="wday.is_today ? 'text-rose-600 dark:text-rose-400 font-black' : (wday.day_name === 'جمعه' ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-gray-700 dark:text-gray-300')" x-text="wday.day_name"></span>
+                                <span class="text-[11px] sm:text-xs font-bold truncate" :class="wday.is_today ? 'text-indigo-700 dark:text-indigo-300 font-black' : (wday.day_name === 'جمعه' ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-gray-700 dark:text-gray-300')" x-text="wday.day_name"></span>
                                 
                                 <div class="flex items-center gap-1.5 my-0.5">
                                     <span 
-                                        :class="wday.is_today ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30' : (wday.is_holiday ? 'text-rose-600 dark:text-rose-400 font-black' : 'text-gray-900 dark:text-gray-100 font-black')"
+                                        :class="wday.is_today ? 'bg-indigo-600 dark:bg-indigo-500 text-white shadow-sm shadow-indigo-600/30' : (wday.is_holiday ? 'text-rose-600 dark:text-rose-400 font-black' : 'text-gray-900 dark:text-gray-100 font-black')"
                                         class="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs sm:text-sm"
                                         x-text="wday.day"
                                     ></span>
@@ -640,7 +905,7 @@
                                     <div 
                                         @click="handleWeekGridClick($event, wday)"
                                         :class="{
-                                            'bg-rose-50/25 dark:bg-rose-950/20': wday.is_today,
+                                            'bg-indigo-50/30 dark:bg-indigo-500/5': wday.is_today,
                                             'cursor-pointer': allowEventCreation
                                         }"
                                         class="relative h-[2016px] min-h-[2016px] min-w-0 border-l border-gray-200 dark:border-gray-700 last:border-l-0"
@@ -651,8 +916,8 @@
                                                 :style="{ top: getCurrentTimeIndicatorTop() }"
                                                 class="absolute left-0 right-0 z-20 pointer-events-none flex items-center -translate-y-1/2"
                                             >
-                                                <span class="w-3 h-3 rounded-full bg-rose-500 -mr-1.5 shadow-sm ring-2 ring-white dark:ring-gray-800"></span>
-                                                <div class="flex-1 border-t-2 border-rose-500 shadow-sm"></div>
+                                                <span class="w-3 h-3 rounded-full bg-indigo-500 -mr-1.5 shadow-sm ring-2 ring-white dark:ring-gray-800"></span>
+                                                <div class="flex-1 border-t-2 border-indigo-500 shadow-sm"></div>
                                             </div>
                                         </template>
 
@@ -711,7 +976,7 @@
             {{-- هدر نمای روزانه (چیدمان استاندارد ۲ طرفه) --}}
             <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/60 select-none">
                 <div class="flex items-center gap-3">
-                    <span class="flex items-center justify-center w-11 h-11 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/60 flex-shrink-0">
+                    <span class="flex items-center justify-center w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30 flex-shrink-0">
                         <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
@@ -719,9 +984,9 @@
                     <div>
                         <h2 class="text-lg sm:text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 flex-wrap">
                             <span>رویدادهای</span>
-                            <span class="text-rose-600 dark:text-rose-400 font-black" x-text="selectedDayTitle"></span>
+                            <span class="text-indigo-600 dark:text-indigo-300 font-black" x-text="selectedDayTitle"></span>
                             <template x-if="selectedDayIsToday">
-                                <span class="bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">امروز</span>
+                                <span class="bg-indigo-600 dark:bg-indigo-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">امروز</span>
                             </template>
                         </h2>
                         <p class="text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400 mt-0.5" x-text="selectedDayGregorian"></p>
@@ -887,8 +1152,8 @@
                                         :style="{ top: getCurrentTimeIndicatorTop() }"
                                         class="absolute left-0 right-0 z-20 pointer-events-none flex items-center -translate-y-1/2"
                                     >
-                                        <span class="w-3 h-3 rounded-full bg-rose-500 -mr-1.5 shadow-sm ring-2 ring-white dark:ring-gray-800"></span>
-                                        <div class="flex-1 border-t-2 border-rose-500 shadow-sm"></div>
+                                        <span class="w-3 h-3 rounded-full bg-indigo-500 -mr-1.5 shadow-sm ring-2 ring-white dark:ring-gray-800"></span>
+                                        <div class="flex-1 border-t-2 border-indigo-500 shadow-sm"></div>
                                     </div>
                                 </template>
 
@@ -1002,6 +1267,19 @@
                             <span>شماره تماس مشتری:</span>
                         </div>
                         <a :href="'tel:' + activeEvent.client_phone" class="font-bold text-blue-600 dark:text-blue-400 hover:underline dir-ltr text-right" x-text="activeEvent.client_phone"></a>
+                    </div>
+                </template>
+
+                {{-- یادداشت نوبت (در صورت ثبت یادداشت برای نوبت) --}}
+                <template x-if="activeEvent?.source === 'booking' && activeEvent?.notes">
+                    <div class="mt-2.5 text-xs bg-amber-50/70 dark:bg-amber-500/10 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-500/25 space-y-1">
+                        <div class="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-bold">
+                            <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                            <span>یادداشت نوبت:</span>
+                        </div>
+                        <p class="text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line font-medium" x-text="activeEvent.notes"></p>
                     </div>
                 </template>
 
@@ -1867,6 +2145,15 @@ function fullCalendarManager() {
     return {
         isLoading: false,
         isFocusMode: false,
+        openPopover: null,
+        searchQuery: '',
+        searchResults: [],
+        searchTotal: 0,
+        isSearching: false,
+        searchHasRun: false,
+        searchError: null,
+        searchTimer: null,
+        searchAbortController: null,
         allowEventCreation: {{ ($allowEventCreation ?? true) ? 'true' : 'false' }},
         viewMode: getInitialViewMode(),
         calendarLevel: getInitialCalendarLevel(),
@@ -2218,7 +2505,146 @@ function fullCalendarManager() {
             return this.currentMonthYearTitle;
         },
 
+        get viewSummaryLabel() {
+            if (this.viewMode === 'month') {
+                return 'نمای ماهانه';
+            }
+            const levelShort = this.calendarLevel === 'level2' ? 'ساعتی' : 'کارت';
+            if (this.viewMode === 'day') {
+                return `روزانه · ${levelShort}`;
+            }
+            return `هفتگی · ${levelShort}`;
+        },
+
+        get isSourceFiltered() {
+            return this.selectedSources.length < this.availableSources.length;
+        },
+
+        togglePopover(name) {
+            this.openPopover = this.openPopover === name ? null : name;
+            if (this.openPopover === 'search') {
+                this.$nextTick(() => {
+                    this.$refs.calendarSearchInput?.focus();
+                });
+                if (this.searchQuery.trim().length >= 2) {
+                    this.performSearch();
+                }
+            }
+        },
+
+        onSearchInput() {
+            if (this.searchTimer) {
+                clearTimeout(this.searchTimer);
+            }
+            this.searchError = null;
+            if (this.searchQuery.trim().length < 2) {
+                if (this.searchAbortController) {
+                    this.searchAbortController.abort();
+                }
+                this.searchResults = [];
+                this.searchTotal = 0;
+                this.searchHasRun = false;
+                this.isSearching = false;
+                return;
+            }
+            this.searchTimer = setTimeout(() => {
+                this.performSearch();
+            }, 350);
+        },
+
+        clearSearch() {
+            if (this.searchTimer) {
+                clearTimeout(this.searchTimer);
+            }
+            if (this.searchAbortController) {
+                this.searchAbortController.abort();
+            }
+            this.searchQuery = '';
+            this.searchResults = [];
+            this.searchTotal = 0;
+            this.searchHasRun = false;
+            this.searchError = null;
+            this.isSearching = false;
+            this.$nextTick(() => {
+                this.$refs.calendarSearchInput?.focus();
+            });
+        },
+
+        async performSearch() {
+            const q = this.searchQuery.trim();
+            if (q.length < 2) {
+                this.searchResults = [];
+                this.searchTotal = 0;
+                this.searchHasRun = false;
+                return;
+            }
+
+            if (this.searchAbortController) {
+                this.searchAbortController.abort();
+            }
+            const controller = new AbortController();
+            this.searchAbortController = controller;
+
+            this.isSearching = true;
+            this.searchError = null;
+
+            const sourcesParam = (this.selectedSources && this.selectedSources.length)
+                ? this.selectedSources.join(',')
+                : '__none__';
+
+            const params = new URLSearchParams({
+                q,
+                sources: sourcesParam,
+                jyear: String(this.jYear),
+                jmonth: String(this.jMonth),
+                date: this.currentDateEn || '',
+            });
+
+            try {
+                const response = await fetch(`{{ route('user.calendar.search') }}?${params.toString()}`, {
+                    signal: controller.signal,
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                if (!response.ok) {
+                    throw new Error('search_failed');
+                }
+                const data = await response.json();
+                this.searchResults = Array.isArray(data.results) ? data.results : [];
+                this.searchTotal = Number(data.total || 0);
+                this.searchHasRun = true;
+            } catch (err) {
+                if (err?.name === 'AbortError') return;
+                console.error('Calendar search error:', err);
+                this.searchError = 'خطا در جستجوی رویدادها. دوباره تلاش کنید.';
+            } finally {
+                if (this.searchAbortController === controller) {
+                    this.isSearching = false;
+                }
+            }
+        },
+
+        openSearchResult(ev) {
+            this.openPopover = null;
+            this.showEventDetail(ev);
+        },
+
+        jumpToEventDate(ev) {
+            this.openPopover = null;
+            if (ev.year) this.jYear = Number(ev.year);
+            if (ev.month) this.jMonth = Number(ev.month);
+            if (ev.date_en) this.currentDateEn = ev.date_en;
+            if (ev.day) this.selectedDayNumber = Number(ev.day);
+            if (this.viewMode === 'day') {
+                this.viewMode = this.previousViewMode === 'month' ? 'month' : 'week';
+            }
+            this.fetchEvents();
+        },
+
         toggleFocusMode() {
+            this.openPopover = null;
             this.isFocusMode = !this.isFocusMode;
             this.$nextTick(() => {
                 this.updateScrollbarWidth();
@@ -2260,6 +2686,9 @@ function fullCalendarManager() {
                     localStorage.setItem('calendar_selected_sources', JSON.stringify(val));
                 } catch (e) {}
                 this.fetchEvents();
+                if (this.searchQuery.trim().length >= 2) {
+                    this.performSearch();
+                }
             });
 
             // قفل کردن اسکرول صفحه اصلی هنگام باز بودن هر یک از مدال‌ها
