@@ -43,6 +43,7 @@
     showClientWalletModal: false,
     clientWalletMode: 'deposit',
     walletAmount: '',
+    walletReceivedAt: '',
     walletDescription: '',
     isSubmitting: false,
     clientQuickChips: [
@@ -56,6 +57,7 @@
     openWalletAction(mode) {
         this.clientWalletMode = mode;
         this.walletAmount = '';
+        this.walletReceivedAt = '';
         this.walletDescription = '';
         this.showClientWalletModal = true;
     },
@@ -237,6 +239,7 @@
                         <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase">مبلغ ({{ $currencyLabel }})</th>
                         <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase">مانده پس از تراکنش</th>
                         <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase">توضیحات و بابت</th>
+                        <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase">تاریخ دریافتی</th>
                         <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase">تاریخ و زمان</th>
                     </tr>
                     </thead>
@@ -268,6 +271,10 @@
 
                             <td class="px-6 py-4 text-xs text-gray-600 dark:text-gray-300 max-w-xs truncate" title="{{ $tx->description }}">
                                 {{ $tx->description ?? '—' }}
+                            </td>
+
+                            <td class="px-6 py-4 whitespace-nowrap text-xs text-gray-600 dark:text-gray-300">
+                                {{ $tx->received_at ? $faNum($toJalali($tx->received_at)->format('Y/m/d')) : '—' }}
                             </td>
 
                             <td class="px-6 py-4 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
@@ -304,7 +311,7 @@
          class="fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 dark:bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
          @keydown.escape.window="showClientWalletModal = false">
         <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-gray-100 dark:border-gray-700 relative space-y-5 text-gray-900 dark:text-gray-100"
-             @click.outside="showClientWalletModal = false">
+             @click.outside="if (!$event.target.closest('jdp-container, jdp-overlay')) showClientWalletModal = false">
 
             {{-- Modal Header --}}
             <div class="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-700/80">
@@ -381,6 +388,36 @@
 
                 {{-- Hidden input for actual amount submission --}}
                 <input type="hidden" name="amount" :value="unformatNumber(walletAmount)">
+
+                {{-- Received Date (optional, deposit only) --}}
+                <div x-show="clientWalletMode === 'deposit'">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="client_wallet_received_at" class="block text-xs font-bold text-gray-700 dark:text-gray-300">تاریخ دریافتی (اختیاری)</label>
+                        <button type="button"
+                                x-show="walletReceivedAt"
+                                @click="walletReceivedAt = ''"
+                                class="text-[11px] font-bold text-gray-500 hover:text-rose-600 dark:text-gray-300 dark:hover:text-rose-400 transition">
+                            پاک کردن
+                        </button>
+                    </div>
+                    <div class="relative">
+                        <input type="text"
+                               id="client_wallet_received_at"
+                               name="received_at"
+                               data-jdp-only-date
+                               x-model="walletReceivedAt"
+                               @input="walletReceivedAt = $event.target.value"
+                               @change="walletReceivedAt = $event.target.value"
+                               :disabled="clientWalletMode !== 'deposit'"
+                               autocomplete="off"
+                               readonly
+                               placeholder="انتخاب تاریخ شمسی (مثلاً: ۱۴۰۵/۱۰/۰۶)"
+                               class="w-full rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/70 px-4 py-2.5 pl-10 text-xs text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:bg-white dark:focus:bg-gray-900 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 cursor-pointer">
+                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-400 pointer-events-none">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        </span>
+                    </div>
+                </div>
 
                 {{-- Description --}}
                 <div>

@@ -549,6 +549,9 @@
                                     شرح و توضیحات
                                 </th>
                                 <th scope="col" class="px-5 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    تاریخ دریافتی
+                                </th>
+                                <th scope="col" class="px-5 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     تاریخ و ساعت
                                 </th>
                             </tr>
@@ -685,7 +688,14 @@
                                         @endif
                                     </td>
 
-                                    {{-- 8. Date & Time --}}
+                                    {{-- 8. Received Date --}}
+                                    <td class="px-5 py-4 whitespace-nowrap text-xs text-gray-600 dark:text-gray-300">
+                                        <div class="font-medium">
+                                            {{ $tx->received_at ? (class_exists(\Morilog\Jalali\Jalalian::class) ? \Morilog\Jalali\Jalalian::fromCarbon($tx->received_at)->format('Y/m/d') : $tx->received_at->format('Y-m-d')) : '—' }}
+                                        </div>
+                                    </td>
+
+                                    {{-- 9. Date & Time --}}
                                     <td class="px-5 py-4 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
                                         <div class="font-medium">
                                             {{ $tx->created_at ? (class_exists(\Morilog\Jalali\Jalalian::class) ? \Morilog\Jalali\Jalalian::fromCarbon($tx->created_at)->format('Y/m/d H:i') : $tx->created_at->format('Y-m-d H:i')) : '—' }}

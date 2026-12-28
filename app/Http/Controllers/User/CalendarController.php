@@ -63,26 +63,136 @@ class CalendarController extends Controller
     }
 
     /**
+     * استخراج لیست منابع فیلترشده از پارامتر درخواست
+     */
+    protected function parseSourcesParam(Request $request): ?array
+    {
+        if (!$request->has('sources')) {
+            return null;
+        }
+
+        $raw = $request->query('sources');
+        if (is_array($raw)) {
+            return array_values(array_filter($raw, fn($s) => $s !== '__none__'));
+        }
+
+        if (is_string($raw)) {
+            $trimmed = trim($raw);
+            if ($trimmed === '' || $trimmed === '__none__') {
+                return [];
+            }
+
+            return array_values(array_filter(explode(',', $trimmed), fn($s) => $s !== '__none__'));
+        }
+
+        return null;
+    }
+
+    /**
+     * نرمال‌سازی متن فارسی/عربی جهت جستجوی دقیق‌تر عنوان
+     */
+    protected function normalizeSearchText(string $text): string
+    {
+        $normalized = str_replace(
+            ['ي', 'ى', 'ئ', 'ك', 'ة', "\u{200C}"],
+            ['ی', 'ی', 'ی', 'ک', 'ه', ' '],
+            $text
+        );
+        $normalized = preg_replace('/\s+/u', ' ', trim($normalized)) ?? '';
+
+        return mb_strtolower($normalized, 'UTF-8');
+    }
+
+    /**
+     * جستجوی زنده AJAX بر اساس عنوان رویدادها با هماهنگی کامل با فیلتر منابع فعال
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $user = auth()->user();
+        $query = trim((string) $request->query('q', ''));
+        $normalizedQuery = $this->normalizeSearchText($query);
+
+        if (mb_strlen($normalizedQuery, 'UTF-8') < 2) {
+            return response()->json([
+                'success' => true,
+                'query'   => $query,
+                'total'   => 0,
+                'results' => [],
+            ]);
+        }
+
+        $sources = $this->parseSourcesParam($request);
+        if (is_array($sources) && empty($sources)) {
+            return response()->json([
+                'success' => true,
+                'query'   => $query,
+                'total'   => 0,
+                'results' => [],
+            ]);
+        }
+
+        // تعیین بازه جستجو: ۶ ماه قبل تا ۶ ماه بعد از تاریخ مرجع کاربر
+        $refCarbon = Carbon::now();
+        $rawRefDate = $request->query('date');
+        if (!empty($rawRefDate)) {
+            try {
+                $refCarbon = Carbon::parse($rawRefDate);
+            } catch (\Throwable $e) {
+                $refCarbon = Carbon::now();
+            }
+        } elseif ($request->filled('jyear') && $request->filled('jmonth')) {
+            try {
+                $jYear = (int) $request->query('jyear');
+                $jMonth = (int) $request->query('jmonth');
+                if ($jYear >= 1300 && $jYear <= 1500 && $jMonth >= 1 && $jMonth <= 12) {
+                    $refCarbon = (new Jalalian($jYear, $jMonth, 15))->toCarbon();
+                }
+            } catch (\Throwable $e) {
+                $refCarbon = Carbon::now();
+            }
+        }
+
+        $from = $refCarbon->copy()->subMonths(6)->startOfDay();
+        $to   = $refCarbon->copy()->addMonths(6)->endOfDay();
+
+        $allEvents = $this->eventService->getEventsForRange($from, $to, $user, $sources);
+
+        $matched = $allEvents->filter(function ($ev) use ($normalizedQuery) {
+            $title = $this->normalizeSearchText((string) ($ev['title'] ?? ''));
+
+            return $title !== '' && mb_stripos($title, $normalizedQuery, 0, 'UTF-8') !== false;
+        });
+
+        // مرتب‌سازی هوشمند: ابتدا رویدادهای امروز و آینده (به ترتیب نزدیک‌ترین)، سپس گذشته (جدیدترین)
+        $todayStr = Carbon::now()->format('Y-m-d');
+        $sorted = $matched->sortBy(function ($ev) use ($todayStr) {
+            $dateEn = (string) ($ev['date_en'] ?? '0000-00-00');
+            if ($dateEn >= $todayStr) {
+                return '0_' . $dateEn . '_' . ($ev['start_time'] ?? '00:00');
+            }
+            $ts = strtotime($dateEn) ?: 0;
+
+            return '1_' . str_pad((string) (9999999999 - $ts), 10, '0', STR_PAD_LEFT) . '_' . ($ev['start_time'] ?? '00:00');
+        })->values();
+
+        $total = $sorted->count();
+        $results = $sorted->take(30)->values()->toArray();
+
+        return response()->json([
+            'success' => true,
+            'query'   => $query,
+            'total'   => $total,
+            'results' => $results,
+        ]);
+    }
+
+    /**
      * API رویدادهای بازه زمانی مشخص (برای AJAX تقویم کامل)
      */
     public function events(Request $request): JsonResponse
     {
         $user = auth()->user();
-
-        $sources = null;
-        if ($request->has('sources')) {
-            $raw = $request->query('sources');
-            if (is_array($raw)) {
-                $sources = array_values(array_filter($raw, fn($s) => $s !== '__none__'));
-            } elseif (is_string($raw)) {
-                $trimmed = trim($raw);
-                if ($trimmed === '' || $trimmed === '__none__') {
-                    $sources = [];
-                } else {
-                    $sources = array_values(array_filter(explode(',', $trimmed), fn($s) => $s !== '__none__'));
-                }
-            }
-        }
+        $sources = $this->parseSourcesParam($request);
 
         $viewType = $request->query('view', 'month');
 

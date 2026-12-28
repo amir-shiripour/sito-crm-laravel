@@ -2,8 +2,10 @@
 
 namespace Modules\Wallet\App\Services;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Modules\Wallet\App\Enums\TransactionStatus;
 use Modules\Wallet\App\Enums\TransactionType;
 use Modules\Wallet\App\Events\WalletBalanceUpdated;
@@ -23,8 +25,20 @@ class WalletService
     public function getSystemCurrency(): string
     {
         try {
-            if (class_exists(\Modules\Properties\Entities\PropertySetting::class)) {
-                return \Modules\Properties\Entities\PropertySetting::getCurrency() === 'toman' ? 'IRT' : 'IRR';
+            if (
+                class_exists(\Modules\Settings\Entities\Setting::class)
+                && Schema::hasTable('settings')
+            ) {
+                $settingCurrency = \Modules\Settings\Entities\Setting::where('key', 'payment_currency')->value('value');
+                if ($settingCurrency !== null && $settingCurrency !== '') {
+                    $normalized = strtolower(trim((string) $settingCurrency));
+                    if (in_array($normalized, ['toman', 'irt', 'تومان'], true)) {
+                        return 'IRT';
+                    }
+                    if (in_array($normalized, ['rial', 'irr', 'ریال'], true)) {
+                        return 'IRR';
+                    }
+                }
             }
         } catch (\Throwable $e) {
         }
@@ -125,7 +139,8 @@ class WalletService
         ?Model $payable = null,
         ?string $description = null,
         ?array $meta = [],
-        string $slug = 'default'
+        string $slug = 'default',
+        Carbon|string|null $receivedAt = null
     ): WalletTransaction {
         if ($amount <= 0) {
             throw new InvalidArgumentException("مبلغ شارژ باید بزرگتر از صفر باشد.");
@@ -133,7 +148,7 @@ class WalletService
 
         $typeValue = $type instanceof TransactionType ? $type->value : $type;
 
-        return DB::transaction(function () use ($holder, $amount, $typeValue, $payable, $description, $meta, $slug) {
+        return DB::transaction(function () use ($holder, $amount, $typeValue, $payable, $description, $meta, $slug, $receivedAt) {
             $wallet = Wallet::where('holder_type', $holder->getMorphClass())
                 ->where('holder_id', $holder->getKey())
                 ->where('slug', $slug)
@@ -165,6 +180,7 @@ class WalletService
                 'payable_type'   => $payable?->getMorphClass(),
                 'payable_id'     => $payable?->getKey(),
                 'description'    => $description ?? 'شارژ کیف پول',
+                'received_at'    => $receivedAt,
                 'meta'           => $meta,
             ]);
 
