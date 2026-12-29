@@ -41,10 +41,11 @@ class VisionClientProfilePanel extends Component
         if (class_exists(Jalalian::class)) {
             $now = Jalalian::now();
             $this->toDate = $now->format('Y/m/d');
-            $this->fromDate = $now->getYear() . '/01/01';
+            // Default to start of previous Jalali year so older invoices & opening balances appear immediately
+            $this->fromDate = ($now->getYear() - 1) . '/01/01';
         } else {
-            $this->fromDate = '1405/01/01';
-            $this->toDate = '1405/12/29';
+            $this->fromDate = '1403/01/01';
+            $this->toDate = '1406/12/29';
         }
 
         $this->selectDefaultProfile();
@@ -109,10 +110,13 @@ class VisionClientProfilePanel extends Component
         }
 
         $service = new VisionCustomerSyncService($setting);
+        $this->fromDate = $service->normalizeJalaliDate($this->fromDate, '1403/01/01');
+        $this->toDate = $service->normalizeJalaliDate($this->toDate, '1406/12/29');
+
         $res = $service->getBuyerAccount(
             (string) $buyerCode,
-            trim($this->fromDate) ?: '1404/01/01',
-            trim($this->toDate) ?: '1406/12/29',
+            $this->fromDate,
+            $this->toDate,
             $profile?->primary_visitor_code ?: null
         );
 
@@ -140,10 +144,13 @@ class VisionClientProfilePanel extends Component
         }
 
         $service = new VisionCustomerSyncService($setting);
+        $this->fromDate = $service->normalizeJalaliDate($this->fromDate, '1403/01/01');
+        $this->toDate = $service->normalizeJalaliDate($this->toDate, '1406/12/29');
+
         $res = $service->getBuyerInvoices(
             (string) $buyerCode,
-            trim($this->fromDate) ?: '1404/01/01',
-            trim($this->toDate) ?: '1406/12/29'
+            $this->fromDate,
+            $this->toDate
         );
 
         if (!$res['success']) {

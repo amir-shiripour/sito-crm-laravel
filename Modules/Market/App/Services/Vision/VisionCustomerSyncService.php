@@ -1135,17 +1135,59 @@ class VisionCustomerSyncService
     }
 
     /**
-     * Fetch live ledger account (GetBuyerAccount) and auto-enrich visitor name when returned!
+     * Normalize a Jalali date string (converting Persian/Arabic digits and hyphens to YYYY/MM/DD).
+     */
+    public function normalizeJalaliDate(?string $date, string $fallback): string
+    {
+        $raw = trim((string) ($date ?? ''));
+        if ($raw === '') {
+            return $fallback;
+        }
+        $en = strtr($raw, [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '-' => '/',
+        ]);
+        // Strip any accidental time part
+        $en = explode(' ', $en)[0] ?? $en;
+        return preg_match('/^\d{4}\/\d{1,2}\/\d{1,2}$/', $en) ? $en : $fallback;
+    }
+
+    /**
+     * Fetch live ledger account (GetBuyerAccount with automatic fallback to GetBuyerAccountPDABuyer)
+     * and auto-enrich visitor name when returned!
      */
     public function getBuyerAccount(string $buyerCode, string $fromDate, string $toDate, ?string $nof = null): array
     {
-        $nof = $nof ?: (string) ($this->setting->default_visitor_code ?: '1');
+        $fromDate = $this->normalizeJalaliDate($fromDate, '1403/01/01');
+        $toDate = $this->normalizeJalaliDate($toDate, '1406/12/29');
+        $nof = trim((string) ($nof ?: ($this->setting->default_visitor_code ?: '1')));
+
         $res = $this->client->callAction('GetBuyerAccount', [
             'nof' => $nof,
             'buyerCode' => $buyerCode,
             'fromDate' => $fromDate,
             'toDate' => $toDate,
         ]);
+
+        $rows = ($res['success'] && is_array($res['data'])) ? $res['data'] : [];
+
+        // Fallback to GetBuyerAccountPDABuyer (does not restrict by visitor/nof) if empty or failed
+        if (empty($rows)) {
+            $fallback = $this->client->callAction('GetBuyerAccountPDABuyer', [
+                'buyerCode' => $buyerCode,
+                'fromDate' => $fromDate,
+                'toDate' => $toDate,
+            ]);
+            if ($fallback['success'] && is_array($fallback['data']) && !empty($fallback['data'])) {
+                $rows = $fallback['data'];
+                $res = $fallback;
+            } elseif (!$res['success'] && $fallback['success']) {
+                $res = $fallback;
+            }
+        }
 
         if (!$res['success']) {
             return [
@@ -1155,10 +1197,16 @@ class VisionCustomerSyncService
             ];
         }
 
-        $rows = is_array($res['data']) ? $res['data'] : [];
+        // Normalize associative single row vs list of rows
+        if (!empty($rows) && !isset($rows[0]) && is_array($rows)) {
+            $rows = [$rows];
+        }
 
         // Auto-enrich visitor name if Vision returns VisitorName in ledger rows
         foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
             $visName = $this->normalizePersian((string) ($row['VisitorName'] ?? ''));
             if ($visName !== '') {
                 $profile = VisionClientProfile::where('vendor_id', $this->setting->vendor_id)
@@ -1177,7 +1225,9 @@ class VisionCustomerSyncService
 
         return [
             'success' => true,
-            'rows' => $rows,
+            'rows' => array_values(array_filter($rows, 'is_array')),
+            'from_date' => $fromDate,
+            'to_date' => $toDate,
             'message' => 'گردش حساب با موفقیت دریافت شد.',
         ];
     }
@@ -1187,6 +1237,9 @@ class VisionCustomerSyncService
      */
     public function getBuyerInvoices(string $buyerCode, string $fromDate, string $toDate): array
     {
+        $fromDate = $this->normalizeJalaliDate($fromDate, '1403/01/01');
+        $toDate = $this->normalizeJalaliDate($toDate, '1406/12/29');
+
         $res = $this->client->callAction('GetInvoiceListBuyer', [
             'buyercode' => $buyerCode,
             'FromDate' => $fromDate,
@@ -1201,9 +1254,16 @@ class VisionCustomerSyncService
             ];
         }
 
+        $rows = is_array($res['data']) ? $res['data'] : [];
+        if (!empty($rows) && !isset($rows[0]) && is_array($rows)) {
+            $rows = [$rows];
+        }
+
         return [
             'success' => true,
-            'rows' => is_array($res['data']) ? $res['data'] : [],
+            'rows' => array_values(array_filter($rows, 'is_array')),
+            'from_date' => $fromDate,
+            'to_date' => $toDate,
             'message' => 'لیست فاکتورها با موفقیت دریافت شد.',
         ];
     }
