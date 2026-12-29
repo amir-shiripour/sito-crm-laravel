@@ -661,45 +661,110 @@ class VisionErpSettings extends Component
             return;
         }
 
-        // Prevent launching overlapping runs
-        $running = VisionSyncRun::where('vendor_id', $this->vendorId)
+        // Cancel any previous unfinished runs so clicking Start always begins cleanly
+        VisionSyncRun::where('vendor_id', $this->vendorId)
             ->where('type', 'customers')
             ->whereIn('status', ['queued', 'running'])
-            ->where('updated_at', '>=', now()->subMinutes(15))
-            ->first();
+            ->update([
+                'status' => 'cancelled',
+                'finished_at' => now(),
+            ]);
 
-        if ($running) {
-            $this->activeCustomerSyncRunId = $running->id;
+        $service = new VisionCustomerSyncService($setting);
+        $run = $service->initChunkedRun();
+        $this->activeCustomerSyncRunId = $run->id;
+
+        if ($run->status === 'failed') {
             $this->customerSyncSuccess = false;
-            $this->customerSyncMessage = 'یک عملیات همگام‌سازی مشتریان هم‌اکنون در حال اجرا است.';
+            $this->customerSyncMessage = $run->error_message ?: 'هیچ ویزیتوری برای همگام‌سازی یافت نشد.';
             return;
         }
 
-        $run = VisionSyncRun::create([
-            'vendor_id' => $this->vendorId,
-            'type' => 'customers',
-            'status' => 'queued',
-            'started_at' => now(),
-        ]);
-        $this->activeCustomerSyncRunId = $run->id;
+        $this->customerSyncSuccess = true;
+        $this->customerSyncMessage = 'همگام‌سازی مرحله‌به‌مرحله مشتریان آغاز شد (هر مرحله ۱۰۰ مشتری بدون خطای تایم‌اوت). لطفاً تا پایان عملیات این صفحه را باز نگه دارید.';
+    }
 
-        if (config('queue.default') === 'sync') {
-            $service = new VisionCustomerSyncService($setting);
-            $res = $service->syncAllVisitors($run);
-            $this->customerSyncSuccess = $res['success'];
-            $this->customerSyncMessage = $res['message'];
-            $this->loadVisitorEditors();
-        } else {
-            SyncVendorVisionCustomersJob::dispatch($this->vendorId, $run->id);
-            $this->customerSyncSuccess = true;
-            $this->customerSyncMessage = 'همگام‌سازی جامع مشتریان و مسیرهای فروش در صف پس‌زمینه شروع شد. پیشرفت به صورت زنده نمایش داده می‌شود.';
+    public function processNextCustomerSyncChunk(): void
+    {
+        if (!$this->vendorId || !VisionFeatureGate::hasCustomerSyncTables()) {
+            return;
         }
+
+        $run = $this->activeCustomerSyncRunId
+            ? VisionSyncRun::find($this->activeCustomerSyncRunId)
+            : VisionSyncRun::where('vendor_id', $this->vendorId)
+                ->where('type', 'customers')
+                ->whereIn('status', ['queued', 'running'])
+                ->orderByDesc('id')
+                ->first();
+
+        if (!$run || !$run->isRunning()) {
+            return;
+        }
+
+        $setting = VendorVisionSetting::where('vendor_id', $this->vendorId)
+            ->where('is_active', true)
+            ->first();
+
+        if (!$setting) {
+            return;
+        }
+
+        $service = new VisionCustomerSyncService($setting);
+        $res = $service->processSyncChunk($run);
+
+        if (!empty($res['done'])) {
+            $this->customerSyncSuccess = ($res['status'] ?? '') === 'completed';
+            if (!empty($res['message'])) {
+                $this->customerSyncMessage = $res['message'];
+            }
+            $this->loadVisitorEditors();
+        } elseif (!empty($res['visitor_finished'])) {
+            $this->loadVisitorEditors();
+        }
+    }
+
+    public function cancelCustomerSync(): void
+    {
+        if (!$this->activeCustomerSyncRunId || !VisionFeatureGate::hasCustomerSyncTables()) {
+            return;
+        }
+
+        $run = VisionSyncRun::find($this->activeCustomerSyncRunId);
+        if ($run && $run->isRunning()) {
+            $run->update([
+                'status' => 'cancelled',
+                'finished_at' => now(),
+            ]);
+            $this->customerSyncSuccess = true;
+            $this->customerSyncMessage = 'همگام‌سازی متوقف شد. در صورت تمایل می‌توانید با دکمه «ادامه همگام‌سازی» از همین مرحله ادامه دهید.';
+        }
+    }
+
+    public function resumeCustomerSync(): void
+    {
+        if (!$this->activeCustomerSyncRunId || !VisionFeatureGate::hasCustomerSyncTables()) {
+            return;
+        }
+
+        $run = VisionSyncRun::find($this->activeCustomerSyncRunId);
+        if (!$run) {
+            return;
+        }
+
+        $run->update([
+            'status' => 'running',
+            'error_message' => null,
+            'finished_at' => null,
+        ]);
+
+        $this->customerSyncSuccess = true;
+        $this->customerSyncMessage = 'ادامه همگام‌سازی از آخرین مرحله ذخیره‌شده فعال شد.';
     }
 
     public function pollCustomerSync(): void
     {
-        $this->refreshActiveSyncRun();
-        $this->loadVisitorEditors();
+        $this->processNextCustomerSyncChunk();
     }
 
     public function render()

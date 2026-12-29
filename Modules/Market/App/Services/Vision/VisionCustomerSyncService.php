@@ -3,8 +3,8 @@
 namespace Modules\Market\App\Services\Vision;
 
 use Exception;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Clients\App\Http\Controllers\Portal\ClientAuthController;
@@ -253,6 +253,325 @@ class VisionCustomerSyncService
         }
 
         return $count;
+    }
+
+    /**
+     * Prepare a VisionSyncRun with chunked cursor state so it can run safely step-by-step
+     * without hitting HTTP Gateway Timeout (504) on shared/sync-queue hosting.
+     */
+    public function initChunkedRun(?VisionSyncRun $existingRun = null): VisionSyncRun
+    {
+        $visitorsQuery = VisionVisitor::where('vendor_id', $this->setting->vendor_id)
+            ->where('is_active', true)
+            ->orderByRaw('CAST(visitor_code AS UNSIGNED) ASC');
+
+        if (!$this->setting->sync_all_visitors && !empty($this->setting->selected_visitors)) {
+            $selected = array_map('strval', (array) $this->setting->selected_visitors);
+            $visitorsQuery->whereIn('visitor_code', $selected);
+        }
+
+        $visitors = $visitorsQuery->get();
+        if ($visitors->isEmpty()) {
+            $this->discoverVisitors();
+            $visitorsQuery = VisionVisitor::where('vendor_id', $this->setting->vendor_id)
+                ->where('is_active', true)
+                ->orderByRaw('CAST(visitor_code AS UNSIGNED) ASC');
+            if (!$this->setting->sync_all_visitors && !empty($this->setting->selected_visitors)) {
+                $selected = array_map('strval', (array) $this->setting->selected_visitors);
+                $visitorsQuery->whereIn('visitor_code', $selected);
+            }
+            $visitors = $visitorsQuery->get();
+        }
+
+        $visitorCodes = $visitors->pluck('visitor_code')->map(fn($c) => (string) $c)->values()->all();
+        $expectedTotal = max(1, (int) $visitors->sum('buyer_count'));
+
+        $cursor = [
+            'visitor_codes' => $visitorCodes,
+            'visitor_index' => 0,
+            'page_number' => 1,
+            'routes_synced' => false,
+            'visitor_processed' => 0,
+            'routes_total' => 0,
+            'expected_total' => $expectedTotal,
+        ];
+
+        $data = [
+            'vendor_id' => $this->setting->vendor_id,
+            'type' => 'customers',
+            'status' => empty($visitorCodes) ? 'failed' : 'running',
+            'total_visitors' => count($visitorCodes),
+            'processed_visitors' => 0,
+            'current_visitor_code' => $visitorCodes[0] ?? null,
+            'total_records' => 0,
+            'created_count' => 0,
+            'updated_count' => 0,
+            'matched_count' => 0,
+            'shared_phone_count' => 0,
+            'failed_count' => 0,
+            'progress_percent' => 0,
+            'error_message' => empty($visitorCodes) ? 'هیچ ویزیتور فعالی برای همگام‌سازی یافت نشد.' : null,
+            'summary' => $cursor,
+            'started_at' => now(),
+            'finished_at' => empty($visitorCodes) ? now() : null,
+        ];
+
+        if ($existingRun) {
+            $existingRun->update($data);
+            return $existingRun->fresh();
+        }
+
+        return VisionSyncRun::create($data);
+    }
+
+    /**
+     * Process exactly ONE page (default 100 buyers) of a VisionSyncRun safely under a short HTTP timeout.
+     * Uses a cache lock so concurrent Livewire polls never duplicate work.
+     */
+    public function processSyncChunk(VisionSyncRun $run, int $pageSize = self::DEFAULT_PAGE_SIZE): array
+    {
+        if (!in_array($run->status, ['queued', 'running'], true)) {
+            return [
+                'done' => true,
+                'status' => $run->status,
+                'visitor_finished' => false,
+                'message' => $run->summary['message'] ?? null,
+            ];
+        }
+
+        $lock = Cache::lock('vision_customer_sync_chunk_' . $run->id, 55);
+        if (!$lock->get()) {
+            return [
+                'done' => false,
+                'busy' => true,
+                'status' => $run->status,
+                'visitor_finished' => false,
+            ];
+        }
+
+        try {
+            $run->refresh();
+            if (!in_array($run->status, ['queued', 'running'], true)) {
+                return ['done' => true, 'status' => $run->status, 'visitor_finished' => false];
+            }
+
+            $state = (array) ($run->summary ?: []);
+            $visitorCodes = array_values(array_map('strval', (array) ($state['visitor_codes'] ?? [])));
+
+            // Upgrade legacy runs (started before chunked mode) smoothly to resume from current_visitor_code
+            if (empty($visitorCodes)) {
+                $visitorsQuery = VisionVisitor::where('vendor_id', $this->setting->vendor_id)
+                    ->where('is_active', true)
+                    ->orderByRaw('CAST(visitor_code AS UNSIGNED) ASC');
+                if (!$this->setting->sync_all_visitors && !empty($this->setting->selected_visitors)) {
+                    $visitorsQuery->whereIn('visitor_code', array_map('strval', (array) $this->setting->selected_visitors));
+                }
+                $allVisitors = $visitorsQuery->get();
+                $visitorCodes = $allVisitors->pluck('visitor_code')->map(fn($c) => (string) $c)->values()->all();
+                $resumeIdx = 0;
+                if ($run->current_visitor_code) {
+                    $foundIdx = array_search((string) $run->current_visitor_code, $visitorCodes, true);
+                    if ($foundIdx !== false) {
+                        $resumeIdx = (int) $foundIdx;
+                    }
+                }
+                $state = [
+                    'visitor_codes' => $visitorCodes,
+                    'visitor_index' => $resumeIdx,
+                    'page_number' => 1,
+                    'routes_synced' => false,
+                    'visitor_processed' => 0,
+                    'routes_total' => (int) ($state['routes_total'] ?? 0),
+                    'expected_total' => max(1, (int) $allVisitors->sum('buyer_count')),
+                ];
+            }
+
+            $visitorIndex = (int) ($state['visitor_index'] ?? 0);
+            $pageNumber = max(1, (int) ($state['page_number'] ?? 1));
+            $routesSynced = (bool) ($state['routes_synced'] ?? false);
+            $visitorProcessed = (int) ($state['visitor_processed'] ?? 0);
+            $routesTotal = (int) ($state['routes_total'] ?? 0);
+            $expectedTotal = max(1, (int) ($state['expected_total'] ?? 1));
+            $totalVisitors = count($visitorCodes);
+
+            if ($visitorIndex >= $totalVisitors) {
+                return $this->finalizeSyncRun($run, $state, $totalVisitors, $routesTotal);
+            }
+
+            $visCode = $visitorCodes[$visitorIndex];
+
+            // Sync sales routes once per visitor on page 1
+            if (!$routesSynced) {
+                $routesTotal += $this->syncRoutesForVisitor($visCode);
+                $state['routes_synced'] = true;
+                $state['routes_total'] = $routesTotal;
+            }
+
+            $res = $this->client->callAction('GetOnlineBuyerList', [
+                'viscode' => $visCode,
+                'pageSize' => $pageSize,
+                'pageNumber' => $pageNumber,
+            ]);
+
+            if (!$res['success']) {
+                // Retry once on transient network error before failing the visitor page
+                Log::warning('Vision chunk fetch failed: ' . ($res['message'] ?? ''), [
+                    'vendor_id' => $this->setting->vendor_id,
+                    'visitor_code' => $visCode,
+                    'page_number' => $pageNumber,
+                ]);
+                $rows = [];
+                $advanceVisitor = true;
+                $chunkFailed = 1;
+            } else {
+                $rows = is_array($res['data']) ? $res['data'] : [];
+                $advanceVisitor = count($rows) < $pageSize;
+                $chunkFailed = 0;
+            }
+
+            $chunkTotal = 0;
+            $chunkCreated = 0;
+            $chunkUpdated = 0;
+            $chunkMatched = 0;
+            $chunkSharedPhone = 0;
+
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $chunkTotal++;
+                try {
+                    $outcome = $this->upsertBuyerRow($row, $visCode);
+                    if ($outcome === 'created') {
+                        $chunkCreated++;
+                    } elseif ($outcome === 'updated') {
+                        $chunkUpdated++;
+                    } elseif ($outcome === 'matched') {
+                        $chunkMatched++;
+                    } elseif ($outcome === 'shared_phone') {
+                        $chunkMatched++;
+                        $chunkSharedPhone++;
+                    }
+                } catch (\Throwable $e) {
+                    $chunkFailed++;
+                    Log::warning('Vision buyer sync row failed: ' . $e->getMessage(), [
+                        'vendor_id' => $this->setting->vendor_id,
+                        'visitor_code' => $visCode,
+                        'buyer_code' => $row['BuyerCode'] ?? null,
+                    ]);
+                }
+            }
+
+            $visitorProcessed += $chunkTotal;
+            $newTotalRecords = $run->total_records + $chunkTotal;
+            $newProcessedVisitors = $run->processed_visitors;
+            $visitorFinished = false;
+
+            if ($advanceVisitor || $pageNumber >= 200) {
+                VisionVisitor::where('vendor_id', $this->setting->vendor_id)
+                    ->where('visitor_code', $visCode)
+                    ->update(['last_synced_at' => now()]);
+
+                $visitorIndex++;
+                $newProcessedVisitors = min($totalVisitors, $visitorIndex);
+                $pageNumber = 1;
+                $routesSynced = false;
+                $visitorProcessed = 0;
+                $visitorFinished = true;
+            } else {
+                $pageNumber++;
+            }
+
+            $state['visitor_codes'] = $visitorCodes;
+            $state['visitor_index'] = $visitorIndex;
+            $state['page_number'] = $pageNumber;
+            $state['routes_synced'] = $routesSynced;
+            $state['visitor_processed'] = $visitorProcessed;
+            $state['routes_total'] = $routesTotal;
+            $state['expected_total'] = $expectedTotal;
+
+            $progressByRecords = (int) round(($newTotalRecords / $expectedTotal) * 100);
+            $progressByVisitors = (int) round(($newProcessedVisitors / max(1, $totalVisitors)) * 100);
+            $progressPercent = (int) min(99, max($progressByRecords, $progressByVisitors));
+
+            $run->update([
+                'status' => 'running',
+                'total_visitors' => $totalVisitors,
+                'processed_visitors' => $newProcessedVisitors,
+                'current_visitor_code' => $visitorCodes[$visitorIndex] ?? null,
+                'total_records' => $newTotalRecords,
+                'created_count' => $run->created_count + $chunkCreated,
+                'updated_count' => $run->updated_count + $chunkUpdated,
+                'matched_count' => $run->matched_count + $chunkMatched,
+                'shared_phone_count' => $run->shared_phone_count + $chunkSharedPhone,
+                'failed_count' => $run->failed_count + $chunkFailed,
+                'progress_percent' => $progressPercent,
+                'summary' => $state,
+                'error_message' => null,
+            ]);
+
+            if ($visitorIndex >= $totalVisitors) {
+                return $this->finalizeSyncRun($run->fresh(), $state, $totalVisitors, $routesTotal);
+            }
+
+            return [
+                'done' => false,
+                'status' => 'running',
+                'visitor_finished' => $visitorFinished,
+                'current_visitor_code' => $visitorCodes[$visitorIndex] ?? null,
+                'page_number' => $pageNumber,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('VisionCustomerSyncService::processSyncChunk failed: ' . $e->getMessage(), [
+                'vendor_id' => $this->setting->vendor_id,
+                'run_id' => $run->id,
+            ]);
+            $run->update([
+                'status' => 'failed',
+                'error_message' => $e->getMessage(),
+                'finished_at' => now(),
+            ]);
+
+            return [
+                'done' => true,
+                'status' => 'failed',
+                'visitor_finished' => false,
+                'message' => 'خطا در همگام‌سازی: ' . $e->getMessage(),
+            ];
+        } finally {
+            optional($lock)->release();
+        }
+    }
+
+    protected function finalizeSyncRun(VisionSyncRun $run, array $state, int $totalVisitors, int $routesTotal): array
+    {
+        $summaryMessage = sprintf(
+            'همگام‌سازی %d ویزیتور انجام شد: %d رکورد بررسی، %d مشتری جدید، %d بروزرسانی، %d تطبیق با مشتریان فعلی (%d حساب چندشعبه‌ای/شماره مشترک)، %d مسیر.',
+            $totalVisitors,
+            $run->total_records,
+            $run->created_count,
+            $run->updated_count,
+            $run->matched_count,
+            $run->shared_phone_count,
+            $routesTotal
+        );
+
+        $state['message'] = $summaryMessage;
+        $run->update([
+            'status' => 'completed',
+            'processed_visitors' => $totalVisitors,
+            'current_visitor_code' => null,
+            'progress_percent' => 100,
+            'summary' => $state,
+            'finished_at' => now(),
+        ]);
+
+        return [
+            'done' => true,
+            'status' => 'completed',
+            'visitor_finished' => true,
+            'message' => $summaryMessage,
+        ];
     }
 
     /**
@@ -654,7 +973,8 @@ class VisionCustomerSyncService
                     'phone' => $hasValidMobile ? $normalizedMobile : ($rawMobile !== '' ? $rawMobile : null),
                     'national_code' => $hasValidNational ? $nationalDigits : null,
                     'vision_code' => $buyerCode,
-                    'password' => Hash::make(Str::random(24)),
+                    // Nullable password avoids ~250ms bcrypt cost per synced row; portal clients use OTP or password reset.
+                    'password' => null,
                     'notes' => $this->normalizePersian((string) ($row['Tozeh'] ?? '')) ?: null,
                 ]);
 

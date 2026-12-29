@@ -808,7 +808,7 @@
     {{-- ========================================================================= --}}
     {{-- بخش ۴: همگام‌سازی جامع مشتریان و مدیریت ویزیتورها --}}
     {{-- ========================================================================= --}}
-    <div class="{{ $cardClass }}" @if($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning()) wire:poll.3s="pollCustomerSync" @endif>
+    <div class="{{ $cardClass }}" @if($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning()) wire:poll.1500ms="processNextCustomerSyncChunk" @endif>
         <div class="{{ $headerClass }}">
             <div class="flex items-center gap-3">
                 <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20">
@@ -889,20 +889,40 @@
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold
                                 {{ $latestCustomerSyncRun->status === 'completed' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' :
                                    ($latestCustomerSyncRun->status === 'failed' ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300' :
-                                   'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300') }}">
+                                   ($latestCustomerSyncRun->status === 'cancelled' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' :
+                                   'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300')) }}">
                                 {{ match($latestCustomerSyncRun->status) {
                                     'queued' => 'در صف اجرا',
                                     'running' => 'در حال اجرا...',
                                     'completed' => 'تکمیل شده',
+                                    'cancelled' => 'متوقف شده',
                                     'failed' => 'ناموفق',
                                     default => $latestCustomerSyncRun->status,
                                 } }}
                             </span>
                             @if($latestCustomerSyncRun->current_visitor_code)
-                                <span class="text-slate-600 dark:text-slate-300">در حال دریافت ویزیتور کد {{ $latestCustomerSyncRun->current_visitor_code }}</span>
+                                <span class="text-slate-600 dark:text-slate-300">
+                                    در حال دریافت ویزیتور کد {{ $latestCustomerSyncRun->current_visitor_code }}
+                                    @if(!empty($latestCustomerSyncRun->summary['page_number']))
+                                        (صفحه {{ $latestCustomerSyncRun->summary['page_number'] }})
+                                    @endif
+                                </span>
                             @endif
                         </div>
-                        <span class="font-bold text-indigo-700 dark:text-indigo-300">{{ $latestCustomerSyncRun->progress_percent }}%</span>
+                        <div class="flex items-center gap-2">
+                            @if($latestCustomerSyncRun->isRunning())
+                                <button type="button" wire:click="cancelCustomerSync"
+                                        class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold transition-all">
+                                    توقف
+                                </button>
+                            @elseif(in_array($latestCustomerSyncRun->status, ['cancelled', 'failed'], true))
+                                <button type="button" wire:click="resumeCustomerSync"
+                                        class="px-2.5 py-1 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-[11px] font-bold transition-all">
+                                    ادامه از همین مرحله
+                                </button>
+                            @endif
+                            <span class="font-bold text-indigo-700 dark:text-indigo-300">{{ $latestCustomerSyncRun->progress_percent }}%</span>
+                        </div>
                     </div>
 
                     <div class="w-full h-2.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
