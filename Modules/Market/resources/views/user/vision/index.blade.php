@@ -3,7 +3,7 @@
 @php($title = 'تنظیمات وب‌سرویس ویژن ERP')
 
 @section('content')
-    <div class="max-w-5xl mx-auto py-6">
+    <div class="w-full max-w-full py-6">
         <div class="mb-6 flex items-center justify-between">
             <div>
                 <h1 class="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2.5">
