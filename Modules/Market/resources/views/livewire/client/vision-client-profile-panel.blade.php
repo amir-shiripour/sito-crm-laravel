@@ -138,37 +138,40 @@
                 </div>
             @endif
 
-            {{-- نوار ابزار و زیرتب‌های فوری (0ms Alpine) هماهنگ با ساختار پرونده مشتری --}}
+            {{-- نوار ابزار و زیرتب‌های فوری (0ms Alpine object syntax — بدون تداخل با Livewire morph) --}}
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-700/70">
-                <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-gray-100/80 dark:bg-gray-900/50 border border-gray-200/70 dark:border-gray-700/60 overflow-x-auto max-w-full">
-                    <button type="button" @click="openSubTab('overview')"
-                            :class="subTab === 'overview'
-                                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70'"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap">
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <div class="inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-gray-900/60 border border-slate-200/80 dark:border-gray-700/60 overflow-x-auto max-w-full">
+                    <button type="button" wire:key="vision-subtab-overview" @click="openSubTab('overview')"
+                            :class="{
+                                'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 border-indigo-600': subTab === 'overview',
+                                'bg-transparent text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-200/80 hover:text-slate-900 dark:hover:bg-gray-800 dark:hover:text-white': subTab !== 'overview'
+                            }"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                         </svg>
                         <span>نمای کلی و اعتبار</span>
                     </button>
 
-                    <button type="button" @click="openSubTab('ledger')"
-                            :class="subTab === 'ledger'
-                                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70'"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap">
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <button type="button" wire:key="vision-subtab-ledger" @click="openSubTab('ledger')"
+                            :class="{
+                                'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 border-indigo-600': subTab === 'ledger',
+                                'bg-transparent text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-200/80 hover:text-slate-900 dark:hover:bg-gray-800 dark:hover:text-white': subTab !== 'ledger'
+                            }"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                         <span>ریز گردش حساب (معین)</span>
                     </button>
 
-                    <button type="button" @click="openSubTab('invoices')"
-                            :class="subTab === 'invoices'
-                                ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70'"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap">
-                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <button type="button" wire:key="vision-subtab-invoices" @click="openSubTab('invoices')"
+                            :class="{
+                                'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 border-indigo-600': subTab === 'invoices',
+                                'bg-transparent text-slate-700 dark:text-slate-300 border-transparent hover:bg-slate-200/80 hover:text-slate-900 dark:hover:bg-gray-800 dark:hover:text-white': subTab !== 'invoices'
+                            }"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                         <span>فاکتورهای فروش ویژن</span>
@@ -440,9 +443,14 @@
                         </div>
                     </div>
 
-                    <div wire:loading wire:target="loadLedger" class="py-10 flex items-center justify-center gap-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl border border-indigo-100 dark:border-indigo-500/20">
-                        <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                        <span>در حال استعلام زنده گردش حساب از سرور ویژن...</span>
+                    <div wire:loading.flex wire:target="loadLedger" class="w-full py-12 px-6 flex-col items-center justify-center gap-3 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-dashed border-indigo-200 dark:border-indigo-500/30">
+                        <span class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+                            <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        </span>
+                        <div class="text-center">
+                            <div class="text-xs font-bold text-indigo-800 dark:text-indigo-200">در حال استعلام زنده گردش حساب از سرور ویژن...</div>
+                            <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">کد طرف‌حساب {{ $currentProfile->buyer_code }} — لطفاً چند لحظه صبر کنید</div>
+                        </div>
                     </div>
 
                     <div wire:loading.remove wire:target="loadLedger">
@@ -553,9 +561,14 @@
                         </div>
                     </div>
 
-                    <div wire:loading wire:target="loadInvoices" class="py-10 flex items-center justify-center gap-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl border border-indigo-100 dark:border-indigo-500/20">
-                        <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                        <span>در حال استعلام زنده فاکتورها از سرور ویژن...</span>
+                    <div wire:loading.flex wire:target="loadInvoices" class="w-full py-12 px-6 flex-col items-center justify-center gap-3 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-dashed border-indigo-200 dark:border-indigo-500/30">
+                        <span class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+                            <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        </span>
+                        <div class="text-center">
+                            <div class="text-xs font-bold text-indigo-800 dark:text-indigo-200">در حال استعلام زنده فاکتورها از سرور ویژن...</div>
+                            <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">کد طرف‌حساب {{ $currentProfile->buyer_code }} — لطفاً چند لحظه صبر کنید</div>
+                        </div>
                     </div>
 
                     <div wire:loading.remove wire:target="loadInvoices">
