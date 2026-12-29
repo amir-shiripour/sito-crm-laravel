@@ -4,9 +4,161 @@
     $labelClass = "block text-xs font-bold text-gray-700 dark:text-gray-200 mb-2";
     $inputClass = "w-full rounded-xl border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all dark:border-gray-700 dark:bg-gray-900/50 dark:text-gray-100 dark:focus:bg-gray-800";
     $checkboxClass = "w-5 h-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:bg-gray-800 dark:border-gray-600 cursor-pointer transition-colors";
+
+    $stepConnectionDone = $is_active && !empty($server_url) && !empty($ws_username);
+    $stepCatalogDone = !empty($selected_groups);
+    $stepPricingDone = !empty($price_field);
+    $stepVisitorsCount = isset($visionVisitors) ? $visionVisitors->count() : 0;
+    $stepTotalBuyers = isset($visionVisitors) ? (int) $visionVisitors->sum('buyer_count') : 0;
+    $stepCustomersDone = $stepVisitorsCount > 0 && ($latestCustomerSyncRun && $latestCustomerSyncRun->status === 'completed');
+    $autoEnabledCount = (int)$auto_sync_stock + (int)$auto_dispatch_order + (int)$auto_sync_customers + (int)$auto_push_new_client + (int)$auto_update_client_in_vision;
+    $defaultStep = ($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning()) ? 'customers' : 'connection';
 @endphp
 
-<div class="space-y-8 font-sans">
+<div class="space-y-6 font-sans w-full"
+     x-data="{
+        activeStep: '{{ $defaultStep }}',
+        stepsOrder: ['connection', 'catalog', 'pricing', 'customers', 'automation'],
+        setStep(s) {
+            this.activeStep = s;
+            window.scrollTo({ top: Math.max(0, ($el.getBoundingClientRect().top + window.scrollY) - 90), behavior: 'smooth' });
+        },
+        nextStep() {
+            const idx = this.stepsOrder.indexOf(this.activeStep);
+            if (idx >= 0 && idx < this.stepsOrder.length - 1) this.setStep(this.stepsOrder[idx + 1]);
+        },
+        prevStep() {
+            const idx = this.stepsOrder.indexOf(this.activeStep);
+            if (idx > 0) this.setStep(this.stepsOrder[idx - 1]);
+        }
+     }">
+
+    {{-- نوار خلاصه وضعیت و کنترل اصلی (همیشه قابل مشاهده در بالای تمام مراحل) --}}
+    <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+                <span class="flex items-center justify-center w-11 h-11 rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20 shrink-0">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                </span>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-base font-bold text-gray-900 dark:text-white">وب‌سرویس جامع Vision ERP (نسخه ۳.۶.۱)</h2>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border
+                            {{ $is_active
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60'
+                                : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-700/60 dark:text-slate-200 dark:border-slate-600' }}">
+                            <span class="w-1.5 h-1.5 rounded-full {{ $is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
+                            {{ $is_active ? 'فعال' : 'غیرفعال' }}
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                        برای راه‌اندازی بدون سردرگمی، مراحل ۱ تا ۵ را به ترتیب پیش بروید یا مستقیم روی هر مرحله کلیک کنید.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                @if($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning())
+                    <button type="button" @click="setStep('customers')"
+                            class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
+                        <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+                        در حال همگام‌سازی مشتریان ({{ $latestCustomerSyncRun->progress_percent }}%)
+                    </button>
+                @endif
+
+                <label class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 cursor-pointer">
+                    <input type="checkbox" wire:model.defer="is_active" class="sr-only peer">
+                    <div class="relative w-10 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-indigo-600"></div>
+                    <span class="text-xs font-bold text-gray-800 dark:text-gray-200">اتصال فعال</span>
+                </label>
+            </div>
+        </div>
+
+        {{-- مسیر راهنمای ۵ مرحله‌ای (Guided Horizontal Stepper) --}}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mt-5 pt-4 border-t border-gray-100 dark:border-gray-700/70">
+            {{-- Step 1 --}}
+            <button type="button" @click="setStep('connection')"
+                    :class="activeStep === 'connection'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20'
+                        : 'bg-gray-50/70 dark:bg-gray-900/40 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-700 hover:border-indigo-400 dark:hover:border-indigo-500/50'"
+                    class="flex items-center gap-3 p-3 rounded-xl border text-right transition-all">
+                <span :class="activeStep === 'connection' ? 'bg-white/20 text-white' : '{{ $stepConnectionDone ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300' }}'"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0">
+                    @if($stepConnectionDone) ✓ @else ۱ @endif
+                </span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">۱. اتصال و احراز هویت</div>
+                    <div :class="activeStep === 'connection' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-300'" class="text-[11px] truncate">آدرس سرور و رمزها</div>
+                </div>
+            </button>
+
+            {{-- Step 2 --}}
+            <button type="button" @click="setStep('catalog')"
+                    :class="activeStep === 'catalog'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20'
+                        : 'bg-gray-50/70 dark:bg-gray-900/40 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-700 hover:border-indigo-400 dark:hover:border-indigo-500/50'"
+                    class="flex items-center gap-3 p-3 rounded-xl border text-right transition-all">
+                <span :class="activeStep === 'catalog' ? 'bg-white/20 text-white' : '{{ $stepCatalogDone ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300' }}'"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0">
+                    @if($stepCatalogDone) ✓ @else ۲ @endif
+                </span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">۲. کاتالوگ و گروه‌ها</div>
+                    <div :class="activeStep === 'catalog' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-300'" class="text-[11px] truncate">{{ count($selected_groups) }} گروه انتخاب‌شده</div>
+                </div>
+            </button>
+
+            {{-- Step 3 --}}
+            <button type="button" @click="setStep('pricing')"
+                    :class="activeStep === 'pricing'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20'
+                        : 'bg-gray-50/70 dark:bg-gray-900/40 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-700 hover:border-indigo-400 dark:hover:border-indigo-500/50'"
+                    class="flex items-center gap-3 p-3 rounded-xl border text-right transition-all">
+                <span :class="activeStep === 'pricing' ? 'bg-white/20 text-white' : '{{ $stepPricingDone ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300' }}'"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0">
+                    @if($stepPricingDone) ✓ @else ۳ @endif
+                </span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">۳. قیمت، انبار و سینک کالا</div>
+                    <div :class="activeStep === 'pricing' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-300'" class="text-[11px] truncate">مبنا: {{ $price_field ?: 'Pricef1' }}</div>
+                </div>
+            </button>
+
+            {{-- Step 4 --}}
+            <button type="button" @click="setStep('customers')"
+                    :class="activeStep === 'customers'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20'
+                        : 'bg-gray-50/70 dark:bg-gray-900/40 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-700 hover:border-indigo-400 dark:hover:border-indigo-500/50'"
+                    class="flex items-center gap-3 p-3 rounded-xl border text-right transition-all">
+                <span :class="activeStep === 'customers' ? 'bg-white/20 text-white' : '{{ $stepCustomersDone ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300' }}'"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0">
+                    @if($stepCustomersDone) ✓ @else ۴ @endif
+                </span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">۴. مشتریان و ویزیتورها</div>
+                    <div :class="activeStep === 'customers' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-300'" class="text-[11px] truncate">
+                        {{ $stepVisitorsCount > 0 ? "{$stepVisitorsCount} ویزیتور (" . number_format($stepTotalBuyers) . ")" : 'هنوز اسکن نشده' }}
+                    </div>
+                </div>
+            </button>
+
+            {{-- Step 5 --}}
+            <button type="button" @click="setStep('automation')"
+                    :class="activeStep === 'automation'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/20'
+                        : 'bg-gray-50/70 dark:bg-gray-900/40 text-slate-700 dark:text-slate-200 border-gray-200 dark:border-gray-700 hover:border-indigo-400 dark:hover:border-indigo-500/50'"
+                    class="flex items-center gap-3 p-3 rounded-xl border text-right transition-all">
+                <span :class="activeStep === 'automation' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0">۵</span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">۵. اتوماسیون و زمان‌بندی</div>
+                    <div :class="activeStep === 'automation' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-300'" class="text-[11px] truncate">{{ $autoEnabledCount }} از ۵ قانون فعال</div>
+                </div>
+            </button>
+        </div>
+    </div>
 
     @if (session()->has('success'))
         <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-200 text-sm flex items-center gap-3">
@@ -27,33 +179,16 @@
     @endif
 
     {{-- ========================================================================= --}}
-    {{-- بخش ۱: تنظیمات اتصال وب‌سرویس جامع Vision ERP (نسخه ۳.۶.۱) --}}
+    {{-- مرحله ۱: تنظیمات اتصال وب‌سرویس جامع Vision ERP (نسخه ۳.۶.۱) --}}
     {{-- ========================================================================= --}}
-    <div class="{{ $cardClass }}">
+    <div x-show="activeStep === 'connection'" x-cloak class="{{ $cardClass }}">
         <div class="{{ $headerClass }}">
             <div class="flex items-center gap-3">
-                <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                </span>
+                <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-sm">۱</span>
                 <div>
-                    <div class="flex items-center gap-2">
-                        <h3 class="text-sm font-bold text-gray-900 dark:text-white">تنظیمات وب‌سرویس جامع Vision ERP (نسخه ۳.۶.۱)</h3>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
-                            بخش ۱: اتصال و اتوماسیون
-                        </span>
-                    </div>
-                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">اطلاعات احراز هویت سه سطحی، کدهای پیش‌فرض صدور فاکتور و تنظیمات پس‌زمینه</p>
+                    <h3 class="text-sm font-bold text-gray-900 dark:text-white">اتصال و احراز هویت وب‌سرویس ویژن</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">اطلاعات ورود سه سطحی و کدهای پیش‌فرض صدور فاکتور را وارد کرده و تست اتصال بگیرید.</p>
                 </div>
-            </div>
-
-            <div>
-                <label class="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" wire:model.defer="is_active" class="sr-only peer">
-                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-indigo-600"></div>
-                    <span class="ms-3 text-xs font-bold text-gray-700 dark:text-gray-200">اتصال فعال</span>
-                </label>
             </div>
         </div>
 
@@ -117,62 +252,7 @@
                 </div>
             </div>
 
-            {{-- تنظیمات اتوماسیون --}}
-            <div class="pt-6 border-t border-gray-100 dark:border-gray-700/60 space-y-4">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">تنظیمات اتوماسیون و پس‌زمینه</h4>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors">
-                        <input type="checkbox" wire:model.defer="auto_sync_stock" class="{{ $checkboxClass }} mt-0.5">
-                        <div>
-                            <span class="text-xs font-bold text-gray-900 dark:text-white block">به‌روزرسانی خودکار موجودی</span>
-                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
-                                واکشی آخرین موجودی کالاها از انبار ویژن در بازه‌های زمانی منظم و اصلاح موجودی کاتالوگ سایت.
-                            </span>
-                        </div>
-                    </label>
-
-                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors">
-                        <input type="checkbox" wire:model.defer="auto_dispatch_order" class="{{ $checkboxClass }} mt-0.5">
-                        <div>
-                            <span class="text-xs font-bold text-gray-900 dark:text-white block">صدور خودکار فاکتور در ویژن پس از پرداخت</span>
-                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
-                                بلافاصله پس از پرداخت موفق سفارش توسط مشتری، اقلام به وب‌سرویس ارسال و شماره فاکتور مالی ذخیره می‌شود.
-                            </span>
-                        </div>
-                    </label>
-
-                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors">
-                        <input type="checkbox" wire:model.defer="auto_sync_customers" class="{{ $checkboxClass }} mt-0.5">
-                        <div>
-                            <span class="text-xs font-bold text-gray-900 dark:text-white block">همگام‌سازی خودکار روزانه مشتریان از ویژن</span>
-                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
-                                دریافت روزانه مشتریان، مسیرهای فروش، مانده حساب و چک‌های برگشتی از همه ویزیتورهای فعال در پس‌زمینه.
-                            </span>
-                        </div>
-                    </label>
-
-                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors">
-                        <input type="checkbox" wire:model.defer="auto_push_new_client" class="{{ $checkboxClass }} mt-0.5">
-                        <div>
-                            <span class="text-xs font-bold text-gray-900 dark:text-white block">ثبت خودکار مشتری جدید در ویژن (هنگام سفارش)</span>
-                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
-                                اگر مشتری فاقد کد طرف‌حساب ویژن بود، پیش از ثبت فاکتور به صورت خودکار در ویژن تعریف شود. در صورت خاموش بودن، با دکمه دستی در پروفایل مشتری انجام می‌شود.
-                            </span>
-                        </div>
-                    </label>
-
-                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors md:col-span-2">
-                        <input type="checkbox" wire:model.defer="auto_update_client_in_vision" class="{{ $checkboxClass }} mt-0.5">
-                        <div>
-                            <span class="text-xs font-bold text-gray-900 dark:text-white block">بروزرسانی خودکار اطلاعات و لوکیشن مشتری در ویژن</span>
-                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
-                                با تغییر نام، شماره تماس، کد ملی یا آدرس/مختصات GPS در CRM یا پنل مشتری، اطلاعات به صورت خودکار به ویژن ارسال شود. در صورت خاموش بودن، دکمه دستی در تب «ویژن ERP» پروفایل مشتری فعال است.
-                            </span>
-                        </div>
-                    </label>
-                </div>
-            </div>
+            {{-- تنظیمات اتوماسیون به مرحله ۵ منتقل شد تا مرحله ۱ ساده و خلوت بماند --}}
 
             {{-- وضعیت آخرین هماهنگ‌سازی --}}
             @if($last_sync_at)
@@ -216,20 +296,27 @@
                 </div>
             @endif
 
-            {{-- دکمه‌های عملیات بخش اول (فقط مربوط به اتصال) --}}
+            {{-- دکمه‌های عملیات مرحله ۱ --}}
             <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
-                <button type="button" wire:click="testConnection" wire:loading.attr="disabled" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition-all">
-                    <svg class="w-4 h-4 animate-spin" wire:loading wire:target="testConnection" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                    <svg class="w-4 h-4" wire:loading.remove wire:target="testConnection" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                    <span wire:loading.remove wire:target="testConnection">تست ارتباط با وب‌سرویس</span>
-                    <span wire:loading wire:target="testConnection">در حال بررسی...</span>
-                </button>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" wire:click="testConnection" wire:loading.attr="disabled" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition-all">
+                        <svg class="w-4 h-4 animate-spin" wire:loading wire:target="testConnection" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        <svg class="w-4 h-4" wire:loading.remove wire:target="testConnection" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        <span wire:loading.remove wire:target="testConnection">تست ارتباط</span>
+                        <span wire:loading wire:target="testConnection">در حال بررسی...</span>
+                    </button>
 
-                <button type="button" wire:click="saveConnectionSettings" wire:loading.attr="disabled" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all">
-                    <svg class="w-4 h-4 animate-spin" wire:loading wire:target="saveConnectionSettings" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                    <svg class="w-4 h-4" wire:loading.remove wire:target="saveConnectionSettings" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                    <span wire:loading.remove wire:target="saveConnectionSettings">ذخیره تنظیمات اتصال</span>
-                    <span wire:loading wire:target="saveConnectionSettings">در حال ذخیره...</span>
+                    <button type="button" wire:click="saveConnectionSettings" wire:loading.attr="disabled" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all">
+                        <svg class="w-4 h-4 animate-spin" wire:loading wire:target="saveConnectionSettings" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        <svg class="w-4 h-4" wire:loading.remove wire:target="saveConnectionSettings" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <span wire:loading.remove wire:target="saveConnectionSettings">ذخیره تنظیمات اتصال</span>
+                        <span wire:loading wire:target="saveConnectionSettings">در حال ذخیره...</span>
+                    </button>
+                </div>
+
+                <button type="button" @click="nextStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
+                    <span>مرحله بعد: کاتالوگ و گروه‌ها</span>
+                    <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                 </button>
             </div>
 
@@ -237,25 +324,16 @@
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- بخش ۲: لایه ۱: هاب قرنطینه و محدودهٔ کاتالوگ ویژن (جریان مرحله‌ای ۱ تا ۴) --}}
+    {{-- مرحله ۲: کاتالوگ و گروه‌ها (کشف ساختار و انتخاب گروه‌های مجاز) --}}
     {{-- ========================================================================= --}}
-    <div class="{{ $cardClass }}">
+    <div x-show="activeStep === 'catalog'" x-cloak class="{{ $cardClass }}">
         <div class="{{ $headerClass }}">
             <div class="flex items-center gap-3">
-                <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                    </svg>
-                </span>
+                <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-sm">۲</span>
                 <div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h3 class="text-sm font-bold text-gray-900 dark:text-white">لایه ۱: هاب قرنطینه و محدودهٔ کاتالوگ ویژن</h3>
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
-                            بخش ۲: مدیریت کاتالوگ و قیمت‌ها
-                        </span>
-                    </div>
+                    <h3 class="text-sm font-bold text-gray-900 dark:text-white">انتخاب کاتالوگ، گروه‌ها و دسته‌بندی‌ها</h3>
                     <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                        فقط گروه‌ها و زیرگروه‌های انتخابی شما به کاتالوگ سایت متصل و با تنظیمات قیمتی دلخواه همگام‌سازی می‌شوند.
+                        ساختار کالاها را از ویژن دریافت کنید و مشخص نمایید فقط کدام گروه‌ها و زیرگروه‌ها وارد سایت شوند.
                     </p>
                 </div>
             </div>
@@ -609,9 +687,42 @@
                 @endif
             </div>
 
-            {{-- ================================================================= --}}
+            {{-- فوتر مرحله ۲ و شروع مرحله ۳ --}}
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
+                <button type="button" @click="prevStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition-all">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    <span>مرحله قبل: اتصال</span>
+                </button>
+                <button type="button" @click="nextStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
+                    <span>مرحله بعد: قیمت، انبار و سینک کالا</span>
+                    <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- ========================================================================= --}}
+    {{-- مرحله ۳: قیمت‌گذاری، انبارداری و اجرای همگام‌سازی کالاها --}}
+    {{-- ========================================================================= --}}
+    <div x-show="activeStep === 'pricing'" x-cloak class="{{ $cardClass }}">
+        <div class="{{ $headerClass }}">
+            <div class="flex items-center gap-3">
+                <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-sm">۳</span>
+                <div>
+                    <h3 class="text-sm font-bold text-gray-900 dark:text-white">قیمت‌گذاری، انبار و همگام‌سازی کالاها</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">کلاس قیمت فروش، مدل موجودی و انبار مقصد را تعیین کنید و کاتالوگ یا موجودی را بروزرسانی نمایید.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-6 space-y-6">
+            @if($syncMessage)
+                <div class="p-4 rounded-xl text-xs flex items-start gap-3 {{ $syncSuccess ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-200' : 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 text-rose-800 dark:text-rose-200' }}">
+                    <p class="leading-relaxed font-medium">{{ $syncMessage }}</p>
+                </div>
+            @endif
+
             {{-- گام ۳: تنظیم کلاس‌های قیمت، وضعیت انتشار و مدل انبارداری --}}
-            {{-- ================================================================= --}}
             <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-900/30 space-y-5">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="flex items-start gap-3">
@@ -802,13 +913,24 @@
                 </div>
             </div>
 
+            {{-- فوتر مرحله ۳ و شروع مرحله ۴ --}}
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
+                <button type="button" @click="prevStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition-all">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    <span>مرحله قبل: کاتالوگ و گروه‌ها</span>
+                </button>
+                <button type="button" @click="nextStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
+                    <span>مرحله بعد: مشتریان و ویزیتورها</span>
+                    <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                </button>
+            </div>
         </div>
     </div>
 
     {{-- ========================================================================= --}}
-    {{-- بخش ۴: همگام‌سازی جامع مشتریان و مدیریت ویزیتورها --}}
+    {{-- مرحله ۴: همگام‌سازی جامع مشتریان و مدیریت ویزیتورها --}}
     {{-- ========================================================================= --}}
-    <div class="{{ $cardClass }}" @if($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning()) wire:poll.1500ms="processNextCustomerSyncChunk" @endif>
+    <div x-show="activeStep === 'customers'" x-cloak class="{{ $cardClass }}" @if($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning()) wire:poll.1500ms="processNextCustomerSyncChunk" @endif>
         <div class="{{ $headerClass }}">
             <div class="flex items-center gap-3">
                 <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20">
@@ -1043,12 +1165,124 @@
                     مشتریان بر اساس شماره موبایل نرمال‌شده (هم‌منطق با ورود OTP پنل) تطبیق داده می‌شوند. اگر یک شماره موبایل چند حساب/شعبه در ویژن داشته باشد، همه آن‌ها زیر یک مشتری ذخیره می‌شوند.
                 </p>
 
-                <button type="button" wire:click="startCustomerSync" wire:loading.attr="disabled"
-                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all">
-                    <svg class="w-4 h-4 animate-spin" wire:loading wire:target="startCustomerSync" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                    <svg class="w-4 h-4" wire:loading.remove wire:target="startCustomerSync" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    <span wire:loading.remove wire:target="startCustomerSync">شروع همگام‌سازی مشتریان و مسیرها</span>
-                    <span wire:loading wire:target="startCustomerSync">در حال آغاز همگام‌سازی...</span>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" @click="prevStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition-all">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                        <span>مرحله قبل</span>
+                    </button>
+
+                    <button type="button" wire:click="startCustomerSync" wire:loading.attr="disabled"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all">
+                        <svg class="w-4 h-4 animate-spin" wire:loading wire:target="startCustomerSync" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        <svg class="w-4 h-4" wire:loading.remove wire:target="startCustomerSync" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        <span wire:loading.remove wire:target="startCustomerSync">شروع همگام‌سازی مشتریان و مسیرها</span>
+                        <span wire:loading wire:target="startCustomerSync">در حال آغاز همگام‌سازی...</span>
+                    </button>
+
+                    <button type="button" @click="nextStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
+                        <span>مرحله بعد: اتوماسیون</span>
+                        <svg class="w-4 h-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ========================================================================= --}}
+    {{-- مرحله ۵: اتوماسیون و همگام‌سازی خودکار --}}
+    {{-- ========================================================================= --}}
+    <div x-show="activeStep === 'automation'" x-cloak class="{{ $cardClass }}">
+        <div class="{{ $headerClass }}">
+            <div class="flex items-center gap-3">
+                <span class="flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-sm">۵</span>
+                <div>
+                    <h3 class="text-sm font-bold text-gray-900 dark:text-white">اتوماسیون و قوانین همگام‌سازی خودکار</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">مشخص کنید کدام عملیات‌ها خودکار انجام شوند؛ در صورت خاموش بودن هر گزینه، اجرای دستی همچنان در دسترس است.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-6 space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {{-- دسته اول: کاتالوگ و سفارشات --}}
+                <div class="p-5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/40 dark:bg-gray-900/30 space-y-3.5">
+                    <h4 class="text-xs font-bold text-gray-900 dark:text-white pb-2 border-b border-gray-200/70 dark:border-gray-700">کاتالوگ، موجودی و سفارش‌ها</h4>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_sync_stock" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">به‌روزرسانی خودکار موجودی انبار</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                واکشی منظم آخرین موجودی کالاها از ویژن و اصلاح موجودی سایت.
+                            </span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_dispatch_order" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">صدور خودکار فاکتور در ویژن پس از پرداخت</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                پس از پرداخت موفق سفارش، اقلام ارسال و شماره فاکتور مالی در CRM ذخیره می‌شود.
+                            </span>
+                        </div>
+                    </label>
+                </div>
+
+                {{-- دسته دوم: مشتریان و ارتباط دوطرفه --}}
+                <div class="p-5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/40 dark:bg-gray-900/30 space-y-3.5">
+                    <h4 class="text-xs font-bold text-gray-900 dark:text-white pb-2 border-b border-gray-200/70 dark:border-gray-700">مشتریان و ارتباط دوطرفه با ویژن</h4>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_sync_customers" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">همگام‌سازی خودکار روزانه مشتریان از ویژن</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                دریافت روزانه مشتریان، مسیرها، مانده حساب و چک‌های برگشتی از همه ویزیتورها.
+                            </span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_push_new_client" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">ثبت خودکار مشتری جدید در ویژن (هنگام سفارش)</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                اگر خاموش باشد، می‌توانید از دکمه دستی در پروفایل مشتری استفاده کنید.
+                            </span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_update_client_in_vision" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">بروزرسانی خودکار اطلاعات و لوکیشن مشتری در ویژن</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                در صورت خاموش بودن، دکمه ارسال دستی در تب «ویژن ERP» پروفایل مشتری فعال است.
+                            </span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            @if($connectionSaveMessage)
+                <div class="p-3.5 rounded-xl text-xs flex items-center gap-2 {{ $connectionSaveSuccess ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-200' : 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 text-rose-800 dark:text-rose-200' }}">
+                    <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span>{{ $connectionSaveMessage }}</span>
+                </div>
+            @endif
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
+                <button type="button" @click="prevStep()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold transition-all">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    <span>مرحله قبل: مشتریان و ویزیتورها</span>
+                </button>
+
+                <button type="button" wire:click="saveConnectionSettings" wire:loading.attr="disabled" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all">
+                    <svg class="w-4 h-4 animate-spin" wire:loading wire:target="saveConnectionSettings" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                    <svg class="w-4 h-4" wire:loading.remove wire:target="saveConnectionSettings" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span wire:loading.remove wire:target="saveConnectionSettings">ذخیره تنظیمات اتوماسیون</span>
+                    <span wire:loading wire:target="saveConnectionSettings">در حال ذخیره...</span>
                 </button>
             </div>
         </div>

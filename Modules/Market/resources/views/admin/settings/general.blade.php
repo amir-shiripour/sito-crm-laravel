@@ -3,7 +3,7 @@
 @php($title = 'تنظیمات عمومی مارکت‌پلیس')
 
 @section('content')
-    <div class="max-w-6xl mx-auto py-8">
+    <div class="w-full max-w-full py-6">
         {{-- هدر بالا --}}
         <div class="mb-8">
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-3">

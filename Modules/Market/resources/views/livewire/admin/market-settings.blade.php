@@ -768,8 +768,8 @@
 
     </div>
 
-    {{-- دکمه ذخیره شناور --}}
-    <div class="fixed bottom-6 left-0 right-0 z-40 flex justify-center pointer-events-none px-4">
+    {{-- دکمه ذخیره شناور (مخفی در تب وب‌سرویس ویژن چون ویژن دکمه ذخیره مجزای هر مرحله را دارد) --}}
+    <div x-show="tab !== 'vision'" x-cloak class="fixed bottom-6 left-0 right-0 z-40 flex justify-center pointer-events-none px-4">
         <div class="bg-white/80 dark:bg-gray-800/80 backdrop-blur-md p-2 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xl pointer-events-auto max-w-sm w-full flex justify-between items-center gap-4 animate-in slide-in-from-bottom-6">
             <span class="text-xs font-medium text-gray-500 dark:text-gray-400 mr-2 hidden sm:inline">تغییرات را ذخیره کنید</span>
             <button wire:click="save" wire:loading.attr="disabled"
