@@ -12,7 +12,36 @@
     };
 @endphp
 
-<div class="p-6 sm:p-8 space-y-6 font-sans">
+<div class="p-6 sm:p-8 space-y-6 font-sans"
+     x-data="{
+        subTab: '{{ $subTab }}',
+        ledgerFetched: {{ $ledgerLoaded ? 'true' : 'false' }},
+        invoicesFetched: {{ $invoicesLoaded ? 'true' : 'false' }},
+        initJdp() {
+            this.$nextTick(() => {
+                if (window.jalaliDatepicker) {
+                    try {
+                        window.jalaliDatepicker.startWatch({
+                            selector: '[data-jdp-only-date]',
+                            minDate: 'attr',
+                        });
+                    } catch (e) {}
+                }
+            });
+        },
+        openSubTab(tab) {
+            this.subTab = tab;
+            this.initJdp();
+            if (tab === 'ledger' && !this.ledgerFetched) {
+                this.ledgerFetched = true;
+                $wire.loadLedger();
+            } else if (tab === 'invoices' && !this.invoicesFetched) {
+                this.invoicesFetched = true;
+                $wire.loadInvoices();
+            }
+        }
+     }"
+     x-init="initJdp()">
     @if(!$isActive)
         <div class="py-12 px-6 text-center rounded-3xl border border-dashed border-gray-200 dark:border-gray-700 bg-gray-50/60 dark:bg-gray-900/30">
             <p class="text-sm font-bold text-gray-800 dark:text-gray-200">اتصال وب‌سرویس ویژن ERP در حال حاضر غیرفعال است.</p>
@@ -76,7 +105,8 @@
                         <span>حساب‌ها / شعب متصل به این شماره ({{ $profiles->count() }} مورد):</span>
                     </div>
                     @foreach($profiles as $p)
-                        <button type="button" wire:click="selectProfile({{ $p->id }})"
+                        <button type="button"
+                                @click="ledgerFetched = (subTab === 'ledger'); invoicesFetched = (subTab === 'invoices'); $wire.selectProfile({{ $p->id }})"
                                 class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border active:scale-95
                                 {{ $currentProfile->id === $p->id
                                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-500/25'
@@ -108,36 +138,36 @@
                 </div>
             @endif
 
-            {{-- نوار ابزار و زیرتب‌های هماهنگ با ساختار پرونده مشتری --}}
+            {{-- نوار ابزار و زیرتب‌های فوری (0ms Alpine) هماهنگ با ساختار پرونده مشتری --}}
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-700/70">
                 <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-gray-100/80 dark:bg-gray-900/50 border border-gray-200/70 dark:border-gray-700/60 overflow-x-auto max-w-full">
-                    <button type="button" wire:click="switchSubTab('overview')"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap
-                            {{ $subTab === 'overview'
+                    <button type="button" @click="openSubTab('overview')"
+                            :class="subTab === 'overview'
                                 ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70' }}">
+                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70'"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                         </svg>
                         <span>نمای کلی و اعتبار</span>
                     </button>
 
-                    <button type="button" wire:click="switchSubTab('ledger')"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap
-                            {{ $subTab === 'ledger'
+                    <button type="button" @click="openSubTab('ledger')"
+                            :class="subTab === 'ledger'
                                 ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70' }}">
+                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70'"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                         <span>ریز گردش حساب (معین)</span>
                     </button>
 
-                    <button type="button" wire:click="switchSubTab('invoices')"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap
-                            {{ $subTab === 'invoices'
+                    <button type="button" @click="openSubTab('invoices')"
+                            :class="subTab === 'invoices'
                                 ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25'
-                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70' }}">
+                                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-gray-800/70'"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
@@ -162,7 +192,7 @@
                 </div>
             </div>
 
-            @if($subTab === 'overview')
+            <div x-show="subTab === 'overview'" x-cloak class="space-y-5">
                 {{-- کارت‌های آمار مالی (هماهنگ دقیق با تب کیف پول و سفارش‌ها) --}}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     {{-- سقف اعتبار --}}
@@ -367,44 +397,74 @@
                         @endif
                     </div>
                 </div>
-            @elseif($subTab === 'ledger')
-                {{-- فیلتر تاریخ و جدول ریز گردش حساب معین --}}
+            </div>
+
+            <div x-show="subTab === 'ledger'" x-cloak>
+                {{-- فیلتر تاریخ با دیت‌پیکر جلالی هسته (فقط تاریخ) و جدول ریز گردش حساب معین --}}
                 <div class="rounded-3xl border border-gray-200/80 dark:border-gray-700/60 bg-white dark:bg-gray-800/60 p-6 shadow-xs space-y-5">
                     <div class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-700/60">
                         <div>
                             <h4 class="text-sm font-bold text-gray-900 dark:text-white">ریز گردش حساب معین در ویژن</h4>
-                            <p class="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5">استعلام زنده از وب‌سرویس بر اساس بازه تاریخ شمسی</p>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5">استعلام زنده برای کد طرف‌حساب {{ $currentProfile->buyer_code }} در بازه تاریخ شمسی</p>
                         </div>
                         <div class="flex flex-wrap items-end gap-2.5">
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">از تاریخ</label>
-                                <input type="text" dir="ltr" wire:model.defer="fromDate" placeholder="1405/01/01" class="w-32 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100">
+                                <input type="text"
+                                       data-jdp-only-date
+                                       autocomplete="off"
+                                       dir="ltr"
+                                       value="{{ $fromDate }}"
+                                       wire:model.defer="fromDate"
+                                       @change="$wire.set('fromDate', $event.target.value, false)"
+                                       placeholder="1404/01/01"
+                                       class="w-36 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100 tabular-nums cursor-pointer focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تا تاریخ</label>
-                                <input type="text" dir="ltr" wire:model.defer="toDate" placeholder="1405/12/29" class="w-32 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100">
+                                <input type="text"
+                                       data-jdp-only-date
+                                       autocomplete="off"
+                                       dir="ltr"
+                                       value="{{ $toDate }}"
+                                       wire:model.defer="toDate"
+                                       @change="$wire.set('toDate', $event.target.value, false)"
+                                       placeholder="1405/12/29"
+                                       class="w-36 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100 tabular-nums cursor-pointer focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
                             </div>
                             <button type="button" wire:click="loadLedger" wire:loading.attr="disabled"
-                                    class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-all active:scale-95">
-                                دریافت گردش حساب
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-all active:scale-95">
+                                <svg class="w-3.5 h-3.5 animate-spin" wire:loading wire:target="loadLedger" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                                <span>دریافت گردش حساب</span>
                             </button>
                         </div>
                     </div>
 
+                    <div wire:loading wire:target="loadLedger" class="py-10 flex items-center justify-center gap-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl border border-indigo-100 dark:border-indigo-500/20">
+                        <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        <span>در حال استعلام زنده گردش حساب از سرور ویژن...</span>
+                    </div>
+
+                    <div wire:loading.remove wire:target="loadLedger">
                     @if($ledgerError)
                         <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 text-xs text-rose-700 dark:text-rose-200">
                             {{ $ledgerError }}
                         </div>
-                    @elseif(empty($ledgerRows))
+                    @elseif(!$ledgerLoaded)
                         <div class="py-10 text-center text-xs text-slate-600 dark:text-slate-300 bg-gray-50/60 dark:bg-gray-900/30 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700">
-                            هیچ سند گردش حسابی برای این بازه زمانی یافت نشد.
+                            برای دریافت گردش حساب، روی دکمه «دریافت گردش حساب» کلیک کنید.
+                        </div>
+                    @elseif(empty($ledgerRows))
+                        <div class="py-10 text-center text-xs text-slate-600 dark:text-slate-300 bg-gray-50/60 dark:bg-gray-900/30 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 space-y-1">
+                            <div class="font-bold text-gray-800 dark:text-gray-200">هیچ سند گردش حسابی یافت نشد</div>
+                            <div>برای کد طرف‌حساب <strong class="tabular-nums">{{ $currentProfile->buyer_code }}</strong> در بازه <strong dir="ltr" class="tabular-nums">{{ $fromDate }}</strong> تا <strong dir="ltr" class="tabular-nums">{{ $toDate }}</strong> سندی در ویژن ثبت نشده است.</div>
                         </div>
                     @else
                         @php
                             $sumBedehkar = collect($ledgerRows)->sum(fn($r) => (float)($r['Bedehkar'] ?? 0));
                             $sumBestankar = collect($ledgerRows)->sum(fn($r) => (float)($r['Bestankar'] ?? 0));
                         @endphp
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs mb-4">
                             <div class="p-3.5 rounded-2xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-800/40">
                                 <span class="text-slate-600 dark:text-slate-300">جمع بدهکار:</span>
                                 <strong class="text-rose-700 dark:text-rose-300 ms-1 tabular-nums">{{ number_format($sumBedehkar) }} ریال</strong>
@@ -426,6 +486,7 @@
                                         <th class="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">ردیف</th>
                                         <th class="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">تاریخ سند</th>
                                         <th class="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">شماره سند</th>
+                                        <th class="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">نوع</th>
                                         <th class="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">ویزیتور</th>
                                         <th class="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">بدهکار (ریال)</th>
                                         <th class="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">بستانکار (ریال)</th>
@@ -437,7 +498,8 @@
                                             <td class="px-4 py-3 text-slate-600 dark:text-slate-300 tabular-nums">{{ $row['RowNum'] ?? ($idx + 1) }}</td>
                                             <td class="px-4 py-3 text-gray-900 dark:text-white tabular-nums">{{ $row['DateG'] ?? '—' }}</td>
                                             <td class="px-4 py-3 font-bold text-gray-900 dark:text-white tabular-nums">{{ $row['Num'] ?? '—' }}</td>
-                                            <td class="px-4 py-3 text-slate-700 dark:text-slate-200">{{ $row['VisitorName'] ?: '—' }}</td>
+                                            <td class="px-4 py-3 text-slate-700 dark:text-slate-200">{{ ($row['Kind'] ?? '') === 'Y' ? 'مانده اول دوره' : 'سند گردش' }}</td>
+                                            <td class="px-4 py-3 text-slate-700 dark:text-slate-200">{{ ($row['VisitorName'] ?? '') !== '' ? $row['VisitorName'] : '—' }}</td>
                                             <td class="px-4 py-3 text-rose-700 dark:text-rose-300 font-bold tabular-nums">{{ number_format((float)($row['Bedehkar'] ?? 0)) }}</td>
                                             <td class="px-4 py-3 text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">{{ number_format((float)($row['Bestankar'] ?? 0)) }}</td>
                                         </tr>
@@ -446,38 +508,69 @@
                             </table>
                         </div>
                     @endif
+                    </div>
                 </div>
-            @elseif($subTab === 'invoices')
-                {{-- فیلتر تاریخ و جدول فاکتورهای فروش ویژن --}}
+            </div>
+
+            <div x-show="subTab === 'invoices'" x-cloak>
+                {{-- فیلتر تاریخ با دیت‌پیکر جلالی هسته (فقط تاریخ) و جدول فاکتورهای فروش ویژن --}}
                 <div class="rounded-3xl border border-gray-200/80 dark:border-gray-700/60 bg-white dark:bg-gray-800/60 p-6 shadow-xs space-y-5">
                     <div class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-700/60">
                         <div>
                             <h4 class="text-sm font-bold text-gray-900 dark:text-white">فاکتورهای فروش در ویژن</h4>
-                            <p class="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5">لیست زنده فاکتورهای ثبت‌شده برای این کد طرف‌حساب</p>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5">لیست زنده فاکتورهای ثبت‌شده برای کد طرف‌حساب {{ $currentProfile->buyer_code }}</p>
                         </div>
                         <div class="flex flex-wrap items-end gap-2.5">
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">از تاریخ</label>
-                                <input type="text" dir="ltr" wire:model.defer="fromDate" placeholder="1405/01/01" class="w-32 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100">
+                                <input type="text"
+                                       data-jdp-only-date
+                                       autocomplete="off"
+                                       dir="ltr"
+                                       value="{{ $fromDate }}"
+                                       wire:model.defer="fromDate"
+                                       @change="$wire.set('fromDate', $event.target.value, false)"
+                                       placeholder="1404/01/01"
+                                       class="w-36 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100 tabular-nums cursor-pointer focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">تا تاریخ</label>
-                                <input type="text" dir="ltr" wire:model.defer="toDate" placeholder="1405/12/29" class="w-32 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100">
+                                <input type="text"
+                                       data-jdp-only-date
+                                       autocomplete="off"
+                                       dir="ltr"
+                                       value="{{ $toDate }}"
+                                       wire:model.defer="toDate"
+                                       @change="$wire.set('toDate', $event.target.value, false)"
+                                       placeholder="1405/12/29"
+                                       class="w-36 rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-2 text-xs text-gray-900 dark:text-gray-100 tabular-nums cursor-pointer focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
                             </div>
                             <button type="button" wire:click="loadInvoices" wire:loading.attr="disabled"
-                                    class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-all active:scale-95">
-                                دریافت فاکتورها
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-all active:scale-95">
+                                <svg class="w-3.5 h-3.5 animate-spin" wire:loading wire:target="loadInvoices" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                                <span>دریافت فاکتورها</span>
                             </button>
                         </div>
                     </div>
 
+                    <div wire:loading wire:target="loadInvoices" class="py-10 flex items-center justify-center gap-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl border border-indigo-100 dark:border-indigo-500/20">
+                        <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        <span>در حال استعلام زنده فاکتورها از سرور ویژن...</span>
+                    </div>
+
+                    <div wire:loading.remove wire:target="loadInvoices">
                     @if($invoicesError)
                         <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 text-xs text-rose-700 dark:text-rose-200">
                             {{ $invoicesError }}
                         </div>
-                    @elseif(empty($invoiceRows))
+                    @elseif(!$invoicesLoaded)
                         <div class="py-10 text-center text-xs text-slate-600 dark:text-slate-300 bg-gray-50/60 dark:bg-gray-900/30 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700">
-                            هیچ فاکتوری در ویژن برای این بازه زمانی یافت نشد.
+                            برای دریافت فاکتورها، روی دکمه «دریافت فاکتورها» کلیک کنید.
+                        </div>
+                    @elseif(empty($invoiceRows))
+                        <div class="py-10 text-center text-xs text-slate-600 dark:text-slate-300 bg-gray-50/60 dark:bg-gray-900/30 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 space-y-1">
+                            <div class="font-bold text-gray-800 dark:text-gray-200">هیچ فاکتوری یافت نشد</div>
+                            <div>برای کد طرف‌حساب <strong class="tabular-nums">{{ $currentProfile->buyer_code }}</strong> در بازه <strong dir="ltr" class="tabular-nums">{{ $fromDate }}</strong> تا <strong dir="ltr" class="tabular-nums">{{ $toDate }}</strong> فاکتوری در ویژن ثبت نشده است.</div>
                         </div>
                     @else
                         <div class="overflow-x-auto rounded-2xl border border-gray-200/80 dark:border-gray-700/60">
@@ -509,8 +602,9 @@
                             </table>
                         </div>
                     @endif
+                    </div>
                 </div>
-            @endif
+            </div>
         @endif
     @endif
 </div>
