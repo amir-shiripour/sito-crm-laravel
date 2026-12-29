@@ -54,15 +54,34 @@ class ClientController extends Controller
             $query->onlyTrashed();
         }
 
+        $showVisionFeatures = class_exists(\Modules\Market\App\Support\VisionFeatureGate::class)
+            && \Modules\Market\App\Support\VisionFeatureGate::isActive()
+            && \Modules\Market\App\Support\VisionFeatureGate::hasCustomerSyncTables();
+        $visionSetting = $showVisionFeatures ? \Modules\Market\App\Support\VisionFeatureGate::getActiveSetting() : null;
+
         if ($request->filled('search')) {
             $searchTerm = $request->input('search');
-            $query->where(function ($q) use ($searchTerm) {
+            $query->where(function ($q) use ($searchTerm, $showVisionFeatures, $visionSetting) {
                 $q->where('full_name', 'like', "%{$searchTerm}%")
                     ->orWhere('username', 'like', "%{$searchTerm}%")
                     ->orWhere('email', 'like', "%{$searchTerm}%")
                     ->orWhere('phone', 'like', "%{$searchTerm}%")
                     ->orWhere('case_number', 'like', "%{$searchTerm}%")
                     ->orWhere('national_code', 'like', "%{$searchTerm}%");
+
+                if ($showVisionFeatures && $visionSetting) {
+                    $q->orWhere('vision_code', 'like', "%{$searchTerm}%");
+                    $matchingIds = \Modules\Market\Entities\VisionClientProfile::where('vendor_id', $visionSetting->vendor_id)
+                        ->where(function ($vq) use ($searchTerm) {
+                            $vq->where('shop_name', 'like', "%{$searchTerm}%")
+                                ->orWhere('buyer_code', 'like', "%{$searchTerm}%");
+                        })
+                        ->pluck('client_id')
+                        ->all();
+                    if (!empty($matchingIds)) {
+                        $q->orWhereIn('id', $matchingIds);
+                    }
+                }
             });
         }
 
@@ -72,6 +91,64 @@ class ClientController extends Controller
 
         if ($request->filled('status_id')) {
             $query->where('status_id', $request->input('status_id'));
+        }
+
+        if ($showVisionFeatures && $visionSetting) {
+            if ($request->filled('vision_visitor')) {
+                $visCode = (string) $request->input('vision_visitor');
+                $visClientIds = \Modules\Market\Entities\VisionClientProfile::where('vendor_id', $visionSetting->vendor_id)
+                    ->where(function ($vq) use ($visCode) {
+                        $vq->where('primary_visitor_code', $visCode)
+                            ->orWhereJsonContains('visitor_codes', $visCode);
+                    })
+                    ->pluck('client_id')
+                    ->all();
+                $query->whereIn('id', !empty($visClientIds) ? $visClientIds : [0]);
+            }
+
+            if ($request->filled('vision_route')) {
+                $masirCode = (string) $request->input('vision_route');
+                $routeClientIds = \Modules\Market\Entities\VisionClientProfile::where('vendor_id', $visionSetting->vendor_id)
+                    ->where(function ($vq) use ($masirCode) {
+                        $vq->where('primary_masir_code', $masirCode)
+                            ->orWhereJsonContains('masir_codes', $masirCode);
+                    })
+                    ->pluck('client_id')
+                    ->all();
+                $query->whereIn('id', !empty($routeClientIds) ? $routeClientIds : [0]);
+            }
+
+            if ($request->filled('vision_status')) {
+                $vStatus = (string) $request->input('vision_status');
+                $profileBase = \Modules\Market\Entities\VisionClientProfile::where('vendor_id', $visionSetting->vendor_id);
+
+                if ($vStatus === 'connected') {
+                    $ids = $profileBase->pluck('client_id')->unique()->all();
+                    $query->whereIn('id', !empty($ids) ? $ids : [0]);
+                } elseif ($vStatus === 'unconnected') {
+                    $ids = $profileBase->pluck('client_id')->unique()->all();
+                    if (!empty($ids)) {
+                        $query->whereNotIn('id', $ids);
+                    }
+                } elseif ($vStatus === 'returned_cheque') {
+                    $ids = $profileBase->where(function ($q) {
+                        $q->where('returned_cheque_count', '>', 0)
+                            ->orWhere('returned_cheque_amount', '>', 0);
+                    })->pluck('client_id')->unique()->all();
+                    $query->whereIn('id', !empty($ids) ? $ids : [0]);
+                } elseif ($vStatus === 'vip') {
+                    $ids = $profileBase->where('class_name', 'like', '%VIP%')->pluck('client_id')->unique()->all();
+                    $query->whereIn('id', !empty($ids) ? $ids : [0]);
+                } elseif ($vStatus === 'multi_account') {
+                    $ids = \Modules\Market\Entities\VisionClientProfile::where('vendor_id', $visionSetting->vendor_id)
+                        ->select('client_id')
+                        ->groupBy('client_id')
+                        ->havingRaw('COUNT(*) > 1')
+                        ->pluck('client_id')
+                        ->all();
+                    $query->whereIn('id', !empty($ids) ? $ids : [0]);
+                }
+            }
         }
 
         $sort = $request->input('sort', 'newest');
@@ -94,11 +171,50 @@ class ClientController extends Controller
         $clients = $query->paginate(12)
             ->appends($request->query());
 
+        $visionProfilesByClient = collect();
+        $visionVisitorsList = collect();
+        $visionVisitorsMap = collect();
+        $visionRoutesList = collect();
+
+        if ($showVisionFeatures && $visionSetting) {
+            $pageClientIds = $clients->pluck('id')->all();
+            if (!empty($pageClientIds)) {
+                $visionProfilesByClient = \Modules\Market\Entities\VisionClientProfile::where('vendor_id', $visionSetting->vendor_id)
+                    ->whereIn('client_id', $pageClientIds)
+                    ->orderByDesc('is_primary')
+                    ->orderBy('id')
+                    ->get()
+                    ->groupBy('client_id');
+            }
+
+            $visionVisitorsList = \Modules\Market\Entities\VisionVisitor::where('vendor_id', $visionSetting->vendor_id)
+                ->with('crmUser')
+                ->orderByRaw('CAST(visitor_code AS UNSIGNED) ASC')
+                ->get();
+            $visionVisitorsMap = $visionVisitorsList->keyBy('visitor_code');
+
+            $visionRoutesList = \Modules\Market\Entities\VisionRoute::where('vendor_id', $visionSetting->vendor_id)
+                ->orderBy('name')
+                ->get()
+                ->unique('masir_code')
+                ->values();
+        }
+
         $users = User::all();
         $statuses = ClientStatus::all();
         $isBookingQueueEnabled = $this->isBookingQueueEnabled();
 
-        return view('clients::user.clients.index', compact('clients', 'users', 'statuses', 'isBookingQueueEnabled'));
+        return view('clients::user.clients.index', compact(
+            'clients',
+            'users',
+            'statuses',
+            'isBookingQueueEnabled',
+            'showVisionFeatures',
+            'visionProfilesByClient',
+            'visionVisitorsList',
+            'visionVisitorsMap',
+            'visionRoutesList'
+        ));
     }
 
     public function create()

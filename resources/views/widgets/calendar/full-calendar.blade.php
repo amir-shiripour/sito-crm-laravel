@@ -1914,7 +1914,7 @@
                         {{-- ج) نوع ارسال و محتوای پیامک --}}
                         <div class="space-y-3 pt-2 border-t border-indigo-200/50 dark:border-indigo-500/20">
                             <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-gray-800/90 p-1 rounded-xl border border-gray-200 dark:border-gray-700">
-                                <button type="button" @click="eventForm.sms_config.mode = 'text'" :class="eventForm.sms_config.mode === 'text' ? 'bg-indigo-600 text-white dark:bg-indigo-500/20 dark:text-indigo-300 dark:border dark:border-indigo-500/40 shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-gray-700'" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer">ارسال متنی عادی</button>
+                                <button type="button" @click="eventForm.sms_config.mode = 'text'; if (!(eventForm.sms_config.message || '').trim()) eventForm.sms_config.message = defaultSmsMessage" :class="eventForm.sms_config.mode === 'text' ? 'bg-indigo-600 text-white dark:bg-indigo-500/20 dark:text-indigo-300 dark:border dark:border-indigo-500/40 shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-gray-700'" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer">ارسال متنی عادی</button>
                                 <button type="button" @click="eventForm.sms_config.mode = 'pattern'" :class="eventForm.sms_config.mode === 'pattern' ? 'bg-indigo-600 text-white dark:bg-indigo-500/20 dark:text-indigo-300 dark:border dark:border-indigo-500/40 shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-gray-700'" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer">ارسال پترنی (Pattern)</button>
                                 <button type="button" @click="eventForm.sms_config.mode = 'template'" :class="eventForm.sms_config.mode === 'template' ? 'bg-indigo-600 text-white dark:bg-indigo-500/20 dark:text-indigo-300 dark:border dark:border-indigo-500/40 shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-gray-700'" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer">الگوهای آماده</button>
                             </div>
@@ -2274,9 +2274,11 @@ function fullCalendarManager() {
                 template_id: '',
                 pattern_key: '',
                 params: [{ type: 'token', value: 'event_title' }],
-                message: ''
+                message: '{recipient_name} عزیز،\nرویداد {event_title} برای تاریخ {event_date_fa} در تقویم شما ثبت شده است.'
             }
         },
+
+        defaultSmsMessage: '{recipient_name} عزیز،\nرویداد {event_title} برای تاریخ {event_date_fa} در تقویم شما ثبت شده است.',
 
         defaultSmsConfig() {
             return {
@@ -2295,7 +2297,7 @@ function fullCalendarManager() {
                 template_id: '',
                 pattern_key: '',
                 params: [{ type: 'token', value: 'event_title' }],
-                message: ''
+                message: this.defaultSmsMessage
             };
         },
 
@@ -2305,6 +2307,8 @@ function fullCalendarManager() {
                 return def;
             }
             const rec = cfg.recipients || {};
+            const mode = cfg.mode || 'text';
+            const savedMessage = typeof cfg.message === 'string' ? cfg.message : '';
             return {
                 enabled: !!cfg.enabled,
                 all_day_send_time: cfg.all_day_send_time || '09:00',
@@ -2323,13 +2327,15 @@ function fullCalendarManager() {
                     client_status_ids: Array.isArray(rec.client_status_ids) ? rec.client_status_ids.map(Number) : [],
                     custom_phones: Array.isArray(rec.custom_phones) ? [...rec.custom_phones] : []
                 },
-                mode: cfg.mode || 'text',
+                mode,
                 template_id: cfg.template_id || '',
                 pattern_key: cfg.pattern_key || '',
                 params: Array.isArray(cfg.params) && cfg.params.length > 0
                     ? cfg.params.map(p => (typeof p === 'object' ? { type: p.type || 'token', value: p.value || '' } : { type: 'token', value: String(p) }))
                     : def.params,
-                message: cfg.message || ''
+                message: savedMessage.trim() !== ''
+                    ? savedMessage
+                    : (mode === 'text' ? def.message : '')
             };
         },
 

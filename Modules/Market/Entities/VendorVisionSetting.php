@@ -32,6 +32,13 @@ class VendorVisionSetting extends Model
         'cached_metadata',
         'auto_sync_stock',
         'auto_dispatch_order',
+        'auto_sync_customers',
+        'auto_push_new_client',
+        'auto_update_client_in_vision',
+        'sync_all_visitors',
+        'selected_visitors',
+        'visitor_scan_max_code',
+        'visitor_extra_codes',
         'last_sync_at',
         'last_sync_status',
         'last_error_message',
@@ -41,6 +48,12 @@ class VendorVisionSetting extends Model
         'is_active' => 'boolean',
         'auto_sync_stock' => 'boolean',
         'auto_dispatch_order' => 'boolean',
+        'auto_sync_customers' => 'boolean',
+        'auto_push_new_client' => 'boolean',
+        'auto_update_client_in_vision' => 'boolean',
+        'sync_all_visitors' => 'boolean',
+        'selected_visitors' => 'array',
+        'visitor_scan_max_code' => 'integer',
         'ws_password' => 'encrypted',
         'admin_pass' => 'encrypted',
         'selected_groups' => 'array',
@@ -49,6 +62,21 @@ class VendorVisionSetting extends Model
         'cached_metadata' => 'array',
         'last_sync_at' => 'datetime',
     ];
+
+    public function visionVisitors()
+    {
+        return $this->hasMany(VisionVisitor::class, 'vendor_id', 'vendor_id');
+    }
+
+    public function visionRoutes()
+    {
+        return $this->hasMany(VisionRoute::class, 'vendor_id', 'vendor_id');
+    }
+
+    public function visionSyncRuns()
+    {
+        return $this->hasMany(VisionSyncRun::class, 'vendor_id', 'vendor_id');
+    }
 
     public function vendor()
     {

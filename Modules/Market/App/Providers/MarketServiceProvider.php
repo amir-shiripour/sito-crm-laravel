@@ -110,6 +110,10 @@ class MarketServiceProvider extends ServiceProvider
         Livewire::component('market::user.order-form', OrderForm::class);
         Livewire::component('market::client.interactions-manager', InteractionsManager::class);
         Livewire::component('market::vendor.vision-erp-settings', \Modules\Market\App\Livewire\Vendor\VisionErpSettings::class);
+        Livewire::component('market::client.vision-profile-panel', \Modules\Market\App\Livewire\Client\VisionClientProfilePanel::class);
+
+        // Register conditional Vision auto-update listeners without touching Clients module core observer
+        $this->registerVisionClientListeners();
 
         // 💡 ثبت کامپوننت بلید فاکتور مرتبط و فیش واریز
         Blade::component('market::components.related-invoice', 'market-related-invoice');
@@ -160,7 +164,9 @@ class MarketServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([
+            \Modules\Market\App\Console\SyncVisionCustomersCommand::class,
+        ]);
     }
 
     /**
@@ -168,10 +174,68 @@ class MarketServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->app->booted(function () {
+            if (\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+                $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
+                $schedule->command('vision:sync-customers')
+                    ->dailyAt('03:30')
+                    ->withoutOverlapping();
+            }
+        });
+    }
+
+    /**
+     * Conditionally hook into Client & ClientAddress updates ONLY when Market + Vision
+     * AND the vendor's `auto_update_client_in_vision` toggle are all enabled.
+     */
+    protected function registerVisionClientListeners(): void
+    {
+        if (!class_exists(\Modules\Clients\Entities\Client::class)) {
+            return;
+        }
+
+        \Modules\Clients\Entities\Client::updated(function ($client) {
+            if (\Modules\Market\App\Services\Vision\VisionCustomerSyncService::$isSyncingInbound) {
+                return;
+            }
+            if (!$client->wasChanged(['full_name', 'phone', 'national_code', 'notes'])) {
+                return;
+            }
+            if (empty($client->vision_code)) {
+                return;
+            }
+            if (!\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+                return;
+            }
+            $setting = \Modules\Market\App\Support\VisionFeatureGate::getActiveSetting();
+            if (!$setting || !$setting->auto_update_client_in_vision) {
+                return;
+            }
+            \Modules\Market\App\Jobs\PushClientToVisionJob::dispatch($client->id, $setting->vendor_id, 'update');
+        });
+
+        if (class_exists(\Modules\Clients\Entities\ClientAddress::class)) {
+            \Modules\Clients\Entities\ClientAddress::saved(function ($address) {
+                if (\Modules\Market\App\Services\Vision\VisionCustomerSyncService::$isSyncingInbound) {
+                    return;
+                }
+                if (!$address->is_default || !$address->client_id) {
+                    return;
+                }
+                if (!\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+                    return;
+                }
+                $setting = \Modules\Market\App\Support\VisionFeatureGate::getActiveSetting();
+                if (!$setting || !$setting->auto_update_client_in_vision) {
+                    return;
+                }
+                $client = \Modules\Clients\Entities\Client::find($address->client_id);
+                if (!$client || empty($client->vision_code)) {
+                    return;
+                }
+                \Modules\Market\App\Jobs\PushClientToVisionJob::dispatch($client->id, $setting->vendor_id, 'update');
+            });
+        }
     }
 
     /**

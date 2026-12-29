@@ -42,6 +42,8 @@
                         || (\Nwidart\Modules\Facades\Module::has('Properties') && \Nwidart\Modules\Facades\Module::isEnabled('Properties'));
     $showFieldServiceTab = ($fieldServiceModule && $fieldServiceModule->installed && $fieldServiceModule->active)
                         || (\Nwidart\Modules\Facades\Module::has('FieldService') && \Nwidart\Modules\Facades\Module::isEnabled('FieldService'));
+    $showVisionTab       = class_exists(\Modules\Market\App\Support\VisionFeatureGate::class)
+                        && \Modules\Market\App\Support\VisionFeatureGate::isActive();
 
     $clientBuildings = collect();
     $clientVendorPartner = null;
@@ -161,6 +163,7 @@
             if ({{ !empty($isClientScheduleEnabled) ? 'true' : 'false' }}) validTabs.push('schedule');
             if (this.showWorkflowTab) validTabs.push('workflows');
             if ({{ $showFieldServiceTab ? 'true' : 'false' }}) validTabs.push('fieldservice');
+            if ({{ $showVisionTab ? 'true' : 'false' }}) validTabs.push('vision');
             if (validTabs.includes(hash)) {
                 this.activeTab = hash;
             } else if (defaultTab !== 'general') {
@@ -513,6 +516,18 @@
                               class="inline-flex items-center justify-center min-w-5.5 h-5 px-1.5 rounded-full text-[10px] font-black">
                             {{ isset($clientWalletTransactionsCount) ? $faNum($clientWalletTransactionsCount) : '۰' }}
                         </span>
+                    </button>
+                @endif
+
+                @if($showVisionTab)
+                    {{-- Tab: Vision ERP --}}
+                    <button @click="setTab('vision')"
+                            :class="activeTab === 'vision' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/50'"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 active:scale-95">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        ویژن ERP
                     </button>
                 @endif
 
@@ -2999,6 +3014,15 @@
                         'clientBuildings' => $clientBuildings,
                         'clientVendorPartner' => $clientVendorPartner,
                     ])
+                </div>
+            @endif
+
+            @if($showVisionTab)
+                {{-- ================= Vision ERP Tab (Market Module + Vision Active) ================= --}}
+                <div x-show="activeTab === 'vision'" x-cloak
+                     x-transition:enter="transition ease-out duration-200"
+                     x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+                    @livewire('market::client.vision-profile-panel', ['clientId' => $client->id], key('vision-profile-' . $client->id))
                 </div>
             @endif
         </div>
