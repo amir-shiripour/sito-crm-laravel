@@ -163,12 +163,8 @@ class VisionSoapClient
             ];
         }
 
-        $xml = simplexml_load_string($response->body());
-        $xml->registerXPathNamespace('soap', 'http://schemas.xmlsoap.org/soap/envelope/');
-        $xml->registerXPathNamespace('ns', 'http://tempuri.org/');
-        $resultNodes = $xml->xpath('//ns:LoginResult');
-
-        if (empty($resultNodes)) {
+        $rawResult = $this->extractSoapResult($response->body(), 'Login');
+        if ($rawResult === null) {
             return [
                 'success' => false,
                 'token' => null,
@@ -177,7 +173,6 @@ class VisionSoapClient
             ];
         }
 
-        $rawResult = (string) $resultNodes[0];
         $decoded = json_decode($rawResult, true);
 
         return $this->processLoginResult($decoded ?: ['raw' => $rawResult]);
@@ -347,12 +342,8 @@ class VisionSoapClient
             ];
         }
 
-        $xml = simplexml_load_string($response->body());
-        $xml->registerXPathNamespace('soap', 'http://schemas.xmlsoap.org/soap/envelope/');
-        $xml->registerXPathNamespace('ns', 'http://tempuri.org/');
-        $resultNodes = $xml->xpath('//ns:' . $actionName . 'Result');
-
-        if (empty($resultNodes)) {
+        $rawResult = $this->extractSoapResult($response->body(), $actionName);
+        if ($rawResult === null) {
             return [
                 'success' => false,
                 'data' => null,
@@ -360,14 +351,46 @@ class VisionSoapClient
             ];
         }
 
-        $rawResult = (string) $resultNodes[0];
         $decoded = json_decode($rawResult, true);
 
         return [
             'success' => true,
-            'data' => $decoded ?? $rawResult,
+            'data' => $decoded !== null ? $decoded : $rawResult,
             'message' => 'عملیات با موفقیت انجام شد.',
         ];
+    }
+
+    /**
+     * Safely extract SOAP {Action}Result text, stripping invalid XML control characters
+     * and falling back to regex parsing when Vision ERP returns malformed XML entities.
+     */
+    protected function extractSoapResult(string $body, string $actionName): ?string
+    {
+        $cleanBody = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $body) ?? $body;
+
+        $prevUseErrors = libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($cleanBody);
+        if ($xml !== false) {
+            $xml->registerXPathNamespace('soap', 'http://schemas.xmlsoap.org/soap/envelope/');
+            $xml->registerXPathNamespace('ns', 'http://tempuri.org/');
+            $resultNodes = $xml->xpath('//ns:' . $actionName . 'Result');
+            libxml_clear_errors();
+            libxml_use_internal_errors($prevUseErrors);
+
+            if (!empty($resultNodes)) {
+                return (string) $resultNodes[0];
+            }
+        } else {
+            libxml_clear_errors();
+            libxml_use_internal_errors($prevUseErrors);
+        }
+
+        $pattern = '/<' . preg_quote($actionName, '/') . 'Result[^>]*>(.*?)<\/' . preg_quote($actionName, '/') . 'Result>/s';
+        if (preg_match($pattern, $cleanBody, $matches)) {
+            return html_entity_decode($matches[1], ENT_QUOTES | ENT_XML1, 'UTF-8');
+        }
+
+        return null;
     }
 
     /**

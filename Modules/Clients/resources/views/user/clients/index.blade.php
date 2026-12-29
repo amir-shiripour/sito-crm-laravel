@@ -25,7 +25,8 @@
     $clientCallsModule = \App\Models\Module::where('slug', 'clientcalls')->first();
     $followUpsModule   = \App\Models\Module::where('slug', 'followups')->first();
 
-    $activeFiltersCount = count(array_filter(request()->only(['search', 'created_by', 'status_id', 'sort']), fn($v) => !empty($v) && $v !== 'newest'));
+    $showVisionFeatures = $showVisionFeatures ?? false;
+    $activeFiltersCount = count(array_filter(request()->only(['search', 'created_by', 'status_id', 'sort', 'vision_visitor', 'vision_route', 'vision_status']), fn($v) => !empty($v) && $v !== 'newest'));
 @endphp
 
 @section('content')
@@ -259,6 +260,49 @@
                         </div>
                     </div>
 
+                    @if($showVisionFeatures)
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 mt-4 border-t border-gray-100 dark:border-gray-700/60">
+                            <div>
+                                <label for="vision_visitor" class="block text-xs font-bold text-indigo-700 dark:text-indigo-300 mb-1.5">ویزیتور ویژن ERP</label>
+                                <select name="vision_visitor" id="vision_visitor"
+                                        class="w-full px-3.5 py-2 rounded-xl border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:text-gray-100">
+                                    <option value="">همه ویزیتورها</option>
+                                    @foreach($visionVisitorsList ?? [] as $vis)
+                                        <option value="{{ $vis->visitor_code }}" @selected((string)request('vision_visitor') === (string)$vis->visitor_code)>
+                                            {{ $vis->display_name }} — {{ number_format($vis->buyer_count) }} مشتری
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="vision_route" class="block text-xs font-bold text-indigo-700 dark:text-indigo-300 mb-1.5">مسیر فروش ویژن</label>
+                                <select name="vision_route" id="vision_route"
+                                        class="w-full px-3.5 py-2 rounded-xl border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:text-gray-100">
+                                    <option value="">همه مسیرها</option>
+                                    @foreach($visionRoutesList ?? [] as $rt)
+                                        <option value="{{ $rt->masir_code }}" @selected((string)request('vision_route') === (string)$rt->masir_code)>
+                                            {{ $rt->name ?: "مسیر {$rt->masir_code}" }} (کد {{ $rt->masir_code }})
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="vision_status" class="block text-xs font-bold text-indigo-700 dark:text-indigo-300 mb-1.5">وضعیت اتصال ویژن</label>
+                                <select name="vision_status" id="vision_status"
+                                        class="w-full px-3.5 py-2 rounded-xl border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:text-gray-100">
+                                    <option value="">همه مشتریان</option>
+                                    <option value="connected" @selected(request('vision_status') === 'connected')>متصل به ویژن</option>
+                                    <option value="unconnected" @selected(request('vision_status') === 'unconnected')>نامتصل</option>
+                                    <option value="returned_cheque" @selected(request('vision_status') === 'returned_cheque')>دارای چک برگشتی</option>
+                                    <option value="vip" @selected(request('vision_status') === 'vip')>مشتریان VIP</option>
+                                    <option value="multi_account" @selected(request('vision_status') === 'multi_account')>چندحسابی / چندشعبه‌ای</option>
+                                </select>
+                            </div>
+                        </div>
+                    @endif
+
                     <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-700 mt-4">
                         <button type="submit" class="inline-flex items-center justify-center gap-2 px-6 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all shadow-sm active:scale-95">
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" /></svg>
@@ -359,6 +403,40 @@
                                         <span class="text-xs text-gray-400 dir-ltr text-right truncate">
                                             {{ $client->username ? '@' . $client->username : '' }}
                                         </span>
+                                        @if($showVisionFeatures)
+                                            @php
+                                                $vProfiles = ($visionProfilesByClient ?? collect())->get($client->id, collect());
+                                                $vPrimary = $vProfiles->first();
+                                                $vVisitor = $vPrimary ? ($visionVisitorsMap ?? collect())->get($vPrimary->primary_visitor_code) : null;
+                                            @endphp
+                                            @if($vPrimary)
+                                                <div class="flex flex-wrap items-center gap-1 mt-1">
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+                                                        ویزیتور: {{ $vVisitor ? $vVisitor->display_name : ('کد ' . ($vPrimary->primary_visitor_code ?: 'نامشخص')) }}
+                                                    </span>
+                                                    @if($vPrimary->shop_name)
+                                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-700 dark:bg-slate-700/60 dark:text-slate-200">
+                                                            {{ $vPrimary->shop_name }}
+                                                        </span>
+                                                    @endif
+                                                    @if($vPrimary->isVip())
+                                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                                            VIP
+                                                        </span>
+                                                    @endif
+                                                    @if($vPrimary->hasReturnedCheque())
+                                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">
+                                                            چک برگشتی
+                                                        </span>
+                                                    @endif
+                                                    @if($vProfiles->count() > 1)
+                                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">
+                                                            {{ $vProfiles->count() }} حساب ویژن
+                                                        </span>
+                                                    @endif
+                                                </div>
+                                            @endif
+                                        @endif
                                     </div>
                                 </div>
                             </td>

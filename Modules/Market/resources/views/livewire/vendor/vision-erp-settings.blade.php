@@ -141,6 +141,36 @@
                             </span>
                         </div>
                     </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_sync_customers" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">همگام‌سازی خودکار روزانه مشتریان از ویژن</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                دریافت روزانه مشتریان، مسیرهای فروش، مانده حساب و چک‌های برگشتی از همه ویزیتورهای فعال در پس‌زمینه.
+                            </span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_push_new_client" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">ثبت خودکار مشتری جدید در ویژن (هنگام سفارش)</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                اگر مشتری فاقد کد طرف‌حساب ویژن بود، پیش از ثبت فاکتور به صورت خودکار در ویژن تعریف شود. در صورت خاموش بودن، با دکمه دستی در پروفایل مشتری انجام می‌شود.
+                            </span>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/60 transition-colors md:col-span-2">
+                        <input type="checkbox" wire:model.defer="auto_update_client_in_vision" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">بروزرسانی خودکار اطلاعات و لوکیشن مشتری در ویژن</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5 leading-relaxed">
+                                با تغییر نام، شماره تماس، کد ملی یا آدرس/مختصات GPS در CRM یا پنل مشتری، اطلاعات به صورت خودکار به ویژن ارسال شود. در صورت خاموش بودن، دکمه دستی در تب «ویژن ERP» پروفایل مشتری فعال است.
+                            </span>
+                        </div>
+                    </label>
                 </div>
             </div>
 
@@ -772,6 +802,235 @@
                 </div>
             </div>
 
+        </div>
+    </div>
+
+    {{-- ========================================================================= --}}
+    {{-- بخش ۴: همگام‌سازی جامع مشتریان و مدیریت ویزیتورها --}}
+    {{-- ========================================================================= --}}
+    <div class="{{ $cardClass }}" @if($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning()) wire:poll.3s="pollCustomerSync" @endif>
+        <div class="{{ $headerClass }}">
+            <div class="flex items-center gap-3">
+                <span class="flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </span>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="text-sm font-bold text-gray-900 dark:text-white">همگام‌سازی جامع مشتریان، ویزیتورها و مسیرهای فروش</h3>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+                            بخش ۴: همه ویزیتورها
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                        شناسایی تمام ویزیتورهای فعال، نام‌گذاری فارسی هر ویزیتور و همگام‌سازی شماره‌محور مشتریان بدون ایجاد تداخل با ورود OTP پنل
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="button" wire:click="discoverVisitorsNow" wire:loading.attr="disabled"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
+                    <svg class="w-4 h-4 animate-spin" wire:loading wire:target="discoverVisitorsNow" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                    <svg class="w-4 h-4" wire:loading.remove wire:target="discoverVisitorsNow" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <span wire:loading.remove wire:target="discoverVisitorsNow">شناسایی همه ویزیتورها</span>
+                    <span wire:loading wire:target="discoverVisitorsNow">در حال اسکن کد ویزیتورها...</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="p-6 space-y-6">
+            {{-- پیام وضعیت عملیات مشتریان --}}
+            @if($customerSyncMessage)
+                <div class="p-4 rounded-xl text-xs flex items-start gap-2.5 {{ $customerSyncSuccess ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-200' : 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 text-rose-800 dark:text-rose-200' }}">
+                    <svg class="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        @if($customerSyncSuccess)
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                        @else
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        @endif
+                    </svg>
+                    <span class="leading-relaxed">{{ $customerSyncMessage }}</span>
+                </div>
+            @endif
+
+            {{-- تنظیمات اسکن و محدوده همگام‌سازی --}}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="{{ $labelClass }}">حداکثر کد ویزیتور برای اسکن خودکار</label>
+                    <input type="number" min="1" max="500" wire:model.defer="visitor_scan_max_code" class="{{ $inputClass }}">
+                    <span class="text-[11px] text-slate-600 dark:text-slate-300 mt-1 block">پیش‌فرض: ۱ تا ۱۰۰ (قابل افزایش تا ۵۰۰)</span>
+                </div>
+
+                <div>
+                    <label class="{{ $labelClass }}">کدهای ویزیتور اضافی (اختیاری)</label>
+                    <input type="text" dir="ltr" wire:model.defer="visitor_extra_codes" placeholder="مثال: 105, 200" class="{{ $inputClass }}">
+                    <span class="text-[11px] text-slate-600 dark:text-slate-300 mt-1 block">با ویرگول جدا کنید (برای کدهای بالاتر از محدوده اسکن)</span>
+                </div>
+
+                <div class="flex flex-col justify-center">
+                    <label class="flex items-start gap-3 p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/60 dark:bg-gray-900/30 cursor-pointer">
+                        <input type="checkbox" wire:model.live="sync_all_visitors" class="{{ $checkboxClass }} mt-0.5">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-white block">همگام‌سازی همه ویزیتورها</span>
+                            <span class="text-[11px] text-slate-600 dark:text-slate-300 block mt-0.5">در صورت خاموش کردن، فقط ویزیتورهای تیک‌خورده زیر سینک می‌شوند.</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            {{-- نوار پیشرفت زنده آخرین اجرای همگام‌سازی --}}
+            @if($latestCustomerSyncRun)
+                <div class="p-4 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-gray-900 dark:text-white">وضعیت همگام‌سازی مشتریان:</span>
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold
+                                {{ $latestCustomerSyncRun->status === 'completed' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' :
+                                   ($latestCustomerSyncRun->status === 'failed' ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300' :
+                                   'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300') }}">
+                                {{ match($latestCustomerSyncRun->status) {
+                                    'queued' => 'در صف اجرا',
+                                    'running' => 'در حال اجرا...',
+                                    'completed' => 'تکمیل شده',
+                                    'failed' => 'ناموفق',
+                                    default => $latestCustomerSyncRun->status,
+                                } }}
+                            </span>
+                            @if($latestCustomerSyncRun->current_visitor_code)
+                                <span class="text-slate-600 dark:text-slate-300">در حال دریافت ویزیتور کد {{ $latestCustomerSyncRun->current_visitor_code }}</span>
+                            @endif
+                        </div>
+                        <span class="font-bold text-indigo-700 dark:text-indigo-300">{{ $latestCustomerSyncRun->progress_percent }}%</span>
+                    </div>
+
+                    <div class="w-full h-2.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                        <div class="h-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-500" style="width: {{ max(0, min(100, (int)$latestCustomerSyncRun->progress_percent)) }}%"></div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px]">
+                        <div class="p-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200/70 dark:border-gray-700">
+                            <span class="text-slate-600 dark:text-slate-300 block">ویزیتورها</span>
+                            <span class="font-bold text-gray-900 dark:text-white">{{ $latestCustomerSyncRun->processed_visitors }} / {{ $latestCustomerSyncRun->total_visitors }}</span>
+                        </div>
+                        <div class="p-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200/70 dark:border-gray-700">
+                            <span class="text-slate-600 dark:text-slate-300 block">کل رکوردها</span>
+                            <span class="font-bold text-gray-900 dark:text-white">{{ number_format($latestCustomerSyncRun->total_records) }}</span>
+                        </div>
+                        <div class="p-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200/70 dark:border-gray-700">
+                            <span class="text-slate-600 dark:text-slate-300 block">مشتری جدید</span>
+                            <span class="font-bold text-emerald-700 dark:text-emerald-300">{{ number_format($latestCustomerSyncRun->created_count) }}</span>
+                        </div>
+                        <div class="p-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200/70 dark:border-gray-700">
+                            <span class="text-slate-600 dark:text-slate-300 block">بروزرسانی</span>
+                            <span class="font-bold text-indigo-700 dark:text-indigo-300">{{ number_format($latestCustomerSyncRun->updated_count) }}</span>
+                        </div>
+                        <div class="p-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200/70 dark:border-gray-700">
+                            <span class="text-slate-600 dark:text-slate-300 block">تطبیق شماره‌محور</span>
+                            <span class="font-bold text-amber-700 dark:text-amber-300">{{ number_format($latestCustomerSyncRun->matched_count) }}</span>
+                        </div>
+                        <div class="p-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200/70 dark:border-gray-700">
+                            <span class="text-slate-600 dark:text-slate-300 block">شماره مشترک (چندشعبه‌ای)</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-200">{{ number_format($latestCustomerSyncRun->shared_phone_count) }}</span>
+                        </div>
+                    </div>
+
+                    @if($latestCustomerSyncRun->error_message)
+                        <p class="text-[11px] text-rose-700 dark:text-rose-300">{{ $latestCustomerSyncRun->error_message }}</p>
+                    @endif
+                </div>
+            @endif
+
+            {{-- جدول مدیریت و نام‌گذاری ویزیتورها --}}
+            @if(isset($visionVisitors) && $visionVisitors->isNotEmpty())
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="text-xs font-bold text-gray-900 dark:text-white">
+                            لیست ویزیتورهای شناسایی‌شده ({{ $visionVisitors->count() }} ویزیتور — مجموع {{ number_format($visionVisitors->sum('buyer_count')) }} انتساب مشتری)
+                        </h4>
+                        <button type="button" wire:click="saveVisitorLabels" wire:loading.attr="disabled"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                            ذخیره نام‌ها و نگاشت ویزیتورها
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
+                        <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-xs">
+                            <thead class="bg-gray-50 dark:bg-gray-900/50">
+                                <tr>
+                                    @if(!$sync_all_visitors)
+                                        <th class="px-3 py-2.5 text-center font-bold text-slate-700 dark:text-slate-200 w-12">انتخاب</th>
+                                    @endif
+                                    <th class="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-slate-200">کد ویزیتور</th>
+                                    <th class="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-slate-200">تعداد مشتری</th>
+                                    <th class="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-slate-200">نام نمایشی ویزیتور (در CRM)</th>
+                                    <th class="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-slate-200">اتصال اختیاری به کاربر CRM</th>
+                                    <th class="px-3 py-2.5 text-right font-bold text-slate-700 dark:text-slate-200">آخرین سینک</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 dark:divide-gray-700/60 bg-white dark:bg-gray-800">
+                                @foreach($visionVisitors as $vis)
+                                    <tr class="hover:bg-gray-50/70 dark:hover:bg-gray-900/30 transition-colors">
+                                        @if(!$sync_all_visitors)
+                                            <td class="px-3 py-2 text-center">
+                                                <input type="checkbox"
+                                                       wire:click="toggleVisitorSelection('{{ $vis->visitor_code }}')"
+                                                       @checked(in_array((string)$vis->visitor_code, array_map('strval', $selected_visitors), true))
+                                                       class="{{ $checkboxClass }}">
+                                            </td>
+                                        @endif
+                                        <td class="px-3 py-2 font-bold text-indigo-700 dark:text-indigo-300">
+                                            {{ $vis->visitor_code }}
+                                        </td>
+                                        <td class="px-3 py-2 text-slate-700 dark:text-slate-200">
+                                            {{ number_format($vis->buyer_count) }}
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <input type="text"
+                                                   wire:model.defer="visitorNames.{{ $vis->visitor_code }}"
+                                                   placeholder="{{ $vis->auto_label ?: 'مثلاً: نام ویزیتور / منطقه' }}"
+                                                   class="w-full rounded-lg border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-3 py-1.5 text-xs text-gray-900 dark:text-gray-100 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30">
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <select wire:model.defer="visitorCrmUsers.{{ $vis->visitor_code }}"
+                                                    class="w-full rounded-lg border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-2.5 py-1.5 text-xs text-gray-900 dark:text-gray-100 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30">
+                                                <option value="">بدون اتصال</option>
+                                                @foreach($crmUsers ?? [] as $u)
+                                                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td class="px-3 py-2 text-slate-600 dark:text-slate-300">
+                                            {{ $vis->last_synced_at ? $vis->last_synced_at->format('Y/m/d H:i') : 'هنوز سینک نشده' }}
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @else
+                <div class="p-4 rounded-xl bg-gray-50 dark:bg-gray-900/40 border border-dashed border-gray-300 dark:border-gray-700 text-xs text-slate-600 dark:text-slate-300 text-center">
+                    هنوز ویزیتوری شناسایی نشده است. روی دکمه <strong>«شناسایی همه ویزیتورها»</strong> کلیک کنید تا تمام ویزیتورهای فعال وب‌سرویس لیست شوند.
+                </div>
+            @endif
+
+            {{-- دکمه شروع همگام‌سازی کامل --}}
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
+                <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    مشتریان بر اساس شماره موبایل نرمال‌شده (هم‌منطق با ورود OTP پنل) تطبیق داده می‌شوند. اگر یک شماره موبایل چند حساب/شعبه در ویژن داشته باشد، همه آن‌ها زیر یک مشتری ذخیره می‌شوند.
+                </p>
+
+                <button type="button" wire:click="startCustomerSync" wire:loading.attr="disabled"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all">
+                    <svg class="w-4 h-4 animate-spin" wire:loading wire:target="startCustomerSync" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                    <svg class="w-4 h-4" wire:loading.remove wire:target="startCustomerSync" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span wire:loading.remove wire:target="startCustomerSync">شروع همگام‌سازی مشتریان و مسیرها</span>
+                    <span wire:loading wire:target="startCustomerSync">در حال آغاز همگام‌سازی...</span>
+                </button>
+            </div>
         </div>
     </div>
 </div>

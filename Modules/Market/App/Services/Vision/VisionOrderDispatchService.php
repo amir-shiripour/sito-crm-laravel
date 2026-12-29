@@ -63,10 +63,30 @@ class VisionOrderDispatchService
                 ];
             }
 
-            // Customer Code: customer's vision_code or fallback to general default_customer_code
-            $customerCode = $order->client?->vision_code ?: $setting->default_customer_code;
+            // Customer Code: customer's vision_code, optionally auto-pushed if enabled, or fallback to default_customer_code
+            $customerCode = $order->client?->vision_code;
+            if (empty($customerCode) && $order->client && $setting->auto_push_new_client) {
+                try {
+                    $customerSync = new VisionCustomerSyncService($setting, $client);
+                    $pushRes = $customerSync->pushClientToVision($order->client);
+                    if (!empty($pushRes['success']) && !empty($pushRes['buyer_code'])) {
+                        $customerCode = $pushRes['buyer_code'];
+                    } else {
+                        Log::warning('Vision auto-push new client fell back to default customer code: ' . ($pushRes['message'] ?? ''), [
+                            'order_id' => $order->id,
+                            'client_id' => $order->client_id,
+                            'vendor_id' => $setting->vendor_id,
+                        ]);
+                    }
+                } catch (\Throwable $pushEx) {
+                    Log::warning('Vision auto-push new client exception: ' . $pushEx->getMessage(), [
+                        'order_id' => $order->id,
+                        'client_id' => $order->client_id,
+                    ]);
+                }
+            }
             if (empty($customerCode)) {
-                $customerCode = '1'; // Ultimate fallback
+                $customerCode = $setting->default_customer_code ?: '1';
             }
 
             // Visitor & Warehouse codes

@@ -2,14 +2,20 @@
 
 namespace Modules\Market\App\Livewire\Vendor;
 
+use App\Models\User;
 use Exception;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Modules\Market\App\Jobs\SyncVendorVisionCustomersJob;
 use Modules\Market\App\Services\Vision\VisionCatalogSyncService;
+use Modules\Market\App\Services\Vision\VisionCustomerSyncService;
 use Modules\Market\App\Services\Vision\VisionSoapClient;
 use Modules\Market\App\Services\Vision\VisionStockSyncService;
+use Modules\Market\App\Support\VisionFeatureGate;
 use Modules\Market\Entities\Vendor;
 use Modules\Market\Entities\VendorVisionSetting;
+use Modules\Market\Entities\VisionSyncRun;
+use Modules\Market\Entities\VisionVisitor;
 use Modules\Market\Entities\Warehouse;
 
 class VisionErpSettings extends Component
@@ -28,6 +34,18 @@ class VisionErpSettings extends Component
     public string $default_customer_code = '';
     public bool $auto_sync_stock = false;
     public bool $auto_dispatch_order = false;
+    public bool $auto_sync_customers = false;
+    public bool $auto_push_new_client = false;
+    public bool $auto_update_client_in_vision = false;
+    public bool $sync_all_visitors = true;
+    public array $selected_visitors = [];
+    public int $visitor_scan_max_code = 100;
+    public string $visitor_extra_codes = '';
+    public array $visitorNames = [];
+    public array $visitorCrmUsers = [];
+    public ?string $customerSyncMessage = null;
+    public ?bool $customerSyncSuccess = null;
+    public ?int $activeCustomerSyncRunId = null;
 
     // Layer 1: Scope, Category Whitelist, Price & Warehouse Mapping
     public array $selected_groups = [];
@@ -96,6 +114,16 @@ class VisionErpSettings extends Component
             $this->default_customer_code = (string)$setting->default_customer_code;
             $this->auto_sync_stock = (bool)$setting->auto_sync_stock;
             $this->auto_dispatch_order = (bool)$setting->auto_dispatch_order;
+            $this->auto_sync_customers = (bool)$setting->auto_sync_customers;
+            $this->auto_push_new_client = (bool)$setting->auto_push_new_client;
+            $this->auto_update_client_in_vision = (bool)$setting->auto_update_client_in_vision;
+            $this->sync_all_visitors = $setting->sync_all_visitors !== null ? (bool)$setting->sync_all_visitors : true;
+            $this->selected_visitors = array_values(array_map('strval', (array)($setting->selected_visitors ?: [])));
+            $this->visitor_scan_max_code = (int)($setting->visitor_scan_max_code ?: 100);
+            $this->visitor_extra_codes = (string)($setting->visitor_extra_codes ?: '');
+
+            $this->loadVisitorEditors();
+            $this->refreshActiveSyncRun();
 
             // Layer 1 mappings
             $this->selected_groups = (array)($setting->selected_groups ?: []);
@@ -147,6 +175,13 @@ class VisionErpSettings extends Component
             'default_customer_code' => $this->default_customer_code,
             'auto_sync_stock' => $this->auto_sync_stock,
             'auto_dispatch_order' => $this->auto_dispatch_order,
+            'auto_sync_customers' => $this->auto_sync_customers,
+            'auto_push_new_client' => $this->auto_push_new_client,
+            'auto_update_client_in_vision' => $this->auto_update_client_in_vision,
+            'sync_all_visitors' => $this->sync_all_visitors,
+            'selected_visitors' => array_values(array_unique(array_map('strval', $this->selected_visitors))),
+            'visitor_scan_max_code' => max(1, min(500, (int)$this->visitor_scan_max_code)),
+            'visitor_extra_codes' => trim($this->visitor_extra_codes) ?: null,
             'selected_groups' => array_values(array_unique($this->selected_groups)),
             'selected_subgroups' => array_values(array_unique($this->selected_subgroups)),
             'price_field' => $this->price_field ?: 'Pricef1',
@@ -163,10 +198,14 @@ class VisionErpSettings extends Component
             $data['admin_pass'] = $this->admin_pass;
         }
 
-        return VendorVisionSetting::updateOrCreate(
+        $setting = VendorVisionSetting::updateOrCreate(
             ['vendor_id' => $this->vendorId],
             $data
         );
+
+        VisionFeatureGate::flushCache();
+
+        return $setting;
     }
 
     #[On('save-vision-settings')]
@@ -515,6 +554,154 @@ class VisionErpSettings extends Component
         $this->syncMessage = $res['message'];
     }
 
+    protected function loadVisitorEditors(): void
+    {
+        if (!$this->vendorId || !VisionFeatureGate::hasCustomerSyncTables()) {
+            return;
+        }
+
+        $visitors = VisionVisitor::where('vendor_id', $this->vendorId)
+            ->orderByRaw('CAST(visitor_code AS UNSIGNED) ASC')
+            ->get();
+
+        $this->visitorNames = [];
+        $this->visitorCrmUsers = [];
+        foreach ($visitors as $v) {
+            $this->visitorNames[$v->visitor_code] = (string) ($v->name ?? '');
+            $this->visitorCrmUsers[$v->visitor_code] = $v->crm_user_id ? (string) $v->crm_user_id : '';
+        }
+    }
+
+    protected function refreshActiveSyncRun(): void
+    {
+        if (!$this->vendorId || !VisionFeatureGate::hasCustomerSyncTables()) {
+            return;
+        }
+
+        $latest = VisionSyncRun::where('vendor_id', $this->vendorId)
+            ->where('type', 'customers')
+            ->orderByDesc('id')
+            ->first();
+
+        $this->activeCustomerSyncRunId = $latest?->id;
+    }
+
+    public function discoverVisitorsNow(): void
+    {
+        $this->customerSyncMessage = null;
+        $this->customerSyncSuccess = null;
+
+        $setting = $this->persistSettings();
+        if (!$setting || !$setting->is_active) {
+            $this->customerSyncSuccess = false;
+            $this->customerSyncMessage = 'ابتدا اتصال وب‌سرویس ویژن را فعال و ذخیره کنید.';
+            return;
+        }
+
+        $service = new VisionCustomerSyncService($setting);
+        $res = $service->discoverVisitors((int) $this->visitor_scan_max_code);
+
+        $this->customerSyncSuccess = $res['success'];
+        $this->customerSyncMessage = $res['message'];
+        $this->loadVisitorEditors();
+    }
+
+    public function saveVisitorLabels(): void
+    {
+        $this->customerSyncMessage = null;
+        $this->customerSyncSuccess = null;
+
+        if (!$this->vendorId || !VisionFeatureGate::hasCustomerSyncTables()) {
+            return;
+        }
+
+        $this->persistSettings();
+
+        $visitors = VisionVisitor::where('vendor_id', $this->vendorId)->get();
+        foreach ($visitors as $v) {
+            $name = trim((string) ($this->visitorNames[$v->visitor_code] ?? ''));
+            $crmUser = $this->visitorCrmUsers[$v->visitor_code] ?? '';
+            $v->update([
+                'name' => $name !== '' ? $name : null,
+                'crm_user_id' => $crmUser !== '' ? (int) $crmUser : null,
+            ]);
+        }
+
+        $this->customerSyncSuccess = true;
+        $this->customerSyncMessage = 'نام‌گذاری ویزیتورها، نگاشت کاربران CRM و تنظیمات همگام‌سازی مشتریان ذخیره شد.';
+        $this->loadVisitorEditors();
+    }
+
+    public function toggleVisitorSelection(string $visitorCode): void
+    {
+        $current = array_map('strval', $this->selected_visitors);
+        if (in_array($visitorCode, $current, true)) {
+            $this->selected_visitors = array_values(array_diff($current, [$visitorCode]));
+        } else {
+            $current[] = $visitorCode;
+            $this->selected_visitors = array_values(array_unique($current));
+        }
+    }
+
+    public function startCustomerSync(): void
+    {
+        $this->customerSyncMessage = null;
+        $this->customerSyncSuccess = null;
+
+        $setting = $this->persistSettings();
+        if (!$setting || !$setting->is_active) {
+            $this->customerSyncSuccess = false;
+            $this->customerSyncMessage = 'ابتدا اتصال وب‌سرویس ویژن را فعال و ذخیره کنید.';
+            return;
+        }
+
+        if (!VisionFeatureGate::hasCustomerSyncTables()) {
+            $this->customerSyncSuccess = false;
+            $this->customerSyncMessage = 'جداول همگام‌سازی مشتریان هنوز ایجاد نشده‌اند. ابتدا مایگریشن را اجرا کنید.';
+            return;
+        }
+
+        // Prevent launching overlapping runs
+        $running = VisionSyncRun::where('vendor_id', $this->vendorId)
+            ->where('type', 'customers')
+            ->whereIn('status', ['queued', 'running'])
+            ->where('updated_at', '>=', now()->subMinutes(15))
+            ->first();
+
+        if ($running) {
+            $this->activeCustomerSyncRunId = $running->id;
+            $this->customerSyncSuccess = false;
+            $this->customerSyncMessage = 'یک عملیات همگام‌سازی مشتریان هم‌اکنون در حال اجرا است.';
+            return;
+        }
+
+        $run = VisionSyncRun::create([
+            'vendor_id' => $this->vendorId,
+            'type' => 'customers',
+            'status' => 'queued',
+            'started_at' => now(),
+        ]);
+        $this->activeCustomerSyncRunId = $run->id;
+
+        if (config('queue.default') === 'sync') {
+            $service = new VisionCustomerSyncService($setting);
+            $res = $service->syncAllVisitors($run);
+            $this->customerSyncSuccess = $res['success'];
+            $this->customerSyncMessage = $res['message'];
+            $this->loadVisitorEditors();
+        } else {
+            SyncVendorVisionCustomersJob::dispatch($this->vendorId, $run->id);
+            $this->customerSyncSuccess = true;
+            $this->customerSyncMessage = 'همگام‌سازی جامع مشتریان و مسیرهای فروش در صف پس‌زمینه شروع شد. پیشرفت به صورت زنده نمایش داده می‌شود.';
+        }
+    }
+
+    public function pollCustomerSync(): void
+    {
+        $this->refreshActiveSyncRun();
+        $this->loadVisitorEditors();
+    }
+
     public function render()
     {
         $warehouses = Warehouse::where('vendor_id', $this->vendorId)
@@ -524,9 +711,32 @@ class VisionErpSettings extends Component
 
         $isWmsActive = (bool) \Modules\Market\Entities\MarketSetting::getValue('wms.enabled', false);
 
+        $visionVisitors = collect();
+        $latestCustomerSyncRun = null;
+        $crmUsers = collect();
+
+        if (VisionFeatureGate::hasCustomerSyncTables() && $this->vendorId) {
+            $visionVisitors = VisionVisitor::where('vendor_id', $this->vendorId)
+                ->with('crmUser')
+                ->orderByRaw('CAST(visitor_code AS UNSIGNED) ASC')
+                ->get();
+
+            $latestCustomerSyncRun = $this->activeCustomerSyncRunId
+                ? VisionSyncRun::find($this->activeCustomerSyncRunId)
+                : VisionSyncRun::where('vendor_id', $this->vendorId)
+                    ->where('type', 'customers')
+                    ->orderByDesc('id')
+                    ->first();
+
+            $crmUsers = User::select('id', 'name')->orderBy('name')->get();
+        }
+
         return view('market::livewire.vendor.vision-erp-settings', [
             'warehouses' => $warehouses,
             'isWmsActive' => $isWmsActive,
+            'visionVisitors' => $visionVisitors,
+            'latestCustomerSyncRun' => $latestCustomerSyncRun,
+            'crmUsers' => $crmUsers,
         ]);
     }
 }
