@@ -100,7 +100,7 @@
                                         </div>
                                     </div>
 
-                                    <div class="flex-1 w-full xl:w-3/4 grid grid-cols-2 md:grid-cols-5 gap-4 items-center">
+                                    <div class="flex-1 w-full xl:w-3/4 grid grid-cols-2 {{ $isVisionActive ? 'md:grid-cols-6' : 'md:grid-cols-5' }} gap-4 items-center">
 
                                         <div class="flex flex-col border-r border-gray-100 dark:border-gray-700 pr-3">
                                             <span class="text-[10px] text-gray-400 dark:text-gray-500">قیمت اصلی</span>
@@ -112,9 +112,29 @@
                                             <span class="font-bold text-rose-500 dark:text-rose-400 text-sm">{{ $vp->discount_price ? number_format($vp->discount_price) : '-' }}</span>
                                         </div>
 
+                                        @if($isVisionActive)
+                                            @php
+                                                $vpPricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+                                                $vpCartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+                                            @endphp
+                                            <div class="flex flex-col border-r border-gray-100 dark:border-gray-700 pr-3">
+                                                <span class="text-[10px] text-indigo-600 dark:text-indigo-300 font-bold">مصرف‌کننده (فروش)</span>
+                                                <span class="font-extrabold text-indigo-700 dark:text-indigo-300 text-sm">{{ number_format($vpPricing['consumer_price']) }}</span>
+                                                @if($vpPricing['total_tax_percent'] > 0)
+                                                    <span class="text-[9px] text-amber-600 dark:text-amber-300 font-semibold">شامل {{ rtrim(rtrim(number_format($vpPricing['total_tax_percent'], 2), '0'), '.') }}٪ مالیات</span>
+                                                @endif
+                                            </div>
+                                        @endif
+
                                         <div class="flex flex-col border-r border-gray-100 dark:border-gray-700 pr-3">
                                             <span class="text-[10px] text-gray-400 dark:text-gray-500">موجودی انبار</span>
                                             <span class="font-bold {{ $vp->stock > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500' }} text-sm">{{ $vp->stock }} عدد</span>
+                                            @if($isVisionActive && ($vpCartonMeta['factor'] ?? 1) > 1)
+                                                <span class="text-[9px] text-slate-600 dark:text-slate-300 font-medium">
+                                                    {{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown((int)$vp->stock, $vpCartonMeta['factor']) }}
+                                                    · {{ $vpCartonMeta['is_carton_only'] ? 'فقط کارتنی' : 'فروش جزء مجاز' }}
+                                                </span>
+                                            @endif
                                         </div>
 
                                         <div class="flex flex-col border-r border-gray-100 dark:border-gray-700 pr-3">
@@ -218,6 +238,59 @@
                                             <input type="number" wire:model="editForm.stock" class="{{ $inputClass }} text-center font-bold">
                                         </div>
                                     </div>
+
+                                    @if($isVisionActive)
+                                        <div class="mt-3 p-3 rounded-xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-500/30 grid grid-cols-2 lg:grid-cols-6 gap-3 items-end"
+                                             x-data="{
+                                                rawPrice: @entangle('editForm.price'),
+                                                rawDiscount: @entangle('editForm.discount_price'),
+                                                taxable: @entangle('editForm.is_taxable'),
+                                                taxPct: @entangle('editForm.tax_percent'),
+                                                dutyPct: @entangle('editForm.duty_percent'),
+                                                consumer: @entangle('editForm.consumer_price'),
+                                                manual: @entangle('editForm.consumer_price_manual'),
+                                                recalc() {
+                                                    if (this.manual) return;
+                                                    const base = parseFloat(String(this.rawPrice || 0).replace(/,/g, '')) || 0;
+                                                    const disc = parseFloat(String(this.rawDiscount || 0).replace(/,/g, '')) || 0;
+                                                    const sale = (disc > 0 && disc < base) ? disc : base;
+                                                    const totalPct = this.taxable ? ((parseFloat(this.taxPct) || 0) + (parseFloat(this.dutyPct) || 0)) : 0;
+                                                    this.consumer = sale > 0 ? Math.round(sale * (1 + totalPct / 100)) : '';
+                                                }
+                                             }"
+                                             x-init="$watch('rawPrice', () => recalc()); $watch('rawDiscount', () => recalc()); $watch('taxable', () => recalc()); $watch('taxPct', () => recalc()); $watch('dutyPct', () => recalc()); $watch('manual', (v) => { if (!v) recalc(); });">
+                                            <label class="flex items-center gap-2 h-9 px-2.5 rounded-lg bg-white dark:bg-gray-800 border border-indigo-200/70 dark:border-indigo-500/30 cursor-pointer">
+                                                <input type="checkbox" x-model="taxable" class="rounded text-indigo-600 focus:ring-indigo-500">
+                                                <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200">مشمول مالیات</span>
+                                            </label>
+                                            <div>
+                                                <label class="{{ $labelClass }}">مالیات (٪)</label>
+                                                <input type="number" step="0.01" min="0" x-model="taxPct" :disabled="!taxable" class="{{ $inputClass }} text-center">
+                                            </div>
+                                            <div>
+                                                <label class="{{ $labelClass }}">عوارض (٪)</label>
+                                                <input type="number" step="0.01" min="0" x-model="dutyPct" :disabled="!taxable" class="{{ $inputClass }} text-center">
+                                            </div>
+                                            <div>
+                                                <label class="{{ $labelClass }} !text-indigo-700 dark:!text-indigo-300">قیمت مصرف‌کننده (مبنای فروش)</label>
+                                                <input type="number" x-model="consumer" :readonly="!manual" class="{{ $inputClass }} text-center font-bold !border-indigo-300 dark:!border-indigo-500/40 text-indigo-700 dark:text-indigo-300">
+                                            </div>
+                                            <label class="flex items-center gap-2 h-9 px-2.5 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 cursor-pointer">
+                                                <input type="checkbox" x-model="manual" class="rounded text-indigo-600 focus:ring-indigo-500">
+                                                <span class="text-[10px] font-bold text-slate-700 dark:text-slate-200">ویرایش دستی</span>
+                                            </label>
+                                            <div class="grid grid-cols-2 gap-1.5">
+                                                <div>
+                                                    <label class="{{ $labelClass }}">ضریب کارتن</label>
+                                                    <input type="number" min="1" wire:model.defer="editForm.carton_factor" class="{{ $inputClass }} text-center">
+                                                </div>
+                                                <label class="flex items-center justify-center gap-1 mt-5 h-8 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 cursor-pointer text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                                                    <input type="checkbox" wire:model.defer="editForm.allow_unit_sale" class="rounded text-indigo-600 focus:ring-indigo-500">
+                                                    فروش جزء
+                                                </label>
+                                            </div>
+                                        </div>
+                                    @endif
 
                                     {{-- محدودیت‌های خرید --}}
                                     <div class="mt-3 bg-gray-50/50 dark:bg-gray-900/10 p-3 rounded-xl border border-gray-100 dark:border-gray-700">

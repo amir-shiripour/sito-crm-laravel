@@ -154,6 +154,22 @@
                                                     <span class="text-xs text-gray-500 dark:text-gray-400">سود مشتری (تخفیف):</span>
                                                     <span class="text-sm font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 px-2.5 py-1 rounded-lg">{{ $discountPercent }}٪</span>
                                                 </div>
+                                                @if(\Modules\Market\App\Support\VisionFeatureGate::isActive())
+                                                    @php
+                                                        $reviewPricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($product);
+                                                        $reviewCurrency = \Modules\Market\Entities\MarketSetting::getValue('general.currency') === 'rial' ? 'ریال' : 'تومان';
+                                                    @endphp
+                                                    @if($reviewPricing['total_tax_percent'] > 0)
+                                                        <div class="flex justify-between items-center">
+                                                            <span class="text-xs text-slate-600 dark:text-slate-300">مالیات و عوارض:</span>
+                                                            <span class="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-lg">{{ rtrim(rtrim(number_format($reviewPricing['total_tax_percent'], 2), '0'), '.') }}٪ ({{ number_format($reviewPricing['unit_tax']) }} {{ $reviewCurrency }})</span>
+                                                        </div>
+                                                    @endif
+                                                    <div class="flex justify-between items-center pt-2 border-t border-gray-100 dark:border-gray-700">
+                                                        <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300">قیمت مصرف‌کننده (مبنای فروش):</span>
+                                                        <span class="text-sm font-extrabold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 px-2.5 py-1 rounded-lg">{{ number_format($reviewPricing['consumer_price']) }} {{ $reviewCurrency }}</span>
+                                                    </div>
+                                                @endif
                                             </div>
                                         </div>
 

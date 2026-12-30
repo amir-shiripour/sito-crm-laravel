@@ -126,6 +126,8 @@ Route::group(['prefix' => 'user', 'as' => 'user.', 'middleware' => ['web', 'auth
         Route::get('orders', [\Modules\Market\App\Http\Controllers\User\OrderController::class, 'index'])->name('orders.index')->middleware('permission:market.orders.view');
         Route::resource('orders', \Modules\Market\App\Http\Controllers\User\OrderController::class)->except(['index', 'show'])->middleware('permission:market.orders.manage');
         Route::get('orders/{order}', [\Modules\Market\App\Http\Controllers\User\OrderController::class, 'show'])->name('orders.show')->middleware('permission:market.orders.view');
+        Route::post('orders/{order}/vision-state', [\Modules\Market\App\Http\Controllers\User\OrderController::class, 'syncVisionState'])->name('orders.vision-state')->middleware('permission:market.orders.view');
+        Route::post('orders/{order}/vision-dispatch', [\Modules\Market\App\Http\Controllers\User\OrderController::class, 'dispatchVisionOrder'])->name('orders.vision-dispatch')->middleware('permission:market.orders.manage');
 
         Route::view('brands', 'market::admin.brands.index')->name('brands.index')->middleware('permission:market.brands.manage');
         Route::view('categories', 'market::admin.categories.index')->name('categories.index')->middleware('permission:market.categories.manage');

@@ -27,6 +27,7 @@ class ProductForm extends Component
     public bool $isWmsActive = false;
     public bool $isStandardOnly = false;
     public bool $vendorCanManagePrices = true;
+    public bool $isVisionActive = false;
 
     public string $activeTab = 'vendor';
     public bool $isAdminPricingAllowed = false;
@@ -51,6 +52,7 @@ class ProductForm extends Component
     {
         $this->isWmsActive = (bool) MarketSetting::getValue('wms.enabled', false);
         $this->vendorCanManagePrices = (bool) MarketSetting::getValue('vendors.vendor_can_manage_prices', true);
+        $this->isVisionActive = \Modules\Market\App\Support\VisionFeatureGate::isActive();
 
         $user = auth()->user();
         $storeType = MarketSetting::getValue('system.store_type', 'multi');
@@ -190,11 +192,23 @@ class ProductForm extends Component
                 }
 
                 $resolvedPrice = $this->vendorCanManagePrices ? ($existing ? $existing->price : '') : ($this->resolveCatalogPrice((array)$attributes) ?? '');
+                $resolvedIsTaxable = $existing ? (bool)$existing->is_taxable : (bool)$variant->is_taxable;
+                $resolvedTaxPct = $existing && $existing->consumer_price !== null ? (float)$existing->tax_percent : (float)$variant->tax_percent;
+                $resolvedDutyPct = $existing && $existing->consumer_price !== null ? (float)$existing->duty_percent : (float)$variant->duty_percent;
+                $resolvedConsumer = $existing && $existing->consumer_price !== null ? $existing->consumer_price : $variant->consumer_price;
+                $resolvedManual = $existing ? (bool)$existing->consumer_price_manual : (bool)$variant->consumer_price_manual;
                 $this->vendor_variants[$variant->id] = [
                     'display_name' => $variantName,
                     'sell_this' => ($this->isStandardOnly || $existing) ? true : false,
                     'price' => $resolvedPrice ? number_format($resolvedPrice) : '',
                     'discount_price' => $this->vendorCanManagePrices ? ($existing ? $existing->discount_price : '') : '',
+                    'is_taxable' => $resolvedIsTaxable,
+                    'tax_percent' => $resolvedTaxPct,
+                    'duty_percent' => $resolvedDutyPct,
+                    'consumer_price' => $resolvedConsumer !== null ? number_format((float)$resolvedConsumer) : '',
+                    'consumer_price_manual' => $resolvedManual,
+                    'carton_factor' => $existing?->carton_factor ?? $variant->carton_factor ?? $this->selectedMasterProduct->carton_factor ?? 1,
+                    'allow_unit_sale' => $existing?->allow_unit_sale !== null ? (bool)$existing->allow_unit_sale : ($variant->allow_unit_sale !== null ? (bool)$variant->allow_unit_sale : (bool)($this->selectedMasterProduct->allow_unit_sale ?? true)),
                     'discount_start_date' => $existing && $existing->discount_start_date ? Jalalian::fromCarbon($existing->discount_start_date)->format('Y/m/d H:i') : '',
                     'discount_end_date' => $existing && $existing->discount_end_date ? Jalalian::fromCarbon($existing->discount_end_date)->format('Y/m/d H:i') : '',
                     'discount_stock' => $existing ? $existing->discount_stock : '',
@@ -224,10 +238,18 @@ class ProductForm extends Component
                         'attributes' => $attributes,
                         'price' => $variant->price ? number_format($variant->price) : '',
                         'discount_price' => $variant->discount_price ? number_format($variant->discount_price) : '',
+                        'is_taxable' => (bool)$variant->is_taxable,
+                        'tax_percent' => (float)$variant->tax_percent,
+                        'duty_percent' => (float)$variant->duty_percent,
+                        'consumer_price' => $variant->consumer_price !== null ? number_format((float)$variant->consumer_price) : '',
+                        'consumer_price_manual' => (bool)$variant->consumer_price_manual,
+                        'carton_factor' => $variant->carton_factor ?? $this->selectedMasterProduct->carton_factor ?? 1,
+                        'allow_unit_sale' => $variant->allow_unit_sale !== null ? (bool)$variant->allow_unit_sale : (bool)($this->selectedMasterProduct->allow_unit_sale ?? true),
                         'discount_start_date' => $variant->discount_start_date ? Jalalian::fromCarbon($variant->discount_start_date)->format('Y/m/d H:i') : '',
                         'discount_end_date' => $variant->discount_end_date ? Jalalian::fromCarbon($variant->discount_end_date)->format('Y/m/d H:i') : '',
                         'discount_stock' => $variant->discount_stock ?? '',
                         'max_discount_purchase_qty' => $variant->max_discount_purchase_qty ?? '',
+                        'reorder_point' => $variant->reorder_point ?? 5,
                         'min_purchase' => $variant->min_purchase_qty ?? 1,
                         'max_purchase' => $variant->max_purchase_qty ?? '',
                         'cart_amount_step' => $variant->cart_amount_step ? number_format($variant->cart_amount_step) : '',
@@ -254,6 +276,13 @@ class ProductForm extends Component
             'sell_this' => true,
             'price' => '',
             'discount_price' => '',
+            'is_taxable' => false,
+            'tax_percent' => 0,
+            'duty_percent' => 0,
+            'consumer_price' => '',
+            'consumer_price_manual' => false,
+            'carton_factor' => $this->selectedMasterProduct?->carton_factor ?? 1,
+            'allow_unit_sale' => (bool)($this->selectedMasterProduct?->allow_unit_sale ?? true),
             'discount_start_date' => '',
             'discount_end_date' => '',
             'discount_stock' => '',
@@ -345,6 +374,36 @@ class ProductForm extends Component
                         'status' => $data['is_active'] ? $defaultStatus : 'draft',
                     ];
 
+                    if ($this->isVisionActive) {
+                        $isTaxable = $this->vendorCanManagePrices ? !empty($data['is_taxable']) : (bool)$variantObj->is_taxable;
+                        $taxPct = $this->vendorCanManagePrices ? (float)($data['tax_percent'] ?? 0) : (float)$variantObj->tax_percent;
+                        $dutyPct = $this->vendorCanManagePrices ? (float)($data['duty_percent'] ?? 0) : (float)$variantObj->duty_percent;
+                        $isManual = $this->vendorCanManagePrices ? !empty($data['consumer_price_manual']) : (bool)$variantObj->consumer_price_manual;
+                        $manualVal = $this->vendorCanManagePrices && isset($data['consumer_price']) && $data['consumer_price'] !== ''
+                            ? (float)str_replace(',', '', (string)$data['consumer_price'])
+                            : ($variantObj->consumer_price !== null ? (float)$variantObj->consumer_price : null);
+                        $calc = \Modules\Market\App\Services\MarketPricingService::calculateConsumerPrice(
+                            (float)$cleanPrice,
+                            !empty($cleanDiscount) ? (float)$cleanDiscount : null,
+                            $isTaxable,
+                            $taxPct,
+                            $dutyPct,
+                            $manualVal,
+                            $isManual
+                        );
+                        $payload['is_taxable'] = $isTaxable;
+                        $payload['tax_percent'] = $taxPct;
+                        $payload['duty_percent'] = $dutyPct;
+                        $payload['consumer_price'] = $calc['consumer_price'];
+                        $payload['consumer_price_manual'] = $isManual;
+                        if (isset($data['carton_factor']) && (int)$data['carton_factor'] >= 1) {
+                            $payload['carton_factor'] = (int)$data['carton_factor'];
+                        }
+                        if (array_key_exists('allow_unit_sale', $data)) {
+                            $payload['allow_unit_sale'] = (bool)$data['allow_unit_sale'];
+                        }
+                    }
+
                     // Determine stock strategy based on WMS status.
                     // If WMS is active, ignore user input entirely and fetch from WMS, avoiding zeroing out the stock accidentally.
                     if ($this->isWmsActive) {
@@ -435,6 +494,36 @@ class ProductForm extends Component
                         'purchase_step' => $purchaseStep,
                         'status' => $customData['is_active'] ? $defaultStatus : 'draft',
                     ];
+
+                    if ($this->isVisionActive) {
+                        $isTaxable = $this->vendorCanManagePrices ? !empty($customData['is_taxable']) : (bool)$variant->is_taxable;
+                        $taxPct = $this->vendorCanManagePrices ? (float)($customData['tax_percent'] ?? 0) : (float)$variant->tax_percent;
+                        $dutyPct = $this->vendorCanManagePrices ? (float)($customData['duty_percent'] ?? 0) : (float)$variant->duty_percent;
+                        $isManual = $this->vendorCanManagePrices ? !empty($customData['consumer_price_manual']) : (bool)$variant->consumer_price_manual;
+                        $manualVal = $this->vendorCanManagePrices && isset($customData['consumer_price']) && $customData['consumer_price'] !== ''
+                            ? (float)str_replace(',', '', (string)$customData['consumer_price'])
+                            : ($variant->consumer_price !== null ? (float)$variant->consumer_price : null);
+                        $calc = \Modules\Market\App\Services\MarketPricingService::calculateConsumerPrice(
+                            (float)$cleanPrice,
+                            !empty($cleanDiscount) ? (float)$cleanDiscount : null,
+                            $isTaxable,
+                            $taxPct,
+                            $dutyPct,
+                            $manualVal,
+                            $isManual
+                        );
+                        $payload['is_taxable'] = $isTaxable;
+                        $payload['tax_percent'] = $taxPct;
+                        $payload['duty_percent'] = $dutyPct;
+                        $payload['consumer_price'] = $calc['consumer_price'];
+                        $payload['consumer_price_manual'] = $isManual;
+                        if (isset($customData['carton_factor']) && (int)$customData['carton_factor'] >= 1) {
+                            $payload['carton_factor'] = (int)$customData['carton_factor'];
+                        }
+                        if (array_key_exists('allow_unit_sale', $customData)) {
+                            $payload['allow_unit_sale'] = (bool)$customData['allow_unit_sale'];
+                        }
+                    }
 
                     if ($this->isWmsActive) {
                         // For a newly created custom variant in a WMS-enabled environment,
@@ -716,6 +805,36 @@ class ProductForm extends Component
                 'purchase_step' => $data['purchase_step'] !== '' ? (int)$data['purchase_step'] : null,
             ];
 
+            if ($this->isVisionActive) {
+                $isTaxable = !empty($data['is_taxable']);
+                $taxPct = (float)($data['tax_percent'] ?? 0);
+                $dutyPct = (float)($data['duty_percent'] ?? 0);
+                $isManual = !empty($data['consumer_price_manual']);
+                $manualVal = isset($data['consumer_price']) && $data['consumer_price'] !== ''
+                    ? (float)str_replace(',', '', (string)$data['consumer_price'])
+                    : null;
+                $calc = \Modules\Market\App\Services\MarketPricingService::calculateConsumerPrice(
+                    (float)($cleanPrice ?? 0),
+                    $cleanDiscount !== null ? (float)$cleanDiscount : null,
+                    $isTaxable,
+                    $taxPct,
+                    $dutyPct,
+                    $manualVal,
+                    $isManual
+                );
+                $payload['is_taxable'] = $isTaxable;
+                $payload['tax_percent'] = $taxPct;
+                $payload['duty_percent'] = $dutyPct;
+                $payload['consumer_price'] = $calc['consumer_price'];
+                $payload['consumer_price_manual'] = $isManual;
+                if (isset($data['carton_factor']) && (int)$data['carton_factor'] >= 1) {
+                    $payload['carton_factor'] = (int)$data['carton_factor'];
+                }
+                if (array_key_exists('allow_unit_sale', $data)) {
+                    $payload['allow_unit_sale'] = (bool)$data['allow_unit_sale'];
+                }
+            }
+
             $variant = ProductVariant::where('id', $variantId)
                 ->where('master_product_id', $this->master_product_id)
                 ->first();
@@ -723,20 +842,34 @@ class ProductForm extends Component
             if ($variant) {
                 $variant->update($payload);
 
+                $vpUpdates = [
+                    'price' => $cleanPrice,
+                    'discount_price' => $cleanDiscount,
+                    'discount_start_date' => $startDate,
+                    'discount_end_date' => $endDate,
+                    'discount_stock' => $payload['discount_stock'],
+                    'max_discount_purchase_qty' => $payload['max_discount_purchase_qty'],
+                    'min_purchase_qty' => $payload['min_purchase_qty'],
+                    'max_purchase_qty' => $payload['max_purchase_qty'],
+                    'cart_amount_step' => $payload['cart_amount_step'],
+                    'purchase_step' => $payload['purchase_step'],
+                ];
+                if ($this->isVisionActive) {
+                    $vpUpdates['is_taxable'] = $payload['is_taxable'];
+                    $vpUpdates['tax_percent'] = $payload['tax_percent'];
+                    $vpUpdates['duty_percent'] = $payload['duty_percent'];
+                    $vpUpdates['consumer_price'] = $payload['consumer_price'];
+                    $vpUpdates['consumer_price_manual'] = $payload['consumer_price_manual'];
+                    if (isset($payload['carton_factor'])) {
+                        $vpUpdates['carton_factor'] = $payload['carton_factor'];
+                    }
+                    if (array_key_exists('allow_unit_sale', $payload)) {
+                        $vpUpdates['allow_unit_sale'] = $payload['allow_unit_sale'];
+                    }
+                }
                 // Also update any existing VendorProduct records for this variant
                 \Modules\Market\Entities\VendorProduct::where('product_variant_id', $variantId)
-                    ->update([
-                        'price' => $cleanPrice,
-                        'discount_price' => $cleanDiscount,
-                        'discount_start_date' => $startDate,
-                        'discount_end_date' => $endDate,
-                        'discount_stock' => $payload['discount_stock'],
-                        'max_discount_purchase_qty' => $payload['max_discount_purchase_qty'],
-                        'min_purchase_qty' => $payload['min_purchase_qty'],
-                        'max_purchase_qty' => $payload['max_purchase_qty'],
-                        'cart_amount_step' => $payload['cart_amount_step'],
-                        'purchase_step' => $payload['purchase_step'],
-                    ]);
+                    ->update($vpUpdates);
             }
         }
 

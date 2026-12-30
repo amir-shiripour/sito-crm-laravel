@@ -179,7 +179,19 @@
                                     </div>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">{{ $product->title }}</td>
+                            <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">
+                                <div>{{ $product->title }}</div>
+                                @if(\Modules\Market\App\Support\VisionFeatureGate::isActive() && (int)($product->carton_factor ?? 1) > 1)
+                                    <div class="flex items-center gap-1.5 mt-1">
+                                        <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 text-[10px] font-bold">
+                                            کارتن: {{ $product->carton_factor }}
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold {{ ($product->allow_unit_sale ?? true) ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' }}">
+                                            {{ ($product->allow_unit_sale ?? true) ? 'فروش جزء مجاز' : 'فقط کارتنی' }}
+                                        </span>
+                                    </div>
+                                @endif
+                            </td>
                             <td class="px-4 py-3 text-gray-500 text-xs">
                                 <span class="block text-gray-800 dark:text-gray-300">{{ optional($product->brand)->name ?? '-' }}</span>
                                 <span>{{ optional($product->category)->name ?? '-' }}</span>

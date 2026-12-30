@@ -76,11 +76,12 @@
                                     if ($vp->status === 'published' && $vp->stock > 0) {
                                         $hasStock = true;
                                         $totalStock += $vp->stock;
-                                        $activePrice = $vp->discount_price > 0 ? $vp->discount_price : $vp->price;
+                                        $vpPricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+                                        $activePrice = $vpPricing['effective_price'];
 
                                         if ($minPrice === null || $activePrice < $minPrice) {
                                             $minPrice = $activePrice;
-                                            $originalPrice = $vp->price;
+                                            $originalPrice = $vpPricing['original_price'];
                                             $bestVpId = $vp->id;
                                         }
                                     }
@@ -96,11 +97,12 @@
                                         if ($vp->status === 'published' && $vp->stock > 0) {
                                             $hasStock = true;
                                             $variantHasStock = true;
-                                            $activePrice = $vp->discount_price > 0 ? $vp->discount_price : $vp->price;
+                                            $vpPricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+                                            $activePrice = $vpPricing['effective_price'];
 
                                             if ($minPrice === null || $activePrice < $minPrice) {
                                                 $minPrice = $activePrice;
-                                                $originalPrice = $vp->price;
+                                                $originalPrice = $vpPricing['original_price'];
                                                 $bestVpId = $vp->id;
                                                 $targetVariantId = $variant->id;
                                             }

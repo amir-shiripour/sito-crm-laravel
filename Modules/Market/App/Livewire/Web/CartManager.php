@@ -15,6 +15,7 @@ class CartManager extends Component
     public $cart = [];
     public $totalPrice = 0;
     public $totalDiscount = 0;
+    public $totalTax = 0;
     public $itemCount = 0;
 
     public bool $isFullPage = false;
@@ -52,8 +53,11 @@ class CartManager extends Component
             $vp = VendorProduct::with('vendor')->find($item['vendor_product_id']);
 
             if ($variant && $vp) {
-                $finalPrice = $vp->discount_price > 0 ? $vp->discount_price : $vp->price;
-                $discountAmount = $vp->discount_price > 0 ? ($vp->price - $vp->discount_price) : 0;
+                $pricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+                $cartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+                $finalPrice = $pricing['effective_price'];
+                $originalPrice = $pricing['original_price'];
+                $discountAmount = $pricing['has_discount'] ? ($originalPrice - $finalPrice) : 0;
 
                 $itemAttributes = $item['attributes'] ?? $variant->variant_attributes;
                 $fullAttributes = [];
@@ -96,8 +100,14 @@ class CartManager extends Component
                     'vendor_id' => $vp->vendor_id, // تزریق قطعی آیدی فروشنده برای لایه مالی و WMS
                     'quantity' => (int) $item['quantity'],
                     'price' => (float) $finalPrice,
-                    'original_price' => (float) $vp->price,
+                    'original_price' => (float) $originalPrice,
                     'discount_amount' => (float) $discountAmount,
+                    'unit_tax' => (float) $pricing['unit_tax'],
+                    'tax_percent' => (float) $pricing['total_tax_percent'],
+                    'carton_factor' => (int) $cartonMeta['factor'],
+                    'allow_unit_sale' => (bool) $cartonMeta['allow_unit_sale'],
+                    'quantity_step' => (int) $cartonMeta['step'],
+                    'is_carton_only' => (bool) $cartonMeta['is_carton_only'],
                     'title' => $variant->masterProduct->title . $attrString,
                     'image' => $variant->masterProduct->main_image,
                     'slug' => $variant->masterProduct->slug,
@@ -148,16 +158,23 @@ class CartManager extends Component
         }
 
         $isWmsActive = (bool) MarketSetting::getValue('wms.enabled', false);
-        $availableStock = 0;
+        $rawAvailableStock = 0;
 
         if ($isWmsActive) {
-            $availableStock = WarehouseStock::where('product_variant_id', $variantId)
+            $rawAvailableStock = (int) WarehouseStock::where('product_variant_id', $variantId)
                 ->whereHas('warehouse', function($q) use ($vp) {
                     $q->where('vendor_id', $vp->vendor_id)->where('is_active', true);
                 })->sum('online_stock');
         } else {
-            $availableStock = $vp->stock;
+            $rawAvailableStock = (int) $vp->getRawOriginal('stock');
         }
+
+        $cartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+        $availableStock = \Modules\Market\App\Support\CartonStockHelper::sellableStock(
+            $rawAvailableStock,
+            $cartonMeta['factor'],
+            $cartonMeta['allow_unit_sale']
+        );
 
         // بررسی و بازنویسی مقادیر "هر X" بر اساس ورودی selectedAttributes یا مقدار پیش‌فرض دیتابیس
         $resolvedAttributes = $variant->variant_attributes ?? [];
@@ -189,7 +206,8 @@ class CartManager extends Component
         }
 
         $currentCartQty = isset($this->cart[$cartKey]) ? $this->cart[$cartKey]['quantity'] : 0;
-        $requestedQty = $currentCartQty + $quantity;
+        $effectiveAddQty = ($cartonMeta['is_carton_only'] && $quantity === 1) ? $cartonMeta['factor'] : $quantity;
+        $requestedQty = $currentCartQty + $effectiveAddQty;
 
         // Verify purchase limits
         list($ok, $errorMsg) = $this->validatePurchaseLimits($variantId, $vp->id, $requestedQty, $cartKey);
@@ -199,12 +217,17 @@ class CartManager extends Component
         }
 
         if ($availableStock < $requestedQty) {
-            $this->dispatch('notify', type: 'error', text: "موجودی کافی نیست. حداکثر {$availableStock} عدد قابل سفارش است.");
+            $stockMsg = $cartonMeta['is_carton_only']
+                ? 'موجودی کافی نیست. حداکثر ' . \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($availableStock, $cartonMeta['factor']) . ' قابل سفارش است.'
+                : "موجودی کافی نیست. حداکثر {$availableStock} عدد قابل سفارش است.";
+            $this->dispatch('notify', type: 'error', text: $stockMsg);
             return;
         }
 
-        $finalPrice = $vp->discount_price > 0 ? $vp->discount_price : $vp->price;
-        $discountAmount = $vp->discount_price > 0 ? ($vp->price - $vp->discount_price) : 0;
+        $pricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+        $finalPrice = $pricing['effective_price'];
+        $originalPrice = $pricing['original_price'];
+        $discountAmount = $pricing['has_discount'] ? ($originalPrice - $finalPrice) : 0;
 
         // ذخیره فونداسیون اولیه دیتا همراه با فیلد حیاتی vendor_id مستقیم در زمان درج اولیه
         $this->cart[$cartKey] = [
@@ -213,8 +236,14 @@ class CartManager extends Component
             'vendor_id' => $vp->vendor_id, // پایداری مطلق آیدی فروشنده در هسته اولیه سشن
             'quantity' => $requestedQty,
             'price' => (float) $finalPrice,
-            'original_price' => (float) $vp->price,
+            'original_price' => (float) $originalPrice,
             'discount_amount' => (float) $discountAmount,
+            'unit_tax' => (float) $pricing['unit_tax'],
+            'tax_percent' => (float) $pricing['total_tax_percent'],
+            'carton_factor' => (int) $cartonMeta['factor'],
+            'allow_unit_sale' => (bool) $cartonMeta['allow_unit_sale'],
+            'quantity_step' => (int) $cartonMeta['step'],
+            'is_carton_only' => (bool) $cartonMeta['is_carton_only'],
             'title' => $variant->masterProduct->title,
             'image' => $variant->masterProduct->main_image,
             'slug' => $variant->masterProduct->slug,
@@ -277,16 +306,23 @@ class CartManager extends Component
         }
 
         $isWmsActive = (bool) MarketSetting::getValue('wms.enabled', false);
-        $availableStock = 0;
+        $rawAvailableStock = 0;
 
         if ($isWmsActive) {
-            $availableStock = WarehouseStock::where('product_variant_id', $item['variant_id'])
+            $rawAvailableStock = (int) WarehouseStock::where('product_variant_id', $item['variant_id'])
                 ->whereHas('warehouse', function($q) use ($vp) {
                     $q->where('vendor_id', $vp->vendor_id)->where('is_active', true);
                 })->sum('online_stock');
         } else {
-            $availableStock = $vp->stock;
+            $rawAvailableStock = (int) $vp->getRawOriginal('stock');
         }
+
+        $cartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+        $availableStock = \Modules\Market\App\Support\CartonStockHelper::sellableStock(
+            $rawAvailableStock,
+            $cartonMeta['factor'],
+            $cartonMeta['allow_unit_sale']
+        );
 
         if ($availableStock < $newQuantity) {
             $this->dispatch('notify', type: 'error', text: "موجودی کافی نیست. حداکثر {$availableStock} عدد قابل سفارش است.");
@@ -313,11 +349,13 @@ class CartManager extends Component
     {
         $this->totalPrice = 0;
         $this->totalDiscount = 0;
+        $this->totalTax = 0;
         $this->itemCount = 0;
 
         foreach ($this->cart as $item) {
             $this->totalPrice += ($item['price'] * $item['quantity']);
             $this->totalDiscount += ($item['discount_amount'] * $item['quantity']);
+            $this->totalTax += ((float)($item['unit_tax'] ?? 0) * $item['quantity']);
             $this->itemCount += $item['quantity'];
         }
     }
@@ -326,6 +364,17 @@ class CartManager extends Component
     {
         $vp = VendorProduct::find($vendorProductId);
         if (!$vp) return [true, ''];
+
+        // 0. Carton-only quantity step check (only active when Vision ERP is enabled)
+        $cartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+        list($cartonOk, $cartonMsg) = \Modules\Market\App\Support\CartonStockHelper::validateQuantity(
+            (int) $requestedQty,
+            $cartonMeta['factor'],
+            $cartonMeta['allow_unit_sale']
+        );
+        if (!$cartonOk) {
+            return [false, $cartonMsg];
+        }
 
         // 1. Min purchase limit
         if ($vp->min_purchase_qty > 0 && $requestedQty < $vp->min_purchase_qty) {

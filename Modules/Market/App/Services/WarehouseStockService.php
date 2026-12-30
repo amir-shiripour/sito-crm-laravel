@@ -82,7 +82,27 @@ class WarehouseStockService
             $stockField = 'online_stock';
         }
 
-        return $query->sum(DB::raw("{$stockField} - reserved_stock"));
+        return (int) max(0, $query->sum(DB::raw("{$stockField} - reserved_stock")));
+    }
+
+    /**
+     * Get sellable stock honoring carton-only mode when Vision ERP is enabled.
+     */
+    public function getSellableStock(int $variantId, ?int $vendorId = null): int
+    {
+        $raw = $this->getAvailableStock($variantId, $vendorId);
+        if (!\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+            return $raw;
+        }
+
+        $variant = ProductVariant::with('masterProduct')->find($variantId);
+        $vp = $vendorId
+            ? VendorProduct::where('vendor_id', $vendorId)->where('product_variant_id', $variantId)->first()
+            : null;
+        $factor = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor($variant?->masterProduct, $variant, $vp);
+        $allowUnit = \Modules\Market\App\Support\CartonStockHelper::resolveAllowUnitSale($variant?->masterProduct, $variant, $vp);
+
+        return \Modules\Market\App\Support\CartonStockHelper::sellableStock($raw, $factor, $allowUnit);
     }
 
     // ... (بقیه متدها بدون تغییر باقی می‌مانند)

@@ -40,6 +40,7 @@ class CheckoutPage extends Component
     public $totals = [
         'subtotal' => 0,
         'discount' => 0,
+        'tax' => 0,
         'grand_total' => 0,
     ];
 
@@ -238,7 +239,9 @@ class CheckoutPage extends Component
             $vp = VendorProduct::with('vendor')->find($item['vendor_product_id']);
 
             if ($variant && $vp) {
-                $finalPrice = $vp->discount_price > 0 ? $vp->discount_price : $vp->price;
+                $pricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+                $cartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+                $finalPrice = $pricing['effective_price'];
 
                 $itemAttributes = $item['attributes'] ?? $variant->variant_attributes;
                 $fullAttributes = [];
@@ -267,7 +270,13 @@ class CheckoutPage extends Component
                     'vendor_id' => (int) $vp->vendor_id,
                     'quantity' => (int) $item['quantity'],
                     'price' => (float) $finalPrice,
-                    'base_price' => (float) $vp->price,
+                    'base_price' => (float) $pricing['original_price'],
+                    'unit_tax' => (float) $pricing['unit_tax'],
+                    'tax_percent' => (float) $pricing['total_tax_percent'],
+                    'carton_factor' => (int) $cartonMeta['factor'],
+                    'allow_unit_sale' => (bool) $cartonMeta['allow_unit_sale'],
+                    'quantity_step' => (int) $cartonMeta['step'],
+                    'is_carton_only' => (bool) $cartonMeta['is_carton_only'],
                     'name' => $item['title'] ?? $variant->masterProduct->title,
                     'image' => $variant->masterProduct->main_image_url,
                     'product_id' => (int) $variant->master_product_id,
@@ -289,14 +298,17 @@ class CheckoutPage extends Component
     {
         $subtotal = 0;
         $discount = 0;
+        $tax = 0;
 
         foreach ($cart as $item) {
             $subtotal += $item['base_price'] * $item['quantity'];
             $discount += ($item['base_price'] - $item['price']) * $item['quantity'];
+            $tax += ((float)($item['unit_tax'] ?? 0)) * $item['quantity'];
         }
 
         $this->totals['subtotal'] = $subtotal;
         $this->totals['discount'] = $discount;
+        $this->totals['tax'] = $tax;
         $this->totals['grand_total'] = $subtotal - $discount;
     }
 
@@ -358,8 +370,20 @@ class CheckoutPage extends Component
         }
 
         foreach ($freshCart as $itemArray) {
-            $vp = VendorProduct::find($itemArray['vendor_product_id']);
+            $vp = VendorProduct::with('variant.masterProduct')->find($itemArray['vendor_product_id']);
             if (!$vp) continue;
+
+            // 0. Carton-only quantity validation (only when Vision ERP is enabled)
+            $cartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+            list($cartonOk, $cartonMsg) = \Modules\Market\App\Support\CartonStockHelper::validateQuantity(
+                (int) $itemArray['quantity'],
+                $cartonMeta['factor'],
+                $cartonMeta['allow_unit_sale']
+            );
+            if (!$cartonOk) {
+                $this->dispatch('notify', type: 'error', text: "محصول «{$itemArray['name']}»: {$cartonMsg}");
+                return;
+            }
 
             // 1. Min purchase
             if ($vp->min_purchase_qty > 0 && $itemArray['quantity'] < $vp->min_purchase_qty) {
@@ -391,6 +415,71 @@ class CheckoutPage extends Component
                         $this->dispatch('notify', type: 'error', text: "با توجه به مبلغ کل سبد خرید، حداکثر {$maxAllowedByCartValue} عدد از محصول «{$itemArray['name']}» قابل سفارش است (به ازای هر {$formattedStep} {$currencyLabel} سبد خرید، {$vp->purchase_step} عدد).");
                     }
                     return;
+                }
+            }
+        }
+
+        // Live Vision ERP stock check (GetOnLineStock) before order creation — default Soft Fallback on timeout
+        if (\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+            foreach ($freshCart as $itemArray) {
+                $setting = \Modules\Market\App\Support\VisionFeatureGate::getActiveSetting((int) $itemArray['vendor_id']);
+                if (!$setting || !$setting->live_checkout_stock_check) {
+                    continue;
+                }
+
+                $vp = VendorProduct::with('variant.masterProduct')->find($itemArray['vendor_product_id']);
+                $goodCode = trim((string) ($vp?->variant?->masterProduct?->barcode ?? ''));
+                if ($goodCode === '') {
+                    continue;
+                }
+
+                try {
+                    $soap = new \Modules\Market\App\Services\Vision\VisionSoapClient($setting);
+                    $res = $soap->callAction('GetOnLineStock', [
+                        'Vizitorcode' => max(1, (int) ($setting->default_visitor_code ?: 1)),
+                        'Codek' => $goodCode,
+                        'batchNo' => '',
+                    ]);
+
+                    if (empty($res['success'])) {
+                        \Illuminate\Support\Facades\Log::warning('Vision live checkout stock check failed: ' . ($res['message'] ?? ''), [
+                            'good_code' => $goodCode,
+                            'vendor_id' => $setting->vendor_id,
+                        ]);
+                        if ($setting->strict_checkout_stock_check) {
+                            $this->dispatch('notify', type: 'error', text: "امکان استعلام موجودی زنده برای «{$itemArray['name']}» از ویژن وجود ندارد. لطفاً چند لحظه دیگر تلاش کنید.");
+                            return;
+                        }
+                        continue;
+                    }
+
+                    $cartonMeta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+                    $parsed = \Modules\Market\App\Support\CartonStockHelper::parseVisionStockString($res['data'] ?? '', $cartonMeta['factor']);
+                    if ($parsed === null) {
+                        continue;
+                    }
+
+                    $sellable = \Modules\Market\App\Support\CartonStockHelper::sellableStock(
+                        $parsed['total'],
+                        $cartonMeta['factor'],
+                        $cartonMeta['allow_unit_sale']
+                    );
+
+                    if ($sellable < (int) $itemArray['quantity']) {
+                        $availTxt = $cartonMeta['is_carton_only']
+                            ? \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($sellable, $cartonMeta['factor'])
+                            : number_format($sellable) . ' عدد';
+                        $this->dispatch('notify', type: 'error', text: "موجودی زنده محصول «{$itemArray['name']}» در انبار ویژن کافی نیست (قابل فروش: {$availTxt}).");
+                        return;
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Vision live checkout stock exception: ' . $e->getMessage(), [
+                        'good_code' => $goodCode,
+                    ]);
+                    if ($setting->strict_checkout_stock_check) {
+                        $this->dispatch('notify', type: 'error', text: "خطا در استعلام موجودی زنده «{$itemArray['name']}».");
+                        return;
+                    }
                 }
             }
         }
@@ -633,6 +722,7 @@ class CheckoutPage extends Component
                 'grand_total' => $this->totals['grand_total'] + $this->shippingCost,
                 'total_items_price' => $this->totals['subtotal'],
                 'total_discount' => $this->totals['discount'],
+                'total_tax' => (float) ($this->totals['tax'] ?? 0),
                 'total_shipping_cost' => $this->shippingCost,
                 'shipping_method' => $selectedMethod ? $selectedMethod->name : null,
                 'payment_status' => $initialPaymentStatus,
@@ -677,7 +767,7 @@ class CheckoutPage extends Component
                     'quantity' => (int) $itemArray['quantity'],
                     'unit_price' => (float) $itemArray['price'],
                     'total_price' => (float) ($itemArray['quantity'] * $itemArray['price']),
-                    'unit_tax' => 0,
+                    'unit_tax' => (float) ($itemArray['unit_tax'] ?? 0),
                     'vendor_commission_rate' => 0,
                 ]);
 

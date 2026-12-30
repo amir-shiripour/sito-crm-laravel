@@ -129,6 +129,40 @@ class OrderController extends Controller
         return view('market::user.orders.edit', compact('order'));
     }
 
+    public function syncVisionState(Order $order)
+    {
+        if (!\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+            return back()->with('error', 'وب‌سرویس ویژن فعال نیست.');
+        }
+
+        $setting = \Modules\Market\App\Support\VisionFeatureGate::getActiveSetting();
+        if (!$setting) {
+            return back()->with('error', 'تنظیمات فعال ویژن یافت نشد.');
+        }
+
+        $tracker = new \Modules\Market\App\Services\Vision\VisionOrderTrackingService($setting);
+        $res = $tracker->syncOrderState($order);
+
+        return back()->with($res['success'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function dispatchVisionOrder(Order $order)
+    {
+        if (!\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+            return back()->with('error', 'وب‌سرویس ویژن فعال نیست.');
+        }
+
+        $dispatcher = new \Modules\Market\App\Services\Vision\VisionOrderDispatchService();
+        $results = $dispatcher->dispatchOrder($order);
+        $first = reset($results);
+
+        if (!$first) {
+            return back()->with('error', 'هیچ فروشنده فعال ویژن در این سفارش یافت نشد.');
+        }
+
+        return back()->with(!empty($first['success']) ? 'success' : 'error', $first['message'] ?? 'عملیات انجام شد.');
+    }
+
     public function destroy(Order $order)
     {
         $user = auth()->user();

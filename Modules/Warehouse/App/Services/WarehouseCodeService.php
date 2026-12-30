@@ -99,17 +99,18 @@ class WarehouseCodeService
      */
     public function generateSystemCode(string $prefix = 'WH-INV-'): string
     {
-        $latest = WarehouseItem::where('system_code', 'like', "{$prefix}%")
+        $latest = WarehouseItem::withTrashed()
+            ->where('system_code', 'like', "{$prefix}%")
             ->orderBy('id', 'desc')
             ->first();
 
         $counter = 100001;
-        if ($latest && preg_match('/(\d+)$/', $latest->system_code, $matches)) {
+        if ($latest && preg_match('/(\d+)$/', (string)$latest->system_code, $matches)) {
             $counter = max($counter, (int)$matches[1] + 1);
         }
 
         $code = $prefix . $counter;
-        while (WarehouseItem::where('system_code', $code)->exists()) {
+        while (WarehouseItem::withTrashed()->where('system_code', $code)->exists()) {
             $counter++;
             $code = $prefix . $counter;
         }

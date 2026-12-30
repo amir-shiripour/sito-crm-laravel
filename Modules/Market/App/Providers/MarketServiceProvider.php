@@ -166,6 +166,8 @@ class MarketServiceProvider extends ServiceProvider
     {
         $this->commands([
             \Modules\Market\App\Console\SyncVisionCustomersCommand::class,
+            \Modules\Market\App\Console\SyncVisionStockPricesCommand::class,
+            \Modules\Market\App\Console\SyncVisionOrderStatesCommand::class,
         ]);
     }
 
@@ -179,6 +181,12 @@ class MarketServiceProvider extends ServiceProvider
                 $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
                 $schedule->command('vision:sync-customers')
                     ->dailyAt('03:30')
+                    ->withoutOverlapping();
+                $schedule->command('vision:sync-stock-prices')
+                    ->everyThirtyMinutes()
+                    ->withoutOverlapping();
+                $schedule->command('vision:sync-order-states')
+                    ->hourly()
                     ->withoutOverlapping();
             }
         });

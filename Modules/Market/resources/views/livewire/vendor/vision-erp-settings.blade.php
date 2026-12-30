@@ -11,8 +11,12 @@
     $stepVisitorsCount = isset($visionVisitors) ? $visionVisitors->count() : 0;
     $stepTotalBuyers = isset($visionVisitors) ? (int) $visionVisitors->sum('buyer_count') : 0;
     $stepCustomersDone = $stepVisitorsCount > 0 && ($latestCustomerSyncRun && $latestCustomerSyncRun->status === 'completed');
-    $autoEnabledCount = (int)$auto_sync_stock + (int)$auto_dispatch_order + (int)$auto_sync_customers + (int)$auto_push_new_client + (int)$auto_update_client_in_vision;
-    $defaultStep = ($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning()) ? 'customers' : 'connection';
+    $autoEnabledCount = (int)$auto_sync_stock + (int)$auto_dispatch_order + (int)$auto_sync_customers + (int)$auto_push_new_client + (int)$auto_update_client_in_vision + (int)$auto_track_order_state + (int)$live_checkout_stock_check + (int)$enable_vision_promotions;
+    $hasProductSyncRunning = (isset($latestCatalogSyncRun) && $latestCatalogSyncRun && $latestCatalogSyncRun->isRunning())
+        || (isset($latestStockPriceSyncRun) && $latestStockPriceSyncRun && $latestStockPriceSyncRun->isRunning());
+    $defaultStep = ($latestCustomerSyncRun && $latestCustomerSyncRun->isRunning())
+        ? 'customers'
+        : ($hasProductSyncRunning ? 'pricing' : 'connection');
 @endphp
 
 <div class="space-y-6 font-sans w-full"
@@ -172,7 +176,7 @@
                       class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0">۵</span>
                 <div class="min-w-0">
                     <div class="text-xs font-bold truncate">۵. اتوماسیون</div>
-                    <div :class="{ 'text-indigo-100': activeStep === 'automation', 'text-slate-600 dark:text-slate-300': activeStep !== 'automation' }" class="text-[11px] truncate">{{ $autoEnabledCount }} از ۵ فعال</div>
+                    <div :class="{ 'text-indigo-100': activeStep === 'automation', 'text-slate-600 dark:text-slate-300': activeStep !== 'automation' }" class="text-[11px] truncate">{{ $autoEnabledCount }} از ۸ فعال</div>
                 </div>
             </button>
         </div>
@@ -660,7 +664,7 @@
     {{-- ========================================================================= --}}
     {{-- مرحله ۳: قیمت‌گذاری، انبارداری و اجرای همگام‌سازی کالاها --}}
     {{-- ========================================================================= --}}
-    <div x-show="activeStep === 'pricing'" x-cloak class="{{ $cardClass }}">
+    <div x-show="activeStep === 'pricing'" x-cloak class="{{ $cardClass }}" @if($hasProductSyncRunning) wire:poll.1500ms="processActiveProductSyncChunk" @endif>
         <div class="{{ $headerClass }}">
             <div class="flex items-center gap-3">
                 <span class="flex items-center justify-center w-8 h-8 rounded-xl bg-indigo-600 text-white text-sm font-bold shadow-sm">۳</span>
@@ -790,6 +794,37 @@
                             </div>
                         @endif
                     </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-3 border-t border-slate-200/70 dark:border-slate-700/70">
+                        <div>
+                            <label class="{{ $labelClass }}">واحد پول قیمت‌های ویژن</label>
+                            <select wire:model.defer="price_currency_mode" class="{{ $inputClass }}">
+                                <option value="auto">خودکار (ریال → بدون تغییر / تومان ÷ ۱۰)</option>
+                                <option value="rial_as_is">بدون تغییر (ریال)</option>
+                                <option value="rial_to_toman">تبدیل ریال به تومان (÷ ۱۰)</option>
+                            </select>
+                        </div>
+
+                        <label class="flex items-center gap-2.5 px-3.5 h-[42px] mt-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer">
+                            <input type="checkbox" wire:model.defer="default_allow_unit_sale" class="{{ $checkboxClass }}">
+                            <span class="text-xs font-bold text-gray-900 dark:text-white">پیش‌فرض فروش جزء مجاز</span>
+                        </label>
+
+                        <label class="flex items-center gap-2.5 px-3.5 h-[42px] mt-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer">
+                            <input type="checkbox" wire:model.defer="sync_overwrite_allow_unit_sale" class="{{ $checkboxClass }}">
+                            <span class="text-xs font-bold text-gray-900 dark:text-white">بروزرسانی فروش جزء در هر سینک</span>
+                        </label>
+
+                        <label class="flex items-center gap-2.5 px-3.5 h-[42px] rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer">
+                            <input type="checkbox" wire:model.defer="enable_tiered_customer_pricing" class="{{ $checkboxClass }}">
+                            <span class="text-xs font-bold text-gray-900 dark:text-white">قیمت چندتیپی مشتریان B2B</span>
+                        </label>
+
+                        <label class="flex items-center gap-2.5 px-3.5 h-[42px] rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer">
+                            <input type="checkbox" wire:model.defer="deactivate_missing_products" class="{{ $checkboxClass }}">
+                            <span class="text-xs font-bold text-gray-900 dark:text-white">صفر کردن اقلام حذف‌شده از ویژن</span>
+                        </label>
+                    </div>
                 </div>
             </div>
 
@@ -801,17 +836,70 @@
                     <button type="button" wire:click="syncSelectedCatalog" wire:loading.attr="disabled" class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-all">
                         <svg class="w-4 h-4 animate-spin" wire:loading wire:target="syncSelectedCatalog" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
                         <svg class="w-4 h-4" wire:loading.remove wire:target="syncSelectedCatalog" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-                        <span wire:loading.remove wire:target="syncSelectedCatalog">همگام‌سازی کامل کاتالوگ</span>
-                        <span wire:loading wire:target="syncSelectedCatalog">در حال پیمایش...</span>
+                        <span wire:loading.remove wire:target="syncSelectedCatalog">همگام‌سازی کامل کاتالوگ (تکه‌بندی‌شده)</span>
+                        <span wire:loading wire:target="syncSelectedCatalog">در حال آماده‌سازی...</span>
                     </button>
 
                     <button type="button" wire:click="syncStockNow" wire:loading.attr="disabled" class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
                         <svg class="w-4 h-4 animate-spin" wire:loading wire:target="syncStockNow" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
                         <svg class="w-4 h-4" wire:loading.remove wire:target="syncStockNow" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                         <span wire:loading.remove wire:target="syncStockNow">بروزرسانی سریع قیمت و موجودی</span>
-                        <span wire:loading wire:target="syncStockNow">در حال بروزرسانی...</span>
+                        <span wire:loading wire:target="syncStockNow">در حال آماده‌سازی...</span>
                     </button>
                 </div>
+
+                @if(isset($latestCatalogSyncRun) && $latestCatalogSyncRun)
+                    <div class="p-3.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 space-y-2 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-bold text-gray-900 dark:text-white">
+                                کاتالوگ: {{ match($latestCatalogSyncRun->status) { 'running' => 'در حال اجرا...', 'completed' => 'تکمیل شده', 'cancelled' => 'متوقف', 'failed' => 'ناموفق', default => $latestCatalogSyncRun->status } }}
+                            </span>
+                            <div class="flex items-center gap-2">
+                                @if($latestCatalogSyncRun->isRunning())
+                                    <button type="button" wire:click="cancelCatalogSync" class="px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold">توقف</button>
+                                @elseif(in_array($latestCatalogSyncRun->status, ['cancelled', 'failed'], true))
+                                    <button type="button" wire:click="resumeCatalogSync" class="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-[11px] font-bold">ادامه</button>
+                                @endif
+                                <span class="font-bold text-indigo-700 dark:text-indigo-300">{{ $latestCatalogSyncRun->progress_percent }}%</span>
+                            </div>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                            <div class="h-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-300" style="width: {{ max(0, min(100, (int)$latestCatalogSyncRun->progress_percent)) }}%"></div>
+                        </div>
+                        <div class="flex flex-wrap gap-4 text-[11px] text-slate-600 dark:text-slate-300">
+                            <span>جدید: <strong class="text-emerald-700 dark:text-emerald-300">{{ $latestCatalogSyncRun->created_count }}</strong></span>
+                            <span>تطبیق: <strong class="text-indigo-700 dark:text-indigo-300">{{ $latestCatalogSyncRun->matched_count }}</strong></span>
+                            <span>ردشده: <strong>{{ (int)($latestCatalogSyncRun->summary['skipped'] ?? 0) }}</strong></span>
+                            <span>ناموجود در ویژن: <strong class="text-amber-700 dark:text-amber-300">{{ (int)($latestCatalogSyncRun->summary['missing_marked'] ?? 0) }}</strong></span>
+                        </div>
+                    </div>
+                @endif
+
+                @if(isset($latestStockPriceSyncRun) && $latestStockPriceSyncRun)
+                    <div class="p-3.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 space-y-2 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-bold text-gray-900 dark:text-white">
+                                قیمت و موجودی سریع: {{ match($latestStockPriceSyncRun->status) { 'running' => 'در حال اجرا...', 'completed' => 'تکمیل شده', 'cancelled' => 'متوقف', 'failed' => 'ناموفق', default => $latestStockPriceSyncRun->status } }}
+                            </span>
+                            <div class="flex items-center gap-2">
+                                @if($latestStockPriceSyncRun->isRunning())
+                                    <button type="button" wire:click="cancelStockPriceSync" class="px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold">توقف</button>
+                                @elseif(in_array($latestStockPriceSyncRun->status, ['cancelled', 'failed'], true))
+                                    <button type="button" wire:click="resumeStockPriceSync" class="px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-[11px] font-bold">ادامه</button>
+                                @endif
+                                <span class="font-bold text-indigo-700 dark:text-indigo-300">{{ $latestStockPriceSyncRun->progress_percent }}%</span>
+                            </div>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                            <div class="h-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-300" style="width: {{ max(0, min(100, (int)$latestStockPriceSyncRun->progress_percent)) }}%"></div>
+                        </div>
+                        <div class="flex flex-wrap gap-4 text-[11px] text-slate-600 dark:text-slate-300">
+                            <span>موجودی آپدیت: <strong class="text-emerald-700 dark:text-emerald-300">{{ (int)($latestStockPriceSyncRun->summary['stock_updated'] ?? 0) }}</strong></span>
+                            <span>صفرشده: <strong class="text-amber-700 dark:text-amber-300">{{ (int)($latestStockPriceSyncRun->summary['stock_zeroed'] ?? 0) }}</strong></span>
+                            <span>قیمت آپدیت: <strong class="text-indigo-700 dark:text-indigo-300">{{ (int)($latestStockPriceSyncRun->summary['prices_updated'] ?? 0) }}</strong></span>
+                        </div>
+                    </div>
+                @endif
             </div>
 
             {{-- فوتر مرحله ۳ --}}
@@ -1091,6 +1179,26 @@
                     <label class="flex items-center gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
                         <input type="checkbox" wire:model.defer="auto_dispatch_order" class="{{ $checkboxClass }}">
                         <span class="text-xs font-bold text-gray-900 dark:text-white">صدور خودکار فاکتور پس از پرداخت</span>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="live_checkout_stock_check" class="{{ $checkboxClass }}">
+                        <span class="text-xs font-bold text-gray-900 dark:text-white">چک آنی موجودی در Checkout</span>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="strict_checkout_stock_check" class="{{ $checkboxClass }}">
+                        <span class="text-xs font-bold text-gray-900 dark:text-white">توقف سفارش در صورت قطعی ویژن (سخت‌گیرانه)</span>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="auto_track_order_state" class="{{ $checkboxClass }}">
+                        <span class="text-xs font-bold text-gray-900 dark:text-white">پیگیری ساعتی وضعیت فاکتور در ویژن</span>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 cursor-pointer hover:border-indigo-400 transition-colors">
+                        <input type="checkbox" wire:model.defer="enable_vision_promotions" class="{{ $checkboxClass }}">
+                        <span class="text-xs font-bold text-gray-900 dark:text-white">استعلام پروموشن و اشانتیون ویژن</span>
                     </label>
                 </div>
 

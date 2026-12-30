@@ -50,6 +50,21 @@
                             <span class="text-gray-500 dark:text-gray-400">تاریخ ایجاد:</span>
                             <span class="text-gray-700 dark:text-gray-300">{{ \Morilog\Jalali\Jalalian::fromCarbon($warehouse->created_at)->format('Y/m/d') }}</span>
                         </div>
+                        @if(\Modules\Market\App\Support\VisionFeatureGate::isActive())
+                            @php
+                                $vWhStocks = \Modules\Market\Entities\WarehouseStock::with('productVariant.masterProduct')->where('warehouse_id', $warehouse->id)->get();
+                                $vWhCartons = 0; $vWhLoose = 0;
+                                foreach ($vWhStocks as $wst) {
+                                    $wf = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor($wst->productVariant?->masterProduct, $wst->productVariant);
+                                    $ws = \Modules\Market\App\Support\CartonStockHelper::splitUnits((int)$wst->physical_stock, $wf);
+                                    $vWhCartons += $ws['cartons']; $vWhLoose += $ws['units'];
+                                }
+                            @endphp
+                            <div class="flex items-center justify-between text-xs bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 px-3 py-2 rounded-xl">
+                                <span class="text-indigo-700 dark:text-indigo-300 font-bold">موجودی کارتن / تک:</span>
+                                <span class="font-bold text-gray-900 dark:text-white">{{ number_format($vWhCartons) }} کارتن + {{ number_format($vWhLoose) }} عدد</span>
+                            </div>
+                        @endif
                     </div>
                 </div>
 
