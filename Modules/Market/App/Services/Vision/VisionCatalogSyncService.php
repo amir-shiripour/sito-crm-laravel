@@ -982,12 +982,14 @@ class VisionCatalogSyncService
                 continue;
             }
 
-            // Carton factor (Mbna) & unit sale permission
+            // Carton factor (Mbna) & unit sale permission (Vision v3.6.1 official field: MustEnterDetail: 0=carton-only, 1=allow unit sale)
             $cartonFactor = max(1, (int)($item['Mbna'] ?? 1));
             $explicitUnitSale = null;
-            foreach (['AllowUnitSale', 'SellByUnit', 'IsUnitSale'] as $unitKey) {
+            foreach (['MustEnterDetail', 'AllowUnitSale', 'SellByUnit', 'IsUnitSale'] as $unitKey) {
                 if (array_key_exists($unitKey, $item) && $item[$unitKey] !== null && $item[$unitKey] !== '') {
-                    $explicitUnitSale = filter_var($item[$unitKey], FILTER_VALIDATE_BOOLEAN);
+                    $explicitUnitSale = $unitKey === 'MustEnterDetail'
+                        ? (((int) $item[$unitKey]) === 1)
+                        : filter_var($item[$unitKey], FILTER_VALIDATE_BOOLEAN);
                     break;
                 }
             }
@@ -1061,7 +1063,7 @@ class VisionCatalogSyncService
                     $masterProduct->carton_factor = $cartonFactor;
                     $dirty = true;
                 }
-                if (($overwriteAllowUnitSale || $explicitUnitSale !== null) && (bool)$masterProduct->allow_unit_sale !== $incomingAllowUnitSale) {
+                if ($overwriteAllowUnitSale && (bool)$masterProduct->allow_unit_sale !== $incomingAllowUnitSale) {
                     $masterProduct->allow_unit_sale = $incomingAllowUnitSale;
                     $dirty = true;
                 }
@@ -1080,7 +1082,7 @@ class VisionCatalogSyncService
                     ['master_product_id' => $masterProduct->id],
                     [
                         'variant_code' => $goodCode ?: ($barcode ?: 'VIS-' . $masterProduct->id),
-                        'variant_attributes' => ['title' => 'اصلی'],
+                        'variant_attributes' => ['name' => 'استاندارد'],
                         'price' => $regularPrice,
                         'discount_price' => $discountPrice,
                         'stock' => $rawStockQty,
@@ -1100,7 +1102,7 @@ class VisionCatalogSyncService
                     'tax_percent' => $taxPercent,
                     'duty_percent' => $dutyPercent,
                 ];
-                if ($overwriteAllowUnitSale || $explicitUnitSale !== null) {
+                if ($overwriteAllowUnitSale) {
                     $vMetaUpdates['allow_unit_sale'] = $incomingAllowUnitSale;
                 }
                 $variant->fill($vMetaUpdates);
@@ -1134,7 +1136,7 @@ class VisionCatalogSyncService
                         $vendorProduct->status = ($initialStatus === 'published') ? 'published' : 'draft';
                         $vendorProduct->price = $regularPrice ?: 0;
                         $vendorProduct->allow_unit_sale = $incomingAllowUnitSale;
-                    } elseif ($overwriteAllowUnitSale || $explicitUnitSale !== null) {
+                    } elseif ($overwriteAllowUnitSale) {
                         $vendorProduct->allow_unit_sale = $incomingAllowUnitSale;
                     }
                     $vendorProduct->carton_factor = $cartonFactor;
@@ -1259,7 +1261,7 @@ class VisionCatalogSyncService
                 $variant = ProductVariant::create([
                     'master_product_id' => $newMaster->id,
                     'variant_code' => $goodCode ?: 'VIS-' . $newMaster->id,
-                    'variant_attributes' => ['title' => 'اصلی'],
+                    'variant_attributes' => ['name' => 'استاندارد'],
                     'price' => $regularPrice,
                     'discount_price' => $discountPrice,
                     'stock' => $sellableStockQty,
@@ -1495,7 +1497,9 @@ class VisionCatalogSyncService
                 'batch_no' => !empty($item['BatchNo']) ? (string)$item['BatchNo'] : null,
                 'expire_date' => !empty($item['ExpireDate']) ? (string)$item['ExpireDate'] : null,
                 'image_code' => !empty($item['ImageCode']) ? (string)$item['ImageCode'] : null,
-                'must_enter_detail' => (int)($item['MustEnterDetail'] ?? 0),
+                'must_enter_detail' => (array_key_exists('MustEnterDetail', $item) && $item['MustEnterDetail'] !== null && $item['MustEnterDetail'] !== '')
+                    ? (int) $item['MustEnterDetail']
+                    : null,
                 'is_missing_in_vision' => false,
                 'last_synced_at' => now(),
             ]

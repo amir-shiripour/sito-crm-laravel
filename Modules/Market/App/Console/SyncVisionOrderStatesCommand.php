@@ -30,6 +30,8 @@ class SyncVisionOrderStatesCommand extends Command
         $settings = $query->get();
         foreach ($settings as $setting) {
             $orderIds = OrderMeta::where('key', 'vision_factor_number_vendor_' . $setting->vendor_id)
+                ->get(['order_id', 'value'])
+                ->filter(fn ($m) => \Modules\Market\App\Services\Vision\VisionOrderDispatchService::isValidFactorNumber($m->value))
                 ->pluck('order_id')
                 ->unique();
 

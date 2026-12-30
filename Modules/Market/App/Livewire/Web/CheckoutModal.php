@@ -251,7 +251,7 @@ class CheckoutModal extends Component
                         $dictAttr = $attributeDictionary->firstWhere('name', $attrKey);
                         $dictVal = $dictAttr ? $dictAttr->values->firstWhere('value', $attrValue) : null;
                         
-                        if ($attrKey === 'name' && $attrValue === 'استاندارد') {
+                        if (\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $attrKey, $attrValue)) {
                             continue;
                         }
 

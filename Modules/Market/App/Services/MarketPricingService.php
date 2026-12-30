@@ -43,6 +43,33 @@ class MarketPricingService
     }
 
     /**
+     * Convert a Market currency amount (Rial or Toman) back to Vision ERP Rial for outbound requests.
+     */
+    public static function convertMarketToVisionAmount(float $marketAmount, ?VendorVisionSetting $setting = null): float
+    {
+        if ($marketAmount <= 0) {
+            return 0.0;
+        }
+
+        $mode = $setting?->price_currency_mode ?: 'auto';
+        $marketCurrency = strtolower((string) MarketSetting::getValue('general.currency', 'toman'));
+
+        if ($mode === 'rial_as_is') {
+            return round($marketAmount);
+        }
+
+        if ($mode === 'rial_to_toman') {
+            return round($marketAmount * 10);
+        }
+
+        if ($marketCurrency === 'rial') {
+            return round($marketAmount);
+        }
+
+        return round($marketAmount * 10);
+    }
+
+    /**
      * Compute consumer price & tax breakdown from base/discount/tax inputs.
      *
      * @return array{

@@ -129,7 +129,7 @@
                 $attrs = is_array($variant->variant_attributes) ? $variant->variant_attributes : [];
 
                 foreach ($attrs as $key => $val) {
-                    if (in_array($key, ['name', 'نام']) && $val === 'استاندارد') {
+                    if (\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $key, $val)) {
                         continue;
                     }
                     if (!isset($availableAttributes[$key])) $availableAttributes[$key] = [];
@@ -1429,13 +1429,19 @@
             }
         }
 
+        function getEffectiveStep() {
+            const rawStep = activeOffer ? parseInt(activeOffer.quantity_step || 0) : (activeVariant ? parseInt(activeVariant.quantity_step || 0) : 1);
+            return rawStep > 0 ? rawStep : 1;
+        }
+
         // دکمه اول سبد خرید (افزودن اولیه)
         function submitToCart() {
             if (!activeVariant || isCartLoading) return;
             const key = getCartKey(activeVariant);
+            const step = getEffectiveStep();
 
             // به‌روزرسانی آنی کلاینت (Optimistic UI)
-            cart[key] = { quantity: 1 };
+            cart[key] = { quantity: step };
             updateCartUI();
             setCartLoadingUI(true);
 
@@ -1444,7 +1450,7 @@
             dispatchLivewireEvent('addToCart', {
                 variantId: parseInt(activeVariant.id),
                 vendorProductId: vProductId,
-                quantity: 1,
+                quantity: step,
                 selectedAttributes: selectedAttributes
             });
         }
@@ -1453,8 +1459,9 @@
         function incrementCart() {
             if (!activeVariant || isCartLoading) return;
             const key = getCartKey(activeVariant);
+            const step = getEffectiveStep();
             const currentQty = getCartQuantity(activeVariant);
-            const newQty = currentQty + 1;
+            const newQty = currentQty + step;
 
             cart[key] = { quantity: newQty };
             updateCartUI();
@@ -1467,8 +1474,9 @@
         function decrementCart() {
             if (!activeVariant || isCartLoading) return;
             const key = getCartKey(activeVariant);
+            const step = getEffectiveStep();
             const currentQty = getCartQuantity(activeVariant);
-            const newQty = currentQty - 1;
+            const newQty = currentQty - step;
 
             if (newQty <= 0) {
                 delete cart[key];
@@ -1582,7 +1590,8 @@
                     let variantHtml = '';
                     for (const [k, v] of Object.entries(attrSource)) {
                         const effectiveVal = (v && v.startsWith('هر ')) ? (selectedAttributes[k] || v) : v;
-                        if (k && effectiveVal && effectiveVal !== 'استاندارد') {
+                        const isDefaultAttr = ((k === 'name' || k === 'نام') && effectiveVal === 'استاندارد') || (k === 'title' && effectiveVal === 'اصلی');
+                        if (k && effectiveVal && !isDefaultAttr) {
                             let colorHex = null;
                             let isColor = false;
                             const allBtns = document.querySelectorAll('button[data-key]');
@@ -1618,7 +1627,8 @@
                     // اگر تنوعی انتخاب نشده و selectedAttributes دارد مقدار است
                     if (!variantHtml) {
                         for (const [k, v] of Object.entries(selectedAttributes)) {
-                            if (k && v && v !== 'استاندارد') {
+                            const isDefaultAttr = ((k === 'name' || k === 'نام') && v === 'استاندارد') || (k === 'title' && v === 'اصلی');
+                            if (k && v && !isDefaultAttr) {
                                 let colorHex = null; let isColor = false;
                                 const allBtns = document.querySelectorAll('button[data-key]');
                                 for (const btn of allBtns) {

@@ -581,6 +581,36 @@ class MasterProductForm extends Component
             }
         }
 
+        if ($this->isVisionActive) {
+            $propagatedFactor = max(1, (int) $this->carton_factor);
+            $propagatedAllowUnit = (bool) $this->allow_unit_sale;
+            $isWmsActive = (bool) MarketSetting::getValue('wms.enabled', false);
+
+            $productVariants = ProductVariant::where('master_product_id', $this->product->id)->get();
+            foreach ($productVariants as $pv) {
+                $pv->carton_factor = $propagatedFactor;
+                $pv->allow_unit_sale = $propagatedAllowUnit;
+                if ($isWmsActive) {
+                    $rawStock = (int) \Modules\Market\Entities\WarehouseStock::where('product_variant_id', $pv->id)
+                        ->whereHas('warehouse', fn($q) => $q->where('is_active', true))
+                        ->sum('online_stock');
+                    $pv->stock = \Modules\Market\App\Support\CartonStockHelper::sellableStock($rawStock, $propagatedFactor, $propagatedAllowUnit);
+                }
+                $pv->save();
+
+                $vps = \Modules\Market\Entities\VendorProduct::where('product_variant_id', $pv->id)->get();
+                foreach ($vps as $vpItem) {
+                    $vpItem->carton_factor = $propagatedFactor;
+                    $vpItem->allow_unit_sale = $propagatedAllowUnit;
+                    $vpRaw = $isWmsActive
+                        ? $vpItem->getRawAvailableStock()
+                        : (int) $vpItem->getRawOriginal('stock');
+                    $vpItem->stock = \Modules\Market\App\Support\CartonStockHelper::sellableStock($vpRaw, $propagatedFactor, $propagatedAllowUnit);
+                    $vpItem->save();
+                }
+            }
+        }
+
         $this->dispatch('notify', type: 'success', text: 'محصول و تنوع‌های انتخابی با موفقیت در کاتالوگ ثبت شد.');
 
         $redirectTarget = MarketSetting::getValue('general.single_vendor_redirect_after_save', 'catalog');

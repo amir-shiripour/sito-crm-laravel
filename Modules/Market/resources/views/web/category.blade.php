@@ -342,7 +342,7 @@
                                     // فیلتر کردن مقادیر "هر X" از ویژگی‌های قابل نمایش روی کارت
                                     $rawAttrs = is_array($item->variant_attributes) ? $item->variant_attributes : [];
                                     foreach($rawAttrs as $k => $v) {
-                                         if(!str_starts_with($v, 'هر ') && !(in_array($k, ['name', 'نام']) && $v === 'استاندارد')) {
+                                         if(!str_starts_with($v, 'هر ') && !\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $k, $v)) {
                                               $attributes[$k] = $v;
                                          }
                                     }

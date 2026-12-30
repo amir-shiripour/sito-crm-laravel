@@ -227,10 +227,16 @@ class ProductForm extends Component
             if ($this->isAdminPricingAllowed) {
                 $this->catalogPrices = [];
                 foreach ($rawVariants as $variant) {
-                    $attributes = $variant->variant_attributes ?? [];
-                    $variantName = empty($attributes) || (count($attributes) === 1 && isset($attributes['name']) && $attributes['name'] === 'استاندارد')
+                    $attributes = is_array($variant->variant_attributes) ? $variant->variant_attributes : [];
+                    $visibleAttrs = [];
+                    foreach ($attributes as $ak => $av) {
+                        if (!\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $ak, $av)) {
+                            $visibleAttrs[] = $av;
+                        }
+                    }
+                    $variantName = empty($visibleAttrs)
                         ? 'تنوع استاندارد'
-                        : implode(' | ', (array)$attributes);
+                        : implode(' | ', $visibleAttrs);
 
                     $this->catalogPrices[$variant->id] = [
                         'variant_code' => $variant->variant_code,

@@ -70,8 +70,18 @@
                             $vp = $variant->vendorProducts->first();
                             if(!$vp) continue; // در صورت نداشتن دیتای فروشنده (نباید اتفاق بیفته طبق کدهای قبلی ولی برای امنیت بیشتر)
 
-                            $attrs = $variant->variant_attributes ?? [];
-                            $varName = empty($attrs) ? 'استاندارد' : implode(' | ', (array)$attrs);
+                            $variant->setRelation('masterProduct', $master);
+                            $vp->setRelation('variant', $variant);
+
+                            $attrs = is_array($variant->variant_attributes) ? $variant->variant_attributes : [];
+                            $visibleAttrs = [];
+                            foreach ($attrs as $ak => $av) {
+                                if (\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $ak, $av)) {
+                                    continue;
+                                }
+                                $visibleAttrs[] = $av;
+                            }
+                            $varName = empty($visibleAttrs) ? 'استاندارد' : implode(' | ', $visibleAttrs);
                         @endphp
 
                         <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded-xl shadow-sm transition-all">
@@ -126,14 +136,26 @@
                                             </div>
                                         @endif
 
+                                        @php
+                                            $vpRawStock = $vp->getRawAvailableStock();
+                                            $vpSellableStock = (int) $vp->stock;
+                                            $vpCartonMeta = $isVisionActive
+                                                ? \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp)
+                                                : null;
+                                        @endphp
                                         <div class="flex flex-col border-r border-gray-100 dark:border-gray-700 pr-3">
                                             <span class="text-[10px] text-gray-400 dark:text-gray-500">موجودی انبار</span>
-                                            <span class="font-bold {{ $vp->stock > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500' }} text-sm">{{ $vp->stock }} عدد</span>
+                                            <span class="font-bold {{ $vpSellableStock > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500' }} text-sm">{{ number_format($vpSellableStock) }} عدد</span>
                                             @if($isVisionActive && ($vpCartonMeta['factor'] ?? 1) > 1)
                                                 <span class="text-[9px] text-slate-600 dark:text-slate-300 font-medium">
-                                                    {{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown((int)$vp->stock, $vpCartonMeta['factor']) }}
+                                                    {{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($vpSellableStock, $vpCartonMeta['factor']) }}
                                                     · {{ $vpCartonMeta['is_carton_only'] ? 'فقط کارتنی' : 'فروش جزء مجاز' }}
                                                 </span>
+                                                @if($vpCartonMeta['is_carton_only'] && $vpRawStock > $vpSellableStock)
+                                                    <span class="text-[9px] text-amber-600 dark:text-amber-300 font-medium">
+                                                        موجودی کل انبار: {{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($vpRawStock, $vpCartonMeta['factor']) }} ({{ number_format($vpRawStock) }} عدد)
+                                                    </span>
+                                                @endif
                                             @endif
                                         </div>
 
