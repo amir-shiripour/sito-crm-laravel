@@ -61,6 +61,7 @@
                 'has_searched' => false,
                 'active_index' => -1,
                 'dropdown_open' => false,
+                'open_up' => false,
                 'searching' => false,
             ];
         }
@@ -86,6 +87,7 @@
             'has_searched' => false,
             'active_index' => -1,
             'dropdown_open' => false,
+            'open_up' => false,
             'searching' => false,
         ];
     } else {
@@ -110,6 +112,7 @@
             'has_searched' => false,
             'active_index' => -1,
             'dropdown_open' => false,
+            'open_up' => false,
             'searching' => false,
         ];
     }
@@ -319,8 +322,8 @@
                         <div class="relative">
                             <input type="text"
                                    x-model="line.search_query"
-                                   @focus="onSearchFocus(line)"
-                                   @input.debounce.220ms="onSearchInput(line)"
+                                   @focus="onSearchFocus(line, $el)"
+                                   @input.debounce.220ms="onSearchInput(line, $el)"
                                    @keydown.down.prevent="moveActive(line, 1)"
                                    @keydown.up.prevent="moveActive(line, -1)"
                                    @keydown.enter.prevent="selectActive(line)"
@@ -354,7 +357,8 @@
                         {{-- Advanced Dropdown Panel --}}
                         <div x-show="line.dropdown_open"
                              style="display: none;"
-                             class="absolute z-40 mt-1.5 w-full lg:w-[540px] max-w-[92vw] rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-xl overflow-hidden">
+                             :class="line.open_up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'"
+                             class="absolute z-40 right-0 w-full lg:w-[540px] max-w-[92vw] rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-xl overflow-hidden">
 
                             {{-- Compact Filter Toolbar inside Dropdown --}}
                             <div class="p-2.5 bg-gray-50 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 space-y-2">
@@ -385,7 +389,7 @@
                                 </div>
 
                                 <div x-show="line.has_searched && !line.searching" class="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 px-0.5">
-                                    <span x-text="line.has_more ? `نمایش ${line.results.length} از ${line.total_matched} کالای موجود (برای دقت بیشتر کلمه اضافه کنید)` : `${line.total_matched} کالای موجود یافت شد`"></span>
+                                    <span x-text="`${line.total_matched} کالای موجود یافت شد`"></span>
                                     <span>↑↓ جابه‌جایی · Enter انتخاب</span>
                                 </div>
                             </div>
@@ -610,6 +614,7 @@ function consumptionFormManager(config) {
                 has_searched: false,
                 active_index: -1,
                 dropdown_open: false,
+                open_up: false,
                 searching: false,
             });
         },
@@ -648,14 +653,24 @@ function consumptionFormManager(config) {
             this.clientQuery = '';
         },
 
-        onSearchFocus(line) {
+        updateDropdownPlacement(line, anchorEl) {
+            if (!anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
+            const rect = anchorEl.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const spaceAbove = rect.top;
+            line.open_up = spaceBelow < 380 && spaceAbove > spaceBelow;
+        },
+
+        onSearchFocus(line, el) {
+            this.updateDropdownPlacement(line, el);
             line.dropdown_open = true;
             if (!line.has_searched) {
                 this.searchItems(line);
             }
         },
 
-        onSearchInput(line) {
+        onSearchInput(line, el) {
+            this.updateDropdownPlacement(line, el);
             const q = (line.search_query || '').trim();
             if (q === '') {
                 line.item_id = '';

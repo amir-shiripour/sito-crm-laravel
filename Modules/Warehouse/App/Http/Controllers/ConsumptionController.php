@@ -235,7 +235,6 @@ class ConsumptionController extends Controller
         $warehouseId = $request->filled('warehouse_id') ? (int)$request->input('warehouse_id') : null;
         $scope = $request->input('scope') === 'current' ? 'current' : 'all';
         $categoryId = $request->filled('category_id') ? (int)$request->input('category_id') : null;
-        $limit = $term === '' ? 40 : 50;
 
         $codeService = app(WarehouseCodeService::class);
         $normalizedQuery = $codeService->normalizeDecimalCommas(
@@ -302,13 +301,10 @@ class ConsumptionController extends Controller
             }
         }
 
-        $totalMatched = (clone $query)->count();
-
         $candidates = $query
             ->withSum('activeBatches as total_stock_sum', 'remaining_quantity')
             ->orderByDesc('total_stock_sum')
             ->orderBy('name')
-            ->limit(max($limit, 200))
             ->get();
 
         $formatted = $candidates
@@ -344,13 +340,12 @@ class ConsumptionController extends Controller
 
                 return strcmp((string)$a['name'], (string)$b['name']);
             })
-            ->take($limit)
             ->values();
 
         return response()->json([
             'items' => $formatted,
-            'total_matched' => $totalMatched,
-            'has_more' => $totalMatched > $formatted->count(),
+            'total_matched' => $formatted->count(),
+            'has_more' => false,
         ]);
     }
 
