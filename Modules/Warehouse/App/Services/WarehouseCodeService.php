@@ -274,6 +274,38 @@ class WarehouseCodeService
     }
 
     /**
+     * Ensure a SKU/commercial code is unique across all items (including soft-deleted),
+     * appending a sequential numeric suffix (-2, -3, ...) when the base code is already taken.
+     */
+    public function ensureUniqueSku(string $baseCode, ?int $ignoreItemId = null): string
+    {
+        $base = trim($baseCode);
+        if ($base === '') {
+            return $this->generateSystemCode();
+        }
+
+        $exists = function (string $candidate) use ($ignoreItemId): bool {
+            return WarehouseItem::withTrashed()
+                ->where('code', $candidate)
+                ->when($ignoreItemId, fn($q) => $q->where('id', '!=', $ignoreItemId))
+                ->exists();
+        };
+
+        if (!$exists($base)) {
+            return $base;
+        }
+
+        $counter = 2;
+        $maxBaseLen = 90;
+        $truncatedBase = mb_substr($base, 0, $maxBaseLen);
+        while ($exists($truncatedBase . '-' . $counter)) {
+            $counter++;
+        }
+
+        return $truncatedBase . '-' . $counter;
+    }
+
+    /**
      * Compose suggested Persian product name based on formula:
      * "عنوان  زیردسته" + "عنوان  جنس" + "عنوان برند" + سایز
      */

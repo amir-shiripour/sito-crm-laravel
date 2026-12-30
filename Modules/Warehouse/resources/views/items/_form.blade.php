@@ -501,6 +501,7 @@
 
             {{-- Item SKU --}}
             <div class="lg:col-span-2">
+                <input type="hidden" name="code_manually_edited" :value="codeManuallyEdited ? '1' : '0'">
                 <label for="code" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">
                     کد کالا (SKU) <span class="text-rose-500">*</span>
                 </label>

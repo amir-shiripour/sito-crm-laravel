@@ -181,6 +181,16 @@ class ItemController extends Controller
             $request->merge(['system_code' => $this->codeService->generateSystemCode()]);
         }
 
+        $incomingCode = trim((string)$request->input('code', ''));
+        if ($incomingCode !== '') {
+            $this->releaseTrashedItemCodeIfColliding($incomingCode);
+
+            if (!$request->boolean('code_manually_edited')
+                && WarehouseItem::withTrashed()->where('code', $incomingCode)->exists()) {
+                $request->merge(['code' => $this->codeService->ensureUniqueSku($incomingCode)]);
+            }
+        }
+
         $validated = $request->validate([
             'system_code' => 'required|string|max:60|unique:warehouse_items,system_code',
             'code' => 'required|string|max:100|unique:warehouse_items,code',
@@ -447,6 +457,11 @@ class ItemController extends Controller
         }
 
         $this->normalizeItemPayload($request);
+
+        $incomingUpdateCode = trim((string)$request->input('code', ''));
+        if ($incomingUpdateCode !== '') {
+            $this->releaseTrashedItemCodeIfColliding($incomingUpdateCode, $item->id);
+        }
 
         $validated = $request->validate([
             'code' => 'required|string|max:100|unique:warehouse_items,code,' . $item->id,
@@ -823,6 +838,33 @@ class ItemController extends Controller
         if (!empty($updates)) {
             $request->merge($updates);
         }
+    }
+
+    /**
+     * If a soft-deleted item occupies the requested commercial SKU, safely archive its SKU
+     * so the user can reuse that SKU without hitting a hidden unique-constraint error.
+     */
+    protected function releaseTrashedItemCodeIfColliding(string $code, ?int $ignoreItemId = null): void
+    {
+        $trashed = WarehouseItem::onlyTrashed()
+            ->where('code', $code)
+            ->when($ignoreItemId, fn($q) => $q->where('id', '!=', $ignoreItemId))
+            ->first();
+
+        if (!$trashed) {
+            return;
+        }
+
+        $suffix = '-DEL-' . $trashed->id;
+        $archivedCode = mb_substr($trashed->code, 0, max(1, 100 - strlen($suffix))) . $suffix;
+        $counter = 2;
+        while (WarehouseItem::withTrashed()->where('code', $archivedCode)->where('id', '!=', $trashed->id)->exists()) {
+            $extra = '-' . $counter;
+            $archivedCode = mb_substr($trashed->code, 0, max(1, 100 - strlen($suffix) - strlen($extra))) . $suffix . $extra;
+            $counter++;
+        }
+
+        $trashed->updateQuietly(['code' => $archivedCode]);
     }
 
     protected function getPresetSpecs(): array
