@@ -43,6 +43,9 @@ class MasterProductForm extends Component
     public $short_description = '';
     public $description = '';
     public $single_sell = false;
+    public $carton_factor = 1;
+    public $allow_unit_sale = true;
+    public bool $isVisionActive = false;
     public $enable_reviews = true;
     public $enable_questions = true;
     public $weight = '';
@@ -72,6 +75,7 @@ class MasterProductForm extends Component
         $user = auth()->user();
         $this->isVendor = !$user->hasAnyRole(['super-admin', 'admin']);
         $this->vendorCanManagePrices = (bool) MarketSetting::getValue('vendors.vendor_can_manage_prices', true);
+        $this->isVisionActive = \Modules\Market\App\Support\VisionFeatureGate::isActive();
 
         if ($this->product->exists) {
             // 💡 FIX 1: Explicitly assign properties to avoid filling image properties with strings
@@ -86,6 +90,8 @@ class MasterProductForm extends Component
             $this->short_description = $this->product->short_description;
             $this->description = $this->product->description;
             $this->single_sell = (bool) $this->product->single_sell;
+            $this->carton_factor = max(1, (int) ($this->product->carton_factor ?? 1));
+            $this->allow_unit_sale = $this->product->allow_unit_sale !== null ? (bool) $this->product->allow_unit_sale : true;
             $this->enable_reviews = (bool) $this->product->enable_reviews;
             $this->enable_questions = $this->product->exists ? (bool) $this->product->enable_questions : true;
             $this->weight = $this->product->weight;
@@ -446,6 +452,8 @@ class MasterProductForm extends Component
             'barcode' => empty($this->barcode) ? null : $this->barcode,
             'short_description' => $this->short_description,
             'description' => $this->description, 'single_sell' => $this->single_sell, 'enable_reviews' => $this->enable_reviews,
+            'carton_factor' => $this->isVisionActive ? max(1, (int) $this->carton_factor) : ($this->product->carton_factor ?? 1),
+            'allow_unit_sale' => $this->isVisionActive ? (bool) $this->allow_unit_sale : ($this->product->allow_unit_sale ?? true),
             'enable_questions' => $this->enable_questions,
             'weight' => empty($this->weight) ? null : $this->weight, 'length' => empty($this->length) ? null : $this->length,
             'width' => empty($this->width) ? null : $this->width, 'height' => empty($this->height) ? null : $this->height,

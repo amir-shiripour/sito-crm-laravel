@@ -5,7 +5,7 @@
     $currencyLabel = $currencySetting === 'toman' ? 'تومان' : ($currencySetting === 'rial' ? 'ریال' : $currencySetting);
     $isAdmin = $this->isAdminUser();
     $isVendorRoute = request()->routeIs('user.market.vendor.*') || request()->is('user/market/vendor/*');
-    $hasActiveProductFilters = !empty($search) || $stockStatusFilter !== 'all' || !empty($brandFilter) || !empty($categoryFilter) || $sortBy !== 'latest';
+    $hasActiveProductFilters = !empty($search) || $stockStatusFilter !== 'all' || !empty($brandFilter) || !empty($categoryFilter) || $sortBy !== 'latest' || ($isVisionActive && $unitSaleFilter !== 'all');
 @endphp
 
 <div class="space-y-5 pb-24 font-sans">
@@ -276,6 +276,12 @@
                                     <span class="font-extrabold text-sm text-amber-600 dark:text-amber-400">{{ number_format($wh['total_reserved']) }}</span>
                                 </div>
                             </div>
+                            @if($isVisionActive && (($wh['total_cartons'] ?? 0) > 0 || ($wh['total_loose'] ?? 0) > 0))
+                                <div class="flex items-center justify-between text-[11px] bg-indigo-50/50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 px-3 py-1.5 rounded-xl">
+                                    <span class="text-indigo-700 dark:text-indigo-300 font-bold">تفکیک کارتن / تک:</span>
+                                    <span class="font-bold text-gray-800 dark:text-slate-100">{{ number_format($wh['total_cartons']) }} کارتن + {{ number_format($wh['total_loose']) }} عدد</span>
+                                </div>
+                            @endif
                         </div>
                     </div>
 
@@ -346,7 +352,7 @@
             </div>
 
             {{-- Second Row: Brand, Category, Sort & Reset --}}
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-gray-100 dark:border-gray-700/60">
+            <div class="grid grid-cols-1 sm:grid-cols-2 {{ $isVisionActive ? 'lg:grid-cols-5' : 'lg:grid-cols-4' }} gap-3 pt-3 border-t border-gray-100 dark:border-gray-700/60">
                 <div>
                     <label class="{{ $labelClass }}">فیلتر برند (گروه کالایی)</label>
                     <select wire:model.live="brandFilter" class="w-full rounded-xl border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-slate-700 dark:border-gray-700 dark:bg-gray-900 dark:text-slate-200">
@@ -377,6 +383,17 @@
                         <option value="reserved_desc">بیشترین موجودی رزرو شده</option>
                     </select>
                 </div>
+
+                @if($isVisionActive)
+                    <div>
+                        <label class="{{ $labelClass }}">نحوه فروش (کارتن / جزء)</label>
+                        <select wire:model.live="unitSaleFilter" class="w-full rounded-xl border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-slate-700 dark:border-gray-700 dark:bg-gray-900 dark:text-slate-200">
+                            <option value="all">همه کالاها</option>
+                            <option value="carton_only">فقط کارتنی</option>
+                            <option value="unit_allowed">فروش جزء مجاز</option>
+                        </select>
+                    </div>
+                @endif
 
                 <div class="flex items-end">
                     @if($hasActiveProductFilters)
@@ -409,6 +426,16 @@
 
                     $basePrice = (float) ($variant->vendor_price ?? $variant->price ?? 0);
                     $discountPrice = (float) ($variant->vendor_discount_price ?? $variant->discount_price ?? 0);
+                    $consumerPrice = (float) ($variant->vendor_consumer_price ?? $variant->consumer_price ?? 0);
+                    $vCartonFactor = max(1, (int) ($variant->vendor_carton_factor ?? $variant->carton_factor ?? $variant->masterProduct?->carton_factor ?? 1));
+                    $vAllowUnitSale = $variant->vendor_allow_unit_sale !== null
+                        ? (bool) $variant->vendor_allow_unit_sale
+                        : ($variant->allow_unit_sale !== null ? (bool) $variant->allow_unit_sale : (bool) ($variant->masterProduct?->allow_unit_sale ?? true));
+                    $vIsCartonOnly = $isVisionActive && !$vAllowUnitSale && $vCartonFactor > 1;
+                    $vSellableStock = $isVisionActive
+                        ? \Modules\Market\App\Support\CartonStockHelper::sellableStock($netAvailableStock, $vCartonFactor, $vAllowUnitSale)
+                        : $netAvailableStock;
+                    $vLockedLooseUnits = max(0, $netAvailableStock - $vSellableStock);
                     $isExpanded = ($editingVariantId === $variant->id || $showTxVariantId === $variant->id);
                 @endphp
                 <div wire:key="wms-variant-{{ $variant->id }}" class="bg-white dark:bg-gray-800 rounded-2xl border {{ $isExpanded ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-gray-100 dark:border-gray-700 hover:border-indigo-200 dark:hover:border-gray-600' }} shadow-sm overflow-hidden transition-all duration-200">
@@ -465,7 +492,15 @@
 
                                     @if($basePrice > 0)
                                         <span class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded">
-                                            قیمت: {{ number_format($discountPrice > 0 ? $discountPrice : $basePrice) }} {{ $currencyLabel }}
+                                            قیمت: {{ number_format(($isVisionActive && $consumerPrice > 0) ? $consumerPrice : ($discountPrice > 0 ? $discountPrice : $basePrice)) }} {{ $currencyLabel }}
+                                        </span>
+                                    @endif
+                                    @if($isVisionActive && $vCartonFactor > 1)
+                                        <span class="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 px-2 py-0.5 rounded">
+                                            ضریب کارتن: {{ $vCartonFactor }}
+                                        </span>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded {{ $vIsCartonOnly ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' }}">
+                                            {{ $vIsCartonOnly ? 'فقط کارتنی' : 'فروش جزء مجاز' }}
                                         </span>
                                     @endif
                                 </div>
@@ -478,18 +513,27 @@
                                 <div class="flex flex-col items-center">
                                     <span class="text-[10px] text-slate-500 dark:text-slate-400">فیزیکی (قفسه)</span>
                                     <span class="font-extrabold text-sm text-gray-900 dark:text-white mt-0.5">{{ number_format($totalPhysicalStock) }}</span>
+                                    @if($isVisionActive && $vCartonFactor > 1)
+                                        <span class="text-[9px] text-slate-600 dark:text-slate-300 font-bold">{{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($totalPhysicalStock, $vCartonFactor) }}</span>
+                                    @endif
                                 </div>
                                 <div class="flex flex-col items-center">
                                     <span class="text-[10px] text-slate-500 dark:text-slate-400">آنلاین (سایت)</span>
                                     <span class="font-extrabold text-sm text-indigo-600 dark:text-indigo-400 mt-0.5">{{ number_format($totalOnlineStock) }}</span>
+                                    @if($isVisionActive && $vCartonFactor > 1)
+                                        <span class="text-[9px] text-indigo-600 dark:text-indigo-300 font-bold">{{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($totalOnlineStock, $vCartonFactor) }}</span>
+                                    @endif
                                 </div>
                                 <div class="flex flex-col items-center">
-                                    <span class="text-[10px] text-slate-500 dark:text-slate-400">رزرو / خالص</span>
+                                    <span class="text-[10px] text-slate-500 dark:text-slate-400">رزرو / قابل فروش</span>
                                     <span class="font-bold text-xs text-slate-700 dark:text-slate-200 mt-0.5">
                                         <span class="text-amber-600 dark:text-amber-400" title="رزرو شده">{{ number_format($totalReservedStock) }}</span>
                                         <span class="text-gray-300 dark:text-gray-600">/</span>
-                                        <span class="text-emerald-600 dark:text-emerald-400 font-extrabold" title="خالص قابل فروش">{{ number_format($netAvailableStock) }}</span>
+                                        <span class="text-emerald-600 dark:text-emerald-400 font-extrabold" title="خالص قابل فروش">{{ number_format($vSellableStock) }}</span>
                                     </span>
+                                    @if($vLockedLooseUnits > 0)
+                                        <span class="text-[9px] font-bold text-amber-700 dark:text-amber-300">{{ $vLockedLooseUnits }} عدد تک قفل</span>
+                                    @endif
                                 </div>
                                 <div class="flex flex-col items-center">
                                     <span class="text-[10px] text-slate-500 dark:text-slate-400">وضعیت</span>
@@ -581,7 +625,18 @@
                                         {{-- Quantity --}}
                                         <div>
                                             <label class="{{ $labelClass }}">تعداد / مقدار</label>
-                                            <input type="number" min="1" wire:model="txQuantity" class="w-full rounded-xl border-gray-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white text-center" placeholder="مثال: 5">
+                                            <div class="flex items-center gap-1.5">
+                                                <input type="number" min="1" wire:model.live="txQuantity" class="w-full rounded-xl border-gray-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 dark:border-gray-700 dark:bg-gray-800 dark:text-white text-center" placeholder="5">
+                                                @if($isVisionActive && $vCartonFactor > 1)
+                                                    <select wire:model.live="txUnit" class="rounded-xl border-indigo-200 bg-indigo-50/60 dark:border-indigo-500/40 dark:bg-indigo-500/15 px-2 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                                                        <option value="unit">عدد</option>
+                                                        <option value="carton">کارتن ({{ $vCartonFactor }})</option>
+                                                    </select>
+                                                @endif
+                                            </div>
+                                            @if($isVisionActive && $txUnit === 'carton' && $vCartonFactor > 1 && (int)$txQuantity > 0)
+                                                <span class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 mt-1 block">معادل {{ number_format((int)$txQuantity * $vCartonFactor) }} عدد</span>
+                                            @endif
                                             @error('txQuantity') <span class="text-[10px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
                                         </div>
                                     </div>
@@ -696,6 +751,13 @@
                                                                    class="w-full h-8 rounded-lg border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-center font-extrabold text-sm text-gray-900 dark:text-white px-1 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
                                                             <button type="button" wire:click="adjustEditableStock({{ $warehouse->id }}, 'physical_stock', 1)" class="w-7 h-8 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-slate-600 dark:text-slate-200 hover:bg-emerald-50 hover:text-emerald-600 font-bold text-sm flex items-center justify-center shrink-0">+</button>
                                                         </div>
+                                                        @if($isVisionActive && $vCartonFactor > 1)
+                                                            <div class="flex items-center justify-between gap-1 mt-1.5">
+                                                                <button type="button" wire:click="adjustEditableStock({{ $warehouse->id }}, 'physical_stock', -{{ $vCartonFactor }})" class="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-[9px] font-bold">-۱ کارتن</button>
+                                                                <span class="text-[9px] font-bold text-slate-600 dark:text-slate-300">{{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown((int)($editableStocks[$warehouse->id]['physical_stock'] ?? $savedPhysical), $vCartonFactor) }}</span>
+                                                                <button type="button" wire:click="adjustEditableStock({{ $warehouse->id }}, 'physical_stock', {{ $vCartonFactor }})" class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold">+۱ کارتن</button>
+                                                            </div>
+                                                        @endif
                                                     </div>
 
                                                     {{-- Online Stock Input --}}
@@ -713,6 +775,13 @@
                                                                    class="w-full h-8 rounded-lg border-indigo-200 dark:border-indigo-800 bg-white dark:bg-gray-800 text-center font-extrabold text-sm text-indigo-600 dark:text-indigo-300 px-1 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
                                                             <button type="button" wire:click="adjustEditableStock({{ $warehouse->id }}, 'online_stock', 1)" class="w-7 h-8 rounded-lg bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300 hover:bg-emerald-50 hover:text-emerald-600 font-bold text-sm flex items-center justify-center shrink-0">+</button>
                                                         </div>
+                                                        @if($isVisionActive && $vCartonFactor > 1)
+                                                            <div class="flex items-center justify-between gap-1 mt-1.5">
+                                                                <button type="button" wire:click="adjustEditableStock({{ $warehouse->id }}, 'online_stock', -{{ $vCartonFactor }})" class="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-[9px] font-bold">-۱ کارتن</button>
+                                                                <span class="text-[9px] font-bold text-indigo-600 dark:text-indigo-300">{{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown((int)($editableStocks[$warehouse->id]['online_stock'] ?? $savedOnline), $vCartonFactor) }}</span>
+                                                                <button type="button" wire:click="adjustEditableStock({{ $warehouse->id }}, 'online_stock', {{ $vCartonFactor }})" class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold">+۱ کارتن</button>
+                                                            </div>
+                                                        @endif
                                                     </div>
                                                 </div>
 
@@ -882,6 +951,19 @@
                                         <span class="{{ $isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
                                             {{ $isPositive ? '+' : '' }}{{ number_format($txQty) }}
                                         </span>
+                                        @if($isVisionActive)
+                                            @php
+                                                $txFactor = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor(
+                                                    $tx->productVariant?->masterProduct,
+                                                    $tx->productVariant
+                                                );
+                                            @endphp
+                                            @if($txFactor > 1)
+                                                <div class="text-[10px] font-bold text-slate-600 dark:text-slate-300" dir="rtl">
+                                                    {{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($txQty, $txFactor, true) }}
+                                                </div>
+                                            @endif
+                                        @endif
                                     </td>
                                     <td class="px-4 py-3 font-bold text-slate-700 dark:text-slate-200">
                                         @if($tx->unit_price)
@@ -979,7 +1061,22 @@
                                             کد تنوع: {{ $tf->productVariant->variant_code ?? '-' }}
                                         </div>
                                     </td>
-                                    <td class="px-4 py-3 font-extrabold text-sm text-gray-900 dark:text-white">{{ number_format($tf->quantity) }}</td>
+                                    <td class="px-4 py-3 font-extrabold text-sm text-gray-900 dark:text-white">
+                                        <div>{{ number_format($tf->quantity) }}</div>
+                                        @if($isVisionActive)
+                                            @php
+                                                $tfRowFactor = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor(
+                                                    $tf->productVariant?->masterProduct,
+                                                    $tf->productVariant
+                                                );
+                                            @endphp
+                                            @if($tfRowFactor > 1)
+                                                <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300">
+                                                    {{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown((int)$tf->quantity, $tfRowFactor) }}
+                                                </div>
+                                            @endif
+                                        @endif
+                                    </td>
                                     <td class="px-4 py-3">
                                         @if($tf->status === 'pending')
                                             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
@@ -1110,7 +1207,23 @@
 
                         <div>
                             <label class="{{ $labelClass }}">تعداد انتقال</label>
-                            <input type="number" min="1" wire:model="tfQuantity" class="w-full rounded-xl border-gray-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white text-center" placeholder="مثال: ۱۰">
+                            @php
+                                $modalTfFactor = ($isVisionActive && isset($transferVariant))
+                                    ? \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor($transferVariant->masterProduct, $transferVariant)
+                                    : 1;
+                            @endphp
+                            <div class="flex items-center gap-2">
+                                <input type="number" min="1" wire:model.live="tfQuantity" class="w-full rounded-xl border-gray-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white text-center" placeholder="10">
+                                @if($isVisionActive && $modalTfFactor > 1)
+                                    <select wire:model.live="tfUnit" class="rounded-xl border-indigo-200 bg-indigo-50/60 dark:border-indigo-500/40 dark:bg-indigo-500/15 px-2.5 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                                        <option value="unit">عدد</option>
+                                        <option value="carton">کارتن ({{ $modalTfFactor }})</option>
+                                    </select>
+                                @endif
+                            </div>
+                            @if($isVisionActive && $tfUnit === 'carton' && $modalTfFactor > 1 && (int)$tfQuantity > 0)
+                                <span class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 mt-1 block">معادل {{ number_format((int)$tfQuantity * $modalTfFactor) }} عدد</span>
+                            @endif
                             @error('tfQuantity') <span class="text-[10px] text-rose-500 mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>

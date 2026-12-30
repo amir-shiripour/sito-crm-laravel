@@ -48,6 +48,11 @@ class WarehouseStockController extends Component
     public $sortBy = 'latest'; // 'latest', 'physical_desc', 'physical_asc', 'online_desc', 'reserved_desc', 'title_asc'
 
     #[Url]
+    public $unitSaleFilter = 'all'; // 'all', 'carton_only', 'unit_allowed'
+
+    public bool $isVisionActive = false;
+
+    #[Url]
     public $currentTab = 'stock'; // 'warehouses', 'stock', 'transactions', 'transfers'
 
     public $editingVariantId = null;
@@ -76,6 +81,7 @@ class WarehouseStockController extends Component
     public $txType = 'in'; // 'in' or 'out'
     public $txStockType = 'both'; // 'physical', 'online', 'both'
     public $txQuantity = '';
+    public $txUnit = 'unit'; // 'unit' or 'carton'
     public $txUnitPrice = ''; // Purchase Price for 'in', Selling Price for 'out'
     public $txReason = '';
     public $txCustomDescription = '';
@@ -86,12 +92,14 @@ class WarehouseStockController extends Component
     public $tfSourceWarehouseId = '';
     public $tfDestinationWarehouseId = '';
     public $tfQuantity = '';
+    public $tfUnit = 'unit'; // 'unit' or 'carton'
 
     public $showRejectTransferId = null;
     public $rejectReason = '';
 
     public function mount()
     {
+        $this->isVisionActive = \Modules\Market\App\Support\VisionFeatureGate::isActive();
         $isVendorRoute = request()->routeIs('user.market.vendor.*') || request()->is('user/market/vendor/*');
 
         if (!$this->isAdminUser() || ($isVendorRoute && !request()->has('warehouseFilter'))) {
@@ -211,7 +219,13 @@ class WarehouseStockController extends Component
         $this->stockStatusFilter = 'all';
         $this->brandFilter = '';
         $this->categoryFilter = '';
+        $this->unitSaleFilter = 'all';
         $this->sortBy = 'latest';
+        $this->resetPage();
+    }
+
+    public function updatedUnitSaleFilter()
+    {
         $this->resetPage();
     }
 
@@ -413,7 +427,20 @@ class WarehouseStockController extends Component
         }
 
         return $query->get()->map(function ($wh) {
-            $stocks = WarehouseStock::where('warehouse_id', $wh->id)->get();
+            $stocks = WarehouseStock::with('productVariant.masterProduct')->where('warehouse_id', $wh->id)->get();
+            $totalCartons = 0;
+            $totalLoose = 0;
+            if ($this->isVisionActive) {
+                foreach ($stocks as $st) {
+                    $f = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor(
+                        $st->productVariant?->masterProduct,
+                        $st->productVariant
+                    );
+                    $split = \Modules\Market\App\Support\CartonStockHelper::splitUnits((int)$st->physical_stock, $f);
+                    $totalCartons += $split['cartons'];
+                    $totalLoose += $split['units'];
+                }
+            }
             return [
                 'id' => $wh->id,
                 'name' => $wh->name,
@@ -424,6 +451,8 @@ class WarehouseStockController extends Component
                 'total_physical' => (int) $stocks->sum('physical_stock'),
                 'total_online' => (int) $stocks->sum('online_stock'),
                 'total_reserved' => (int) $stocks->sum('reserved_stock'),
+                'total_cartons' => $totalCartons,
+                'total_loose' => $totalLoose,
             ];
         });
     }
@@ -452,6 +481,9 @@ class WarehouseStockController extends Component
                 DB::raw('SUM(stock) as legacy_stock'),
                 DB::raw('MAX(price) as vendor_price'),
                 DB::raw('MAX(discount_price) as vendor_discount_price'),
+                DB::raw('MAX(consumer_price) as vendor_consumer_price'),
+                DB::raw('MAX(carton_factor) as vendor_carton_factor'),
+                DB::raw('MAX(allow_unit_sale) as vendor_allow_unit_sale'),
                 DB::raw('MAX(reorder_point) as vendor_reorder_point'),
                 DB::raw('MAX(status) as vendor_status')
             )
@@ -484,6 +516,9 @@ class WarehouseStockController extends Component
             'vp_summary.legacy_stock',
             'vp_summary.vendor_price',
             'vp_summary.vendor_discount_price',
+            'vp_summary.vendor_consumer_price',
+            'vp_summary.vendor_carton_factor',
+            'vp_summary.vendor_allow_unit_sale',
             'vp_summary.vendor_reorder_point',
             'vp_summary.vendor_status',
             DB::raw('COALESCE(wms_summary.total_physical_stock, 0) as total_physical_stock'),
@@ -544,6 +579,14 @@ class WarehouseStockController extends Component
             $query->whereRaw('COALESCE(wms_summary.total_reserved_stock, 0) > 0');
         } elseif ($this->stockStatusFilter === 'discrepancy') {
             $query->whereRaw('COALESCE(wms_summary.total_physical_stock, 0) != COALESCE(wms_summary.total_online_stock, 0)');
+        }
+
+        if ($this->isVisionActive && $this->unitSaleFilter !== 'all') {
+            if ($this->unitSaleFilter === 'carton_only') {
+                $query->whereRaw('COALESCE(vp_summary.vendor_allow_unit_sale, market_product_variants.allow_unit_sale, 1) = 0');
+            } elseif ($this->unitSaleFilter === 'unit_allowed') {
+                $query->whereRaw('COALESCE(vp_summary.vendor_allow_unit_sale, market_product_variants.allow_unit_sale, 1) = 1');
+            }
         }
 
         // Sorting
@@ -708,7 +751,7 @@ class WarehouseStockController extends Component
 
             foreach ($affectedVendorProducts as $vId => $vProd) {
                 $newStock = app(\Modules\Market\App\Services\WarehouseStockService::class)
-                    ->getAvailableStock($variant->id, $vId);
+                    ->getSellableStock($variant->id, $vId);
                 $vProd->update(['stock' => $newStock]);
                 $variant->update(['stock' => $newStock]);
             }
@@ -738,6 +781,7 @@ class WarehouseStockController extends Component
         $this->txType = 'in';
         $this->txStockType = 'both';
         $this->txQuantity = '';
+        $this->txUnit = 'unit';
         $this->txUnitPrice = '';
         $this->txReason = 'purchase';
         $this->txCustomDescription = '';
@@ -813,7 +857,19 @@ class WarehouseStockController extends Component
                 $stock->vendor_product_id = $vendorProduct->id;
             }
 
-            $qty = (int) $this->txQuantity;
+            $rawInputQty = (int) $this->txQuantity;
+            $factor = 1;
+            if ($this->isVisionActive) {
+                $variant->loadMissing('masterProduct');
+                $factor = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor(
+                    $variant->masterProduct,
+                    $variant,
+                    $vendorProduct
+                );
+            }
+            $qty = ($this->isVisionActive && $this->txUnit === 'carton' && $factor > 1)
+                ? ($rawInputQty * $factor)
+                : $rawInputQty;
             $price = $this->txUnitPrice ? (float) $this->txUnitPrice : null;
 
             $physicalChange = ($this->txStockType === 'physical' || $this->txStockType === 'both') ? $qty : 0;
@@ -847,6 +903,9 @@ class WarehouseStockController extends Component
             ];
             $reasonText = $reasons[$this->txReason] ?? $this->txReason;
             $descriptionText = '[' . $reasonText . ']';
+            if ($this->isVisionActive && $factor > 1) {
+                $descriptionText .= ' — ' . \Modules\Market\App\Support\CartonStockHelper::formatBreakdown($qty, $factor);
+            }
             if ($this->txDocumentRef) {
                 $descriptionText .= ' - سند مرجع: ' . $this->txDocumentRef;
             }
@@ -867,7 +926,7 @@ class WarehouseStockController extends Component
 
             if ($vendorProduct) {
                 $newStock = app(\Modules\Market\App\Services\WarehouseStockService::class)
-                    ->getAvailableStock($variant->id, $vendorId);
+                    ->getSellableStock($variant->id, $vendorId);
                 $vendorProduct->update(['stock' => $newStock]);
                 $variant->update(['stock' => $newStock]);
             }
@@ -933,6 +992,7 @@ class WarehouseStockController extends Component
             $this->tfDestinationWarehouseId = $otherWh ? $otherWh->id : '';
         }
         $this->tfQuantity = '';
+        $this->tfUnit = 'unit';
 
         $this->resetValidation();
     }
@@ -945,7 +1005,7 @@ class WarehouseStockController extends Component
 
     public function submitTransferRequest($variantId)
     {
-        ProductVariant::findOrFail($variantId);
+        $variantObj = ProductVariant::with('masterProduct')->findOrFail($variantId);
 
         $rules = [
             'tfSourceWarehouseId' => 'required|exists:market_warehouses,id',
@@ -967,19 +1027,26 @@ class WarehouseStockController extends Component
             }
         }
 
-        $stock = WarehouseStock::where('warehouse_id', $this->tfSourceWarehouseId)
-            ->where('product_variant_id', $variantId)
-            ->first();
-
-        if (!$stock || $stock->physical_stock < (int) $this->tfQuantity) {
-            $this->addError('tfQuantity', 'موجودی فیزیکی کافی در انبار مبدا وجود ندارد.');
-            return;
-        }
-
         $vendorId = $sourceWarehouse->vendor_id;
         $vendorProduct = $vendorId
             ? VendorProduct::where('vendor_id', $vendorId)->where('product_variant_id', $variantId)->first()
             : null;
+
+        $tfFactor = $this->isVisionActive
+            ? \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor($variantObj->masterProduct, $variantObj, $vendorProduct)
+            : 1;
+        $tfFinalQty = ($this->isVisionActive && $this->tfUnit === 'carton' && $tfFactor > 1)
+            ? ((int) $this->tfQuantity * $tfFactor)
+            : (int) $this->tfQuantity;
+
+        $stock = WarehouseStock::where('warehouse_id', $this->tfSourceWarehouseId)
+            ->where('product_variant_id', $variantId)
+            ->first();
+
+        if (!$stock || $stock->physical_stock < $tfFinalQty) {
+            $this->addError('tfQuantity', 'موجودی فیزیکی کافی در انبار مبدا وجود ندارد.');
+            return;
+        }
 
         DB::beginTransaction();
         try {
@@ -988,7 +1055,7 @@ class WarehouseStockController extends Component
                 'destination_warehouse_id' => $this->tfDestinationWarehouseId,
                 'product_variant_id' => $variantId,
                 'vendor_product_id' => $vendorProduct ? $vendorProduct->id : null,
-                'quantity' => (int) $this->tfQuantity,
+                'quantity' => $tfFinalQty,
                 'status' => 'pending',
                 'user_id' => Auth::id(),
             ]);

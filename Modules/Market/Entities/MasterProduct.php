@@ -9,14 +9,16 @@ class MasterProduct extends Model {
     protected $fillable = [
         'brand_id', 'category_id', 'crm_code', 'barcode', 'gtin', 'title', 'slug',
         'main_image', 'gallery_images', 'short_description', 'description', 'attributes', 'status',
-        'single_sell', 'weight', 'length', 'width', 'height', 'shipping_class', 'enable_reviews',
+        'single_sell', 'carton_factor', 'allow_unit_sale', 'weight', 'length', 'width', 'height', 'shipping_class', 'enable_reviews',
         'variant_axes_permissions', 'enable_questions'
     ];
 
     protected $casts = [
         'attributes' => 'array',
         'gallery_images' => 'array',
-        'variant_axes_permissions' => 'array'
+        'variant_axes_permissions' => 'array',
+        'carton_factor' => 'integer',
+        'allow_unit_sale' => 'boolean',
     ];
 
     protected $appends = ['price_info', 'main_image_url'];
@@ -30,6 +32,8 @@ class MasterProduct extends Model {
     }
 
     public function variants() { return $this->hasMany(ProductVariant::class, 'master_product_id'); }
+
+    public function visionProfiles() { return $this->hasMany(VisionProductProfile::class, 'master_product_id'); }
 
     public function reviews()
     {
@@ -93,8 +97,9 @@ class MasterProduct extends Model {
                         $variantHasStock = true;
                         $totalStock += $vp->stock;
 
-                        $activePrice = $vp->discount_price > 0 ? $vp->discount_price : $vp->price;
-                        $basePrice = $vp->price;
+                        $pricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+                        $activePrice = $pricing['effective_price'];
+                        $basePrice = $pricing['original_price'];
 
                         if ($minPrice === null || $activePrice < $minPrice) {
                             $minPrice = $activePrice;

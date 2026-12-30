@@ -20,6 +20,17 @@ class StockService
      */
     public function deduct(int $variantId, int $quantity, ?int $vendorProductId = null, ?float $unitPrice = null)
     {
+        if ($vendorProductId && \Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+            $vpCheck = VendorProduct::with('variant.masterProduct')->find($vendorProductId);
+            if ($vpCheck) {
+                $meta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vpCheck);
+                [$ok, $msg] = \Modules\Market\App\Support\CartonStockHelper::validateQuantity($quantity, $meta['factor'], $meta['allow_unit_sale']);
+                if (!$ok) {
+                    throw new \Exception($msg);
+                }
+            }
+        }
+
         $isWmsActive = (bool) MarketSetting::getValue('wms.enabled', false);
 
         if ($isWmsActive) {
@@ -93,6 +104,14 @@ class StockService
                 $stock->decrement('online_stock', $qtyToDeduct);
             }
 
+            $txDesc = 'کاهش خودکار موجودی از طریق سفارش آنلاین (فروش)';
+            if (\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+                $meta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+                if ($meta['factor'] > 1) {
+                    $txDesc .= ' — ' . \Modules\Market\App\Support\CartonStockHelper::formatBreakdown((int)$qtyToDeduct, $meta['factor']);
+                }
+            }
+
             // Create an automatic transaction log for checkout order
             \Modules\Market\Entities\WarehouseTransaction::create([
                 'warehouse_id' => $stock->warehouse_id,
@@ -101,7 +120,7 @@ class StockService
                 'type' => 'out',
                 'quantity' => $qtyToDeduct,
                 'unit_price' => $unitPrice,
-                'description' => 'کاهش خودکار موجودی از طریق سفارش آنلاین (فروش)',
+                'description' => $txDesc,
                 'user_id' => auth()->id(),
             ]);
 

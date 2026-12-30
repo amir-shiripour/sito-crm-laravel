@@ -15,16 +15,29 @@ class ProductManager extends Component
 
     public $editingId = null;
     public $editForm = [];
+    public bool $isVisionActive = false;
+
+    public function mount()
+    {
+        $this->isVisionActive = \Modules\Market\App\Support\VisionFeatureGate::isActive();
+    }
 
     public function edit($vendorProductId)
     {
         $vendorId = auth()->user()->marketVendor->id;
-        $vp = VendorProduct::where('id', $vendorProductId)->where('vendor_id', $vendorId)->firstOrFail();
+        $vp = VendorProduct::with('variant.masterProduct')->where('id', $vendorProductId)->where('vendor_id', $vendorId)->firstOrFail();
 
         $this->editingId = $vp->id;
         $this->editForm = [
             'price' => $vp->price,
             'discount_price' => $vp->discount_price,
+            'is_taxable' => (bool)$vp->is_taxable,
+            'tax_percent' => (float)$vp->tax_percent,
+            'duty_percent' => (float)$vp->duty_percent,
+            'consumer_price' => $vp->consumer_price !== null ? (float)$vp->consumer_price : '',
+            'consumer_price_manual' => (bool)$vp->consumer_price_manual,
+            'carton_factor' => $vp->carton_factor ?? $vp->variant?->carton_factor ?? $vp->variant?->masterProduct?->carton_factor ?? 1,
+            'allow_unit_sale' => $vp->allow_unit_sale !== null ? (bool)$vp->allow_unit_sale : ($vp->variant?->allow_unit_sale !== null ? (bool)$vp->variant->allow_unit_sale : (bool)($vp->variant?->masterProduct?->allow_unit_sale ?? true)),
             'discount_start_date' => $vp->discount_start_date ? Jalalian::fromCarbon($vp->discount_start_date)->format('Y/m/d H:i') : '',
             'discount_end_date' => $vp->discount_end_date ? Jalalian::fromCarbon($vp->discount_end_date)->format('Y/m/d H:i') : '',
             'discount_stock' => $vp->discount_stock,
@@ -88,7 +101,7 @@ class ProductManager extends Component
         $storeType = MarketSetting::getValue('system.store_type', 'multi');
         $defaultStatus = ($storeType === 'single') ? 'published' : 'pending_review';
 
-        $vp->update([
+        $updates = [
             'price' => $this->editForm['price'],
             'discount_price' => !empty($this->editForm['discount_price']) ? $this->editForm['discount_price'] : null,
             'discount_start_date' => $startDate,
@@ -102,7 +115,39 @@ class ProductManager extends Component
             'cart_amount_step' => !empty($this->editForm['cart_amount_step']) ? $this->editForm['cart_amount_step'] : null,
             'purchase_step' => !empty($this->editForm['purchase_step']) ? $this->editForm['purchase_step'] : null,
             'status' => $this->editForm['is_active'] ? $defaultStatus : 'draft',
-        ]);
+        ];
+
+        if ($this->isVisionActive) {
+            $isTaxable = !empty($this->editForm['is_taxable']);
+            $taxPct = (float)($this->editForm['tax_percent'] ?? 0);
+            $dutyPct = (float)($this->editForm['duty_percent'] ?? 0);
+            $isManual = !empty($this->editForm['consumer_price_manual']);
+            $manualVal = isset($this->editForm['consumer_price']) && $this->editForm['consumer_price'] !== ''
+                ? (float)str_replace(',', '', (string)$this->editForm['consumer_price'])
+                : null;
+            $calc = \Modules\Market\App\Services\MarketPricingService::calculateConsumerPrice(
+                (float)$updates['price'],
+                $updates['discount_price'] !== null ? (float)$updates['discount_price'] : null,
+                $isTaxable,
+                $taxPct,
+                $dutyPct,
+                $manualVal,
+                $isManual
+            );
+            $updates['is_taxable'] = $isTaxable;
+            $updates['tax_percent'] = $taxPct;
+            $updates['duty_percent'] = $dutyPct;
+            $updates['consumer_price'] = $calc['consumer_price'];
+            $updates['consumer_price_manual'] = $isManual;
+            if (isset($this->editForm['carton_factor']) && (int)$this->editForm['carton_factor'] >= 1) {
+                $updates['carton_factor'] = (int)$this->editForm['carton_factor'];
+            }
+            if (array_key_exists('allow_unit_sale', $this->editForm)) {
+                $updates['allow_unit_sale'] = (bool)$this->editForm['allow_unit_sale'];
+            }
+        }
+
+        $vp->update($updates);
 
         $this->editingId = null;
         $this->dispatch('notify', type: 'success', text: 'ویرایش تنوع با موفقیت انجام شد.');

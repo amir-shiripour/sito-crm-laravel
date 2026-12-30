@@ -93,7 +93,7 @@ class VisionOrderDispatchService
             $visitorCode = $setting->default_visitor_code ?: '1';
             $warehouseCode = $setting->default_warehouse_code ?: '1';
 
-            // Prepare items payload
+            // Prepare items payload (send net unit price & tax separately to prevent double taxation in Vision)
             $factorItems = [];
             foreach ($items as $item) {
                 $variant = $item->vendorProduct?->productVariant;
@@ -101,14 +101,17 @@ class VisionOrderDispatchService
 
                 // Priority: barcode ("شناسه محصول (کد داخلی / بارکد)" containing Vision GoodCode), or variant_code, or crm_code
                 $goodCode = $master?->barcode ?: ($variant?->variant_code ?: ($master?->crm_code ?: $master?->gtin));
+                $unitTax = (float) ($item->unit_tax ?? 0);
+                $netUnitPrice = max(0.0, (float) $item->unit_price - $unitTax);
 
                 $factorItems[] = [
                     'GoodCode' => (string)($goodCode ?: $item->vendor_product_id),
                     'GoodName' => (string)$item->product_title,
                     'Qty' => (float)$item->quantity,
-                    'Price' => (float)$item->unit_price,
+                    'Price' => $netUnitPrice,
+                    'ConsumerPrice' => (float)$item->unit_price,
                     'TotalPrice' => (float)$item->total_price,
-                    'Tax' => (float)($item->unit_tax * $item->quantity),
+                    'Tax' => round($unitTax * (float)$item->quantity, 2),
                 ];
             }
 
@@ -120,13 +123,14 @@ class VisionOrderDispatchService
                 'VisitorCode' => (string)$visitorCode,
                 'WarehouseCode' => (string)$warehouseCode,
                 'TotalAmount' => (float)$items->sum('total_price'),
+                'TotalTax' => (float)$items->sum(fn($i) => (float)($i->unit_tax ?? 0) * (float)$i->quantity),
                 'Description' => 'سفارش سایت #' . $order->id . ' - خریدار: ' . ($order->client?->full_name ?: 'مهمان'),
                 'Items' => $factorItems,
             ];
 
-            // Send to Vision via SaveOrderOrFactor
+            // Send to Vision via SaveOrderOrFactor (WSDL parameter name is inputStringJson)
             $response = $client->callAction('SaveOrderOrFactor', [
-                'data' => json_encode($factorData, JSON_UNESCAPED_UNICODE),
+                'inputStringJson' => json_encode($factorData, JSON_UNESCAPED_UNICODE),
             ]);
 
             if (!$response['success']) {
@@ -168,6 +172,26 @@ class VisionOrderDispatchService
                 ],
                 [
                     'value' => (string)$factorNumber,
+                ]
+            );
+
+            OrderMeta::updateOrCreate(
+                [
+                    'order_id' => $order->id,
+                    'key' => 'vision_order_state',
+                ],
+                [
+                    'value' => 'ارسال‌شده به ویژن',
+                ]
+            );
+
+            OrderMeta::updateOrCreate(
+                [
+                    'order_id' => $order->id,
+                    'key' => 'vision_dispatched_at',
+                ],
+                [
+                    'value' => now()->toDateTimeString(),
                 ]
             );
 

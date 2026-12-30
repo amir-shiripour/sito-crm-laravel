@@ -356,6 +356,22 @@
                             </div>
                         </label>
 
+                        @if($isVisionActive)
+                            <div class="p-4 bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-500/30 rounded-2xl space-y-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300">ضریب کارتن (Mbna)</span>
+                                    <input type="number" min="1" wire:model="carton_factor" class="w-24 rounded-xl border-indigo-200 dark:border-indigo-500/40 bg-white dark:bg-gray-800 px-3 py-1.5 text-center text-sm font-bold text-gray-900 dark:text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
+                                </div>
+                                <label class="flex items-center justify-between cursor-pointer pt-2 border-t border-indigo-100 dark:border-indigo-500/20">
+                                    <span class="text-xs font-bold text-slate-700 dark:text-slate-200">اجازه فروش جزء (تک‌فروشی زیر کارتن)</span>
+                                    <div class="relative flex items-center">
+                                        <input type="checkbox" wire:model="allow_unit_sale" class="peer sr-only">
+                                        <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-indigo-600"></div>
+                                    </div>
+                                </label>
+                            </div>
+                        @endif
+
                         <label class="flex items-center justify-between cursor-pointer p-4 bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm transition-colors group">
                             <div class="flex flex-col">
                                 <span class="text-sm font-bold text-gray-800 dark:text-gray-200">فعال بودن نقد و بررسی</span>

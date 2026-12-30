@@ -24,6 +24,10 @@ class OrderObserver
      */
     protected function checkAndDispatchVision(Order $order): void
     {
+        if (!\Modules\Market\App\Support\VisionFeatureGate::isActive()) {
+            return;
+        }
+
         try {
             $vendorIds = $order->items()->pluck('vendor_id')->unique()->filter();
 

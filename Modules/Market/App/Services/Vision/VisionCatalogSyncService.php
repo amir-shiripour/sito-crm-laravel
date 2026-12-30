@@ -3,16 +3,21 @@
 namespace Modules\Market\App\Services\Vision;
 
 use Exception;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Clients\Entities\Client;
+use Modules\Market\App\Services\MarketPricingService;
+use Modules\Market\App\Support\CartonStockHelper;
 use Modules\Market\Entities\Brand;
 use Modules\Market\Entities\Category;
 use Modules\Market\Entities\MasterProduct;
 use Modules\Market\Entities\ProductVariant;
 use Modules\Market\Entities\VendorProduct;
 use Modules\Market\Entities\VendorVisionSetting;
+use Modules\Market\Entities\VisionProductProfile;
+use Modules\Market\Entities\VisionSyncRun;
 use Modules\Market\Entities\Warehouse;
 
 class VisionCatalogSyncService
@@ -20,10 +25,10 @@ class VisionCatalogSyncService
     protected VisionSoapClient $client;
     protected VendorVisionSetting $setting;
 
-    public function __construct(VendorVisionSetting $setting)
+    public function __construct(VendorVisionSetting $setting, ?VisionSoapClient $client = null)
     {
         $this->setting = $setting;
-        $this->client = new VisionSoapClient($setting);
+        $this->client = $client ?? new VisionSoapClient($setting);
     }
 
     /**
@@ -652,6 +657,236 @@ class VisionCatalogSyncService
     }
 
     /**
+     * Initialize a chunked catalog sync run (safe against HTTP 504 timeouts).
+     */
+    public function initCatalogSyncRun(int $perPage = 200): VisionSyncRun
+    {
+        $buyerCode = (string)($this->setting->ws_username ?: '10100177');
+        $totalCount = 0;
+
+        try {
+            $countRes = $this->client->callAction('GetOnLineBaseDataPDA', [
+                'inputStringJson' => json_encode([
+                    'type' => 100,
+                    'PerPage' => 10,
+                    'groupe' => -1,
+                    'idf' => '',
+                    'start' => 1,
+                    'buyercode' => $buyerCode,
+                ], JSON_UNESCAPED_UNICODE),
+            ]);
+            if (!empty($countRes['success'])) {
+                $d = is_string($countRes['data']) ? (json_decode($countRes['data'], true) ?: []) : ($countRes['data'] ?? []);
+                $totalCount = (int)($d['kalaCounts'] ?? 0);
+            }
+        } catch (\Throwable $e) {
+            $totalCount = (int)($this->setting->cached_metadata['total_goods_count'] ?? 0);
+        }
+
+        // Cancel any stale running catalog runs for this vendor
+        VisionSyncRun::where('vendor_id', $this->setting->vendor_id)
+            ->where('type', 'catalog')
+            ->whereIn('status', ['queued', 'running'])
+            ->update(['status' => 'cancelled', 'finished_at' => now()]);
+
+        $run = VisionSyncRun::create([
+            'vendor_id' => $this->setting->vendor_id,
+            'type' => 'catalog',
+            'status' => 'running',
+            'total_records' => $totalCount,
+            'progress_percent' => 0,
+            'summary' => [
+                'start' => 1,
+                'per_page' => max(50, min(500, $perPage)),
+                'page' => 1,
+                'processed' => 0,
+                'skipped' => 0,
+                'missing_marked' => 0,
+                'is_full_scan' => true,
+            ],
+            'started_at' => now(),
+        ]);
+
+        Cache::put('vision_catalog_seen_' . $run->id, [], now()->addHours(2));
+
+        return $run;
+    }
+
+    /**
+     * Process a single page chunk of catalog sync with a concurrency lock.
+     */
+    public function processCatalogSyncChunk(VisionSyncRun $run): VisionSyncRun
+    {
+        $run->refresh();
+        if (!$run->isRunning()) {
+            return $run;
+        }
+
+        $lock = Cache::lock('vision_catalog_chunk_lock_' . $run->id, 120);
+        if (!$lock->get()) {
+            return $run;
+        }
+
+        try {
+            $summary = (array)($run->summary ?? []);
+            $start = (int)($summary['start'] ?? 1);
+            $perPage = (int)($summary['per_page'] ?? 200);
+            $page = (int)($summary['page'] ?? 1);
+            $buyerCode = (string)($this->setting->ws_username ?: '10100177');
+
+            $response = $this->client->callAction('GetOnLineBaseDataPDA', [
+                'inputStringJson' => json_encode([
+                    'type' => 3,
+                    'PerPage' => $perPage,
+                    'groupe' => -1,
+                    'idf' => '',
+                    'start' => $start,
+                    'buyercode' => $buyerCode,
+                ], JSON_UNESCAPED_UNICODE),
+            ]);
+
+            if (!$response['success']) {
+                $run->update([
+                    'status' => 'failed',
+                    'error_message' => 'خطا در دریافت صفحه ' . $page . ': ' . ($response['message'] ?? 'نامشخص'),
+                    'finished_at' => now(),
+                ]);
+                return $run->fresh();
+            }
+
+            $data = is_string($response['data']) ? (json_decode($response['data'], true) ?: []) : ($response['data'] ?? []);
+            $batch = $data['kala']['kalas'] ?? $data['items'] ?? [];
+            $seenKey = 'vision_catalog_seen_' . $run->id;
+            $seenCodes = (array) Cache::get($seenKey, []);
+
+            if (!is_array($batch) || empty($batch)) {
+                $missingMarked = $this->finalizeMissingProducts($seenCodes);
+                $summary['missing_marked'] = $missingMarked;
+                Cache::forget($seenKey);
+
+                $run->update([
+                    'status' => 'completed',
+                    'progress_percent' => 100,
+                    'summary' => $summary,
+                    'finished_at' => now(),
+                ]);
+
+                $this->setting->update([
+                    'last_sync_at' => now(),
+                    'last_sync_status' => 'success',
+                    'last_error_message' => null,
+                ]);
+
+                return $run->fresh();
+            }
+
+            $newBatch = [];
+            foreach ($batch as $item) {
+                $code = trim((string)($item['GoodCode'] ?? $item['Code'] ?? $item['good_code'] ?? ''));
+                if ($code !== '') {
+                    if (isset($seenCodes[$code])) {
+                        continue;
+                    }
+                    $seenCodes[$code] = true;
+                }
+                $newBatch[] = $item;
+            }
+
+            $res = $this->syncProducts($newBatch);
+            Cache::put($seenKey, $seenCodes, now()->addHours(2));
+
+            $processed = (int)($summary['processed'] ?? 0) + count($batch);
+            $totalRecords = max((int)$run->total_records, $processed);
+            $summary['processed'] = $processed;
+            $summary['skipped'] = (int)($summary['skipped'] ?? 0) + (int)($res['skipped'] ?? 0);
+            $summary['start'] = $start + $perPage;
+            $summary['page'] = $page + 1;
+
+            $reachedEnd = count($batch) < $perPage || count($newBatch) === 0 || $page >= 60;
+
+            if ($reachedEnd) {
+                $missingMarked = $this->finalizeMissingProducts($seenCodes);
+                $summary['missing_marked'] = $missingMarked;
+                Cache::forget($seenKey);
+
+                $run->update([
+                    'status' => 'completed',
+                    'total_records' => $totalRecords,
+                    'created_count' => (int)$run->created_count + (int)($res['created'] ?? 0),
+                    'updated_count' => (int)$run->updated_count + (int)($res['updated'] ?? 0),
+                    'matched_count' => (int)$run->matched_count + (int)($res['matched'] ?? 0),
+                    'progress_percent' => 100,
+                    'summary' => $summary,
+                    'finished_at' => now(),
+                ]);
+
+                $this->setting->update([
+                    'last_sync_at' => now(),
+                    'last_sync_status' => 'success',
+                    'last_error_message' => null,
+                ]);
+            } else {
+                $percent = $totalRecords > 0 ? min(99, (int) round(($processed / $totalRecords) * 100)) : min(95, $page * 5);
+                $run->update([
+                    'total_records' => $totalRecords,
+                    'created_count' => (int)$run->created_count + (int)($res['created'] ?? 0),
+                    'updated_count' => (int)$run->updated_count + (int)($res['updated'] ?? 0),
+                    'matched_count' => (int)$run->matched_count + (int)($res['matched'] ?? 0),
+                    'progress_percent' => $percent,
+                    'summary' => $summary,
+                ]);
+            }
+
+            return $run->fresh();
+        } catch (Exception $e) {
+            Log::error('Vision Catalog Chunk Sync Error: ' . $e->getMessage(), [
+                'vendor_id' => $this->setting->vendor_id,
+                'run_id' => $run->id,
+            ]);
+            $run->update([
+                'status' => 'failed',
+                'error_message' => $e->getMessage(),
+                'finished_at' => now(),
+            ]);
+            return $run->fresh();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Mark products absent from a completed full catalog scan; optionally zero/draft them.
+     */
+    protected function finalizeMissingProducts(array $seenCodes): int
+    {
+        if (empty($seenCodes)) {
+            return 0;
+        }
+
+        $vendorId = $this->setting->vendor_id;
+        $seenList = array_keys($seenCodes);
+        $missingProfiles = VisionProductProfile::where('vendor_id', $vendorId)
+            ->whereNotIn('good_code', $seenList)
+            ->where('is_missing_in_vision', false)
+            ->get();
+
+        $count = 0;
+        foreach ($missingProfiles as $profile) {
+            $profile->update(['is_missing_in_vision' => true]);
+            if ($this->setting->deactivate_missing_products && $profile->product_variant_id) {
+                VendorProduct::where('vendor_id', $vendorId)
+                    ->where('product_variant_id', $profile->product_variant_id)
+                    ->update(['stock' => 0, 'status' => 'draft']);
+                ProductVariant::where('id', $profile->product_variant_id)
+                    ->update(['stock' => 0]);
+            }
+            $count++;
+        }
+
+        return $count;
+    }
+
+    /**
      * Sync or match products by CRM Code / Vision Good Code, respecting Layer 1 Whitelist & Price Mapping,
      * connecting to the corresponding Brand (/user/market/brands) and Category (/user/market/categories).
      */
@@ -679,6 +914,12 @@ class VisionCatalogSyncService
         $comparePriceField = $this->setting->compare_price_field;
         $initialStatus = $this->setting->initial_product_status ?: 'draft';
         $vendorId = $this->setting->vendor_id;
+        $defaultAllowUnitSale = $this->setting->default_allow_unit_sale !== null
+            ? (bool)$this->setting->default_allow_unit_sale
+            : true;
+        $overwriteAllowUnitSale = $this->setting->sync_overwrite_allow_unit_sale !== null
+            ? (bool)$this->setting->sync_overwrite_allow_unit_sale
+            : true;
 
         $isWmsActive = (bool) \Modules\Market\Entities\MarketSetting::getValue('wms.enabled', false);
         $targetWarehouse = $isWmsActive ? $this->resolveTargetWarehouse($vendorId) : null;
@@ -693,10 +934,10 @@ class VisionCatalogSyncService
                 continue;
             }
 
-            $goodCode = (string)($item['GoodCode'] ?? $item['Code'] ?? $item['good_code'] ?? '');
-            $barcode = (string)($item['Barcode'] ?? $item['barcode'] ?? '');
+            $goodCode = trim((string)($item['GoodCode'] ?? $item['Code'] ?? $item['good_code'] ?? ''));
+            $barcode = trim((string)($item['Barcode'] ?? $item['barcode'] ?? ''));
             $title = $this->normalizePersian($item['GoodName'] ?? $item['Name'] ?? $item['title'] ?? '');
-            $groupCode = (string)($item['Gorohk'] ?? '');
+            $groupCode = trim((string)($item['Gorohk'] ?? ''));
 
             if (empty($goodCode) && empty($barcode)) {
                 continue;
@@ -741,19 +982,39 @@ class VisionCatalogSyncService
                 continue;
             }
 
-            // Calculate price based on selected price field & consumer/compare price
-            // Coordination with /user/market/vendor/products architecture:
-            // - If compare price > selling price: price = compare_price (قیمت اصلی/خط‌خورده), discount_price = price (قیمت فروش تخفیف‌دار)
-            // - Else: price = price, discount_price = null
-            $basePrice = (float)($item[$priceField] ?? 0);
-            if ($basePrice <= 0) {
-                // Fallback to consumer price PriceF or Expr1 if Pricefx was 0
-                $basePrice = (float)($item['PriceF'] ?? $item['Expr1'] ?? 0);
+            // Carton factor (Mbna) & unit sale permission
+            $cartonFactor = max(1, (int)($item['Mbna'] ?? 1));
+            $explicitUnitSale = null;
+            foreach (['AllowUnitSale', 'SellByUnit', 'IsUnitSale'] as $unitKey) {
+                if (array_key_exists($unitKey, $item) && $item[$unitKey] !== null && $item[$unitKey] !== '') {
+                    $explicitUnitSale = filter_var($item[$unitKey], FILTER_VALIDATE_BOOLEAN);
+                    break;
+                }
             }
+            $incomingAllowUnitSale = $explicitUnitSale ?? $defaultAllowUnitSale;
+
+            // Tax & duty metadata from Vision
+            $isTaxable = filter_var($item['Maliat'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $taxPercent = $isTaxable ? max(0.0, (float)($item['MaliatPerc'] ?? 0)) : 0.0;
+            $dutyPercent = $isTaxable ? max(0.0, (float)($item['AvarezPerc'] ?? 0)) : 0.0;
+
+            // Price tiers (raw Rial values saved in VisionProductProfile)
+            $priceTiers = ['PriceF' => (float)($item['PriceF'] ?? 0)];
+            for ($i = 1; $i <= 12; $i++) {
+                $priceTiers['Pricef' . $i] = (float)($item['Pricef' . $i] ?? 0);
+            }
+
+            // Calculate price based on selected price field & compare price (with currency conversion!)
+            $rawBasePrice = (float)($item[$priceField] ?? 0);
+            if ($rawBasePrice <= 0) {
+                $rawBasePrice = (float)($item['PriceF'] ?? $item['Expr1'] ?? 0);
+            }
+            $basePrice = MarketPricingService::convertVisionAmount($rawBasePrice, $this->setting);
 
             $comparePrice = null;
             if ($comparePriceField && isset($item[$comparePriceField])) {
-                $cp = (float)$item[$comparePriceField];
+                $rawCp = (float)$item[$comparePriceField];
+                $cp = MarketPricingService::convertVisionAmount($rawCp, $this->setting);
                 if ($cp > $basePrice) {
                     $comparePrice = $cp;
                 }
@@ -762,12 +1023,11 @@ class VisionCatalogSyncService
             $regularPrice = $comparePrice ?: $basePrice;
             $discountPrice = $comparePrice ? $basePrice : null;
 
-            // Stock from selected Vision stock model (AllT, SlaveT, MasterT, Sahmieh)
+            // Raw Stock from selected Vision stock model (AllT, SlaveT, MasterT, Sahmieh)
             $stock = (float)($item[$stockField] ?? $item['AllT'] ?? $item['MasterT'] ?? $item['SlaveT'] ?? 0);
-            $stockQty = max(0, (int)$stock);
+            $rawStockQty = max(0, (int) floor($stock));
 
             // Find or initialize MasterProduct:
-            // Match primarily on barcode ("شناسه محصول (کد داخلی / بارکد)"), or crm_code, or gtin
             $masterProduct = MasterProduct::where(function ($q) use ($goodCode, $barcode) {
                 if ($goodCode) {
                     $q->where('barcode', $goodCode);
@@ -797,6 +1057,19 @@ class VisionCatalogSyncService
                     $masterProduct->category_id = $categoryId;
                     $dirty = true;
                 }
+                if ((int)$masterProduct->carton_factor !== $cartonFactor) {
+                    $masterProduct->carton_factor = $cartonFactor;
+                    $dirty = true;
+                }
+                if (($overwriteAllowUnitSale || $explicitUnitSale !== null) && (bool)$masterProduct->allow_unit_sale !== $incomingAllowUnitSale) {
+                    $masterProduct->allow_unit_sale = $incomingAllowUnitSale;
+                    $dirty = true;
+                }
+                $vazn = (int)($item['Vazn'] ?? 0);
+                if ($vazn > 0 && (int)$masterProduct->weight !== $vazn) {
+                    $masterProduct->weight = $vazn;
+                    $dirty = true;
+                }
                 if ($dirty) {
                     $masterProduct->save();
                     $updated++;
@@ -810,10 +1083,46 @@ class VisionCatalogSyncService
                         'variant_attributes' => ['title' => 'اصلی'],
                         'price' => $regularPrice,
                         'discount_price' => $discountPrice,
-                        'stock' => $stockQty,
+                        'stock' => $rawStockQty,
+                        'carton_factor' => $cartonFactor,
+                        'allow_unit_sale' => $incomingAllowUnitSale,
+                        'is_taxable' => $isTaxable,
+                        'tax_percent' => $taxPercent,
+                        'duty_percent' => $dutyPercent,
                         'is_active' => true,
                     ]
                 );
+
+                // Always keep carton_factor & tax synced from Vision; update allow_unit_sale per setting/explicit flag
+                $vMetaUpdates = [
+                    'carton_factor' => $cartonFactor,
+                    'is_taxable' => $isTaxable,
+                    'tax_percent' => $taxPercent,
+                    'duty_percent' => $dutyPercent,
+                ];
+                if ($overwriteAllowUnitSale || $explicitUnitSale !== null) {
+                    $vMetaUpdates['allow_unit_sale'] = $incomingAllowUnitSale;
+                }
+                $variant->fill($vMetaUpdates);
+
+                $effectiveAllowUnit = $variant->allow_unit_sale !== null
+                    ? (bool)$variant->allow_unit_sale
+                    : (bool)$masterProduct->allow_unit_sale;
+                $sellableStockQty = CartonStockHelper::sellableStock($rawStockQty, $cartonFactor, $effectiveAllowUnit);
+
+                $vCalc = MarketPricingService::calculateConsumerPrice(
+                    $regularPrice > 0 ? $regularPrice : (float)$variant->price,
+                    $discountPrice,
+                    $isTaxable,
+                    $taxPercent,
+                    $dutyPercent,
+                    $variant->consumer_price !== null ? (float)$variant->consumer_price : null,
+                    (bool)$variant->consumer_price_manual
+                );
+                if (!$variant->consumer_price_manual) {
+                    $variant->consumer_price = $vCalc['consumer_price'];
+                }
+                $variant->save();
 
                 $vendorProduct = null;
                 if ($vendorId) {
@@ -824,6 +1133,16 @@ class VisionCatalogSyncService
                     if (!$vendorProduct->exists) {
                         $vendorProduct->status = ($initialStatus === 'published') ? 'published' : 'draft';
                         $vendorProduct->price = $regularPrice ?: 0;
+                        $vendorProduct->allow_unit_sale = $incomingAllowUnitSale;
+                    } elseif ($overwriteAllowUnitSale || $explicitUnitSale !== null) {
+                        $vendorProduct->allow_unit_sale = $incomingAllowUnitSale;
+                    }
+                    $vendorProduct->carton_factor = $cartonFactor;
+                    $vendorProduct->is_taxable = $isTaxable;
+                    $vendorProduct->tax_percent = $taxPercent;
+                    $vendorProduct->duty_percent = $dutyPercent;
+                    if (!$vendorProduct->consumer_price_manual) {
+                        $vendorProduct->consumer_price = $vCalc['consumer_price'];
                     }
                 }
 
@@ -832,9 +1151,25 @@ class VisionCatalogSyncService
                     $vendorProduct,
                     $regularPrice,
                     $discountPrice,
-                    $stockQty,
+                    $rawStockQty,
+                    $sellableStockQty,
                     $isWmsActive,
                     $targetWarehouse
+                );
+
+                $this->upsertVisionProductProfile(
+                    $vendorId,
+                    $masterProduct->id,
+                    $variant->id,
+                    $goodCode,
+                    $groupCode,
+                    $barcode,
+                    $item,
+                    $cartonFactor,
+                    $isTaxable,
+                    $taxPercent,
+                    $dutyPercent,
+                    $priceTiers
                 );
 
             } else {
@@ -896,6 +1231,17 @@ class VisionCatalogSyncService
                     $slug = 'p-' . ($goodCode ?: time()) . '-' . Str::random(4);
                 }
 
+                $newCalc = MarketPricingService::calculateConsumerPrice(
+                    $regularPrice,
+                    $discountPrice,
+                    $isTaxable,
+                    $taxPercent,
+                    $dutyPercent,
+                    null,
+                    false
+                );
+                $sellableStockQty = CartonStockHelper::sellableStock($rawStockQty, $cartonFactor, $incomingAllowUnitSale);
+
                 $newMaster = MasterProduct::create([
                     'title' => $title ?: ('کالای ویژن ' . $goodCode),
                     'slug' => $slug,
@@ -906,6 +1252,8 @@ class VisionCatalogSyncService
                     'category_id' => $categoryId,
                     'status' => ($initialStatus === 'published' ? 'active' : 'draft'),
                     'weight' => (int)($item['Vazn'] ?? 0),
+                    'carton_factor' => $cartonFactor,
+                    'allow_unit_sale' => $incomingAllowUnitSale,
                 ]);
 
                 $variant = ProductVariant::create([
@@ -914,7 +1262,14 @@ class VisionCatalogSyncService
                     'variant_attributes' => ['title' => 'اصلی'],
                     'price' => $regularPrice,
                     'discount_price' => $discountPrice,
-                    'stock' => $stockQty,
+                    'stock' => $sellableStockQty,
+                    'carton_factor' => $cartonFactor,
+                    'allow_unit_sale' => $incomingAllowUnitSale,
+                    'is_taxable' => $isTaxable,
+                    'tax_percent' => $taxPercent,
+                    'duty_percent' => $dutyPercent,
+                    'consumer_price' => $newCalc['consumer_price'],
+                    'consumer_price_manual' => false,
                     'is_active' => true,
                 ]);
 
@@ -925,7 +1280,14 @@ class VisionCatalogSyncService
                         'product_variant_id' => $variant->id,
                         'price' => $regularPrice ?: 0,
                         'discount_price' => $discountPrice,
-                        'stock' => $stockQty,
+                        'stock' => $sellableStockQty,
+                        'carton_factor' => $cartonFactor,
+                        'allow_unit_sale' => $incomingAllowUnitSale,
+                        'is_taxable' => $isTaxable,
+                        'tax_percent' => $taxPercent,
+                        'duty_percent' => $dutyPercent,
+                        'consumer_price' => $newCalc['consumer_price'],
+                        'consumer_price_manual' => false,
                         'status' => ($initialStatus === 'published') ? 'published' : 'draft',
                     ]);
                 }
@@ -935,9 +1297,25 @@ class VisionCatalogSyncService
                     $vendorProduct,
                     $regularPrice,
                     $discountPrice,
-                    $stockQty,
+                    $rawStockQty,
+                    $sellableStockQty,
                     $isWmsActive,
                     $targetWarehouse
+                );
+
+                $this->upsertVisionProductProfile(
+                    $vendorId,
+                    $newMaster->id,
+                    $variant->id,
+                    $goodCode,
+                    $groupCode,
+                    $barcode,
+                    $item,
+                    $cartonFactor,
+                    $isTaxable,
+                    $taxPercent,
+                    $dutyPercent,
+                    $priceTiers
                 );
 
                 $created++;
@@ -992,18 +1370,20 @@ class VisionCatalogSyncService
     }
 
     /**
-     * Synchronize price and stock for variant and vendor product according to WMS and store architecture
+     * Synchronize price and stock for variant and vendor product according to WMS and store architecture.
+     * Raw unit count is stored in WMS WarehouseStock, while cached stock columns store sellable stock.
      */
     protected function syncVariantAndVendorProductStockAndPrice(
         ProductVariant $variant,
         ?VendorProduct $vendorProduct,
         float $regularPrice,
         ?float $discountPrice,
-        int $stockQty,
+        int $rawStockQty,
+        int $sellableStockQty,
         bool $isWmsActive,
         ?Warehouse $targetWarehouse
     ): void {
-        // 1. Update Variant price and stock
+        // 1. Update Variant price and sellable stock
         $variantUpdates = [];
         if ($regularPrice > 0 && (float)$variant->price !== (float)$regularPrice) {
             $variantUpdates['price'] = $regularPrice;
@@ -1011,24 +1391,24 @@ class VisionCatalogSyncService
         if ($variant->discount_price != $discountPrice) {
             $variantUpdates['discount_price'] = $discountPrice;
         }
-        if ($variant->stock != $stockQty) {
-            $variantUpdates['stock'] = $stockQty;
+        if ((int)$variant->stock !== $sellableStockQty) {
+            $variantUpdates['stock'] = $sellableStockQty;
         }
         if (!empty($variantUpdates)) {
             $variant->update($variantUpdates);
         }
 
-        // 2. Update Vendor Product price and stock
+        // 2. Update Vendor Product price and sellable stock
         if ($vendorProduct) {
             if ($regularPrice > 0) {
                 $vendorProduct->price = $regularPrice;
             }
             $vendorProduct->discount_price = $discountPrice;
-            $vendorProduct->stock = $stockQty;
+            $vendorProduct->stock = $sellableStockQty;
             $vendorProduct->save();
         }
 
-        // 3. Coordinate with WMS if active
+        // 3. Coordinate with WMS if active (store raw physical & online units!)
         if ($isWmsActive && $targetWarehouse) {
             $warehouseStock = \Modules\Market\Entities\WarehouseStock::firstOrNew([
                 'warehouse_id' => $targetWarehouse->id,
@@ -1037,13 +1417,17 @@ class VisionCatalogSyncService
             ]);
 
             $oldPhysical = (int)($warehouseStock->physical_stock ?? 0);
-            $diff = $stockQty - $oldPhysical;
+            $diff = $rawStockQty - $oldPhysical;
 
-            $warehouseStock->physical_stock = $stockQty;
-            $warehouseStock->online_stock = $stockQty;
+            $warehouseStock->physical_stock = $rawStockQty;
+            $warehouseStock->online_stock = $rawStockQty;
             $warehouseStock->save();
 
             if ($diff !== 0) {
+                $factor = max(1, (int)($variant->carton_factor ?: 1));
+                $oldTxt = CartonStockHelper::formatBreakdown($oldPhysical, $factor);
+                $newTxt = CartonStockHelper::formatBreakdown($rawStockQty, $factor);
+
                 \Modules\Market\Entities\WarehouseTransaction::create([
                     'warehouse_id' => $targetWarehouse->id,
                     'product_variant_id' => $variant->id,
@@ -1052,11 +1436,70 @@ class VisionCatalogSyncService
                     'quantity' => $diff,
                     'reference_type' => VendorVisionSetting::class,
                     'reference_id' => $this->setting->id,
-                    'description' => "همگام‌سازی کاتالوگ و انبار از وب‌سرویس جامع ویژن (موجودی قبلی: {$oldPhysical}، موجودی جدید: {$stockQty})",
+                    'description' => "همگام‌سازی کاتالوگ و انبار از ویژن ({$oldTxt} → {$newTxt})",
                     'user_id' => auth()->id() ?? $this->setting->vendor?->user_id,
                 ]);
             }
         }
+    }
+
+    /**
+     * Persist complete 40-field Vision metadata inside isolated market_vision_product_profiles table.
+     */
+    protected function upsertVisionProductProfile(
+        ?int $vendorId,
+        int $masterProductId,
+        int $variantId,
+        string $goodCode,
+        string $groupCode,
+        string $barcode,
+        array $item,
+        int $cartonFactor,
+        bool $isTaxable,
+        float $taxPercent,
+        float $dutyPercent,
+        array $priceTiers
+    ): void {
+        if (!$vendorId || $goodCode === '') {
+            return;
+        }
+
+        VisionProductProfile::updateOrCreate(
+            [
+                'vendor_id' => $vendorId,
+                'good_code' => $goodCode,
+            ],
+            [
+                'master_product_id' => $masterProductId,
+                'product_variant_id' => $variantId,
+                'gorohk' => $groupCode ?: null,
+                'code_moen' => isset($item['CodeMoen']) ? (string)$item['CodeMoen'] : null,
+                'barcode' => $barcode ?: null,
+                'mbna' => $cartonFactor,
+                'mbna2' => max(1, (int)($item['mbna2'] ?? 1)),
+                'vision_master_t' => (float)($item['MasterT'] ?? 0),
+                'vision_slave_t' => (float)($item['SlaveT'] ?? 0),
+                'vision_all_t' => (float)($item['AllT'] ?? 0),
+                'vision_sahmieh' => (float)($item['Sahmieh'] ?? 0),
+                'is_taxable' => $isTaxable,
+                'tax_percent' => $taxPercent,
+                'duty_percent' => $dutyPercent,
+                'price_f_consumer' => (float)($item['PriceF'] ?? 0),
+                'price_tiers' => $priceTiers,
+                'modat_khorde' => (int)($item['ModatKhorde'] ?? 0),
+                'modat_omde' => (int)($item['ModatOmde'] ?? 0),
+                'cash_dis' => (float)($item['CashDis'] ?? 0),
+                'dispatch_return' => filter_var($item['DispatchReturn'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'is_sale' => filter_var($item['IsSale'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'run_date' => !empty($item['RunDate']) ? (string)$item['RunDate'] : null,
+                'batch_no' => !empty($item['BatchNo']) ? (string)$item['BatchNo'] : null,
+                'expire_date' => !empty($item['ExpireDate']) ? (string)$item['ExpireDate'] : null,
+                'image_code' => !empty($item['ImageCode']) ? (string)$item['ImageCode'] : null,
+                'must_enter_detail' => (int)($item['MustEnterDetail'] ?? 0),
+                'is_missing_in_vision' => false,
+                'last_synced_at' => now(),
+            ]
+        );
     }
 
     /**

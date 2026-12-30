@@ -43,6 +43,10 @@ class OrderService
                     throw new \Exception("فروشنده‌ای برای محصول {$cartItem['name']} یافت نشد.");
                 }
 
+                $pricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vendorProduct);
+                $unitPrice = isset($cartItem['price']) ? (float) $cartItem['price'] : (float) $pricing['effective_price'];
+                $unitTax = isset($cartItem['unit_tax']) ? (float) $cartItem['unit_tax'] : (float) $pricing['unit_tax'];
+
                 // 💡 ایجاد آیتم سفارش با فیلدهای هماهنگ شده با دیتابیس
                 OrderItem::create([
                     'order_id'          => $order->id,
@@ -50,8 +54,9 @@ class OrderService
                     'vendor_id'         => $vendorProduct->vendor_id,
                     'product_title'     => $cartItem['name'],
                     'quantity'          => $cartItem['quantity'],
-                    'unit_price'        => $cartItem['price'],
-                    'total_price'       => $cartItem['quantity'] * $cartItem['price'],
+                    'unit_price'        => $unitPrice,
+                    'total_price'       => $cartItem['quantity'] * $unitPrice,
+                    'unit_tax'          => $unitTax,
                 ]);
             }
 

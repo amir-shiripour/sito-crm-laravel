@@ -18,7 +18,11 @@
             </div>
 
             <span class="text-base font-bold text-gray-900 dark:text-white" wire:loading.remove wire:target="increment, decrement">
-                {{ $quantityInCart }}
+                @if($isCartonOnly && $cartonFactor > 1)
+                    {{ \Modules\Market\App\Support\CartonStockHelper::formatBreakdown((int)$quantityInCart, $cartonFactor) }}
+                @else
+                    {{ $quantityInCart }}
+                @endif
             </span>
 
             <button wire:click="decrement" wire:loading.attr="disabled" wire:target="decrement" class="px-3 text-gray-600 dark:text-gray-300 hover:text-rose-600 dark:hover:text-rose-400 transition-colors">

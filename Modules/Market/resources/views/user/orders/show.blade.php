@@ -147,6 +147,62 @@
         @endif
 
         {{-- Delivery Progress Stepper --}}
+        @if(\Modules\Market\App\Support\VisionFeatureGate::isActive())
+            @php
+                $vFactorNo = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_factor_number')->value('value');
+                $vOrderState = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_order_state')->value('value');
+                $vCheckedAt = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_order_state_checked_at')->value('value');
+            @endphp
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-3xl border border-indigo-200/70 dark:border-indigo-500/30 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                    <span class="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    </span>
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-sm font-bold text-gray-900 dark:text-white">Vision ERP</h3>
+                            @if($vFactorNo)
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
+                                    فاکتور: {{ $vFactorNo }}
+                                </span>
+                            @else
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60">
+                                    ارسال نشده
+                                </span>
+                            @endif
+                            @if($vOrderState)
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
+                                    {{ $vOrderState }}
+                                </span>
+                            @endif
+                        </div>
+                        @if($vCheckedAt)
+                            <div class="text-[11px] text-slate-600 dark:text-slate-300" dir="ltr">
+                                {{ \Morilog\Jalali\Jalalian::fromDateTime($vCheckedAt)->format('Y/m/d H:i') }}
+                            </div>
+                        @endif
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if($vFactorNo)
+                        <form action="{{ route('user.market.orders.vision-state', $order) }}" method="POST">
+                            @csrf
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-colors">
+                                استعلام وضعیت از ویژن
+                            </button>
+                        </form>
+                    @else
+                        <form action="{{ route('user.market.orders.vision-dispatch', $order) }}" method="POST">
+                            @csrf
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors">
+                                ارسال به ویژن
+                            </button>
+                        </form>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         @php
             $isAdmin = auth()->user() && auth()->user()->hasRole(['super-admin', 'admin']);
             $stepperQuery = \Modules\Market\App\Models\MarketOrderStatus::where('is_active', true);

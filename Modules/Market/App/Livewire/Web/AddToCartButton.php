@@ -16,6 +16,9 @@ class AddToCartButton extends Component
 
     public bool $hasCartLimit = false;
     public ?string $productSlug = null;
+    public int $quantityStep = 1;
+    public int $cartonFactor = 1;
+    public bool $isCartonOnly = false;
 
     public function mount($variantId, $vendorProductId, $t = [])
     {
@@ -23,15 +26,19 @@ class AddToCartButton extends Component
         $this->vendorProductId = $vendorProductId;
         $this->t = $t;
 
-        $vp = \Modules\Market\Entities\VendorProduct::find($vendorProductId);
+        $vp = \Modules\Market\Entities\VendorProduct::with('variant.masterProduct')->find($vendorProductId);
         if ($vp) {
             if ($vp->cart_amount_step > 0 && $vp->purchase_step > 0) {
                 $this->hasCartLimit = true;
             }
-            $variant = \Modules\Market\Entities\ProductVariant::with('masterProduct')->find($variantId);
+            $variant = $vp->variant;
             if ($variant && $variant->masterProduct) {
                 $this->productSlug = $variant->masterProduct->slug;
             }
+            $meta = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
+            $this->cartonFactor = $meta['factor'];
+            $this->quantityStep = $meta['step'];
+            $this->isCartonOnly = $meta['is_carton_only'];
         }
 
         $this->checkCart();
@@ -51,18 +58,18 @@ class AddToCartButton extends Component
 
     public function addToCart()
     {
-        $this->dispatch('addToCart', variantId: $this->variantId, vendorProductId: $this->vendorProductId, quantity: 1);
+        $this->dispatch('addToCart', variantId: $this->variantId, vendorProductId: $this->vendorProductId, quantity: $this->quantityStep);
     }
 
     public function increment()
     {
-        $this->dispatch('updateQuantity', cartKey: $this->getCartKey(), newQuantity: $this->quantityInCart + 1);
+        $this->dispatch('updateQuantity', cartKey: $this->getCartKey(), newQuantity: $this->quantityInCart + $this->quantityStep);
     }
 
     public function decrement()
     {
         if ($this->quantityInCart > 0) {
-            $this->dispatch('updateQuantity', cartKey: $this->getCartKey(), newQuantity: $this->quantityInCart - 1);
+            $this->dispatch('updateQuantity', cartKey: $this->getCartKey(), newQuantity: max(0, $this->quantityInCart - $this->quantityStep));
         }
     }
 

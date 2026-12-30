@@ -73,15 +73,22 @@
                 $activeVp = null;
                 $offers = [];
 
+                $activeVpPricing = null;
+                $activeVpCarton = null;
+
                 foreach ($variant->vendorProducts as $vp) {
                     if ($vp->status === 'published' && $vp->stock > 0) {
+                        $vpPricing = \Modules\Market\App\Services\MarketPricingService::resolveVendorProductPricing($vp);
+                        $vpCarton = \Modules\Market\App\Support\CartonStockHelper::metaForVendorProduct($vp);
                         $variantStock += $vp->stock;
-                        $price = $vp->discount_price > 0 ? $vp->discount_price : $vp->price;
+                        $price = $vpPricing['effective_price'];
 
                         if ($variantMinPrice === null || $price < $variantMinPrice) {
                             $variantMinPrice = $price;
-                            $variantOriginalPrice = $vp->price;
+                            $variantOriginalPrice = $vpPricing['original_price'];
                             $activeVp = $vp;
+                            $activeVpPricing = $vpPricing;
+                            $activeVpCarton = $vpCarton;
                         }
 
                         $offers[] = [
@@ -89,9 +96,15 @@
                             'vendor_name' => $vp->vendor->store_name ?? 'نامشخص',
                             'vendor_logo' => ($vp->vendor && $vp->vendor->logo) ? asset('storage/' . $vp->vendor->logo) : null,
                             'stock' => (int) $vp->stock,
-                            'price' => (float) $vp->price,
-                            'discount_price' => (float) $vp->discount_price,
-                            'final_price' => (float) $price,
+                            'price' => (float) $vpPricing['original_price'],
+                            'discount_price' => (float) ($vpPricing['has_discount'] ? $vpPricing['effective_price'] : 0),
+                            'final_price' => (float) $vpPricing['effective_price'],
+                            'tax_percent' => (float) $vpPricing['total_tax_percent'],
+                            'unit_tax' => (float) $vpPricing['unit_tax'],
+                            'carton_factor' => (int) $vpCarton['factor'],
+                            'allow_unit_sale' => (bool) $vpCarton['allow_unit_sale'],
+                            'quantity_step' => (int) $vpCarton['step'],
+                            'is_carton_only' => (bool) $vpCarton['is_carton_only'],
                             'discount_end_date' => ($vp->discount_price > 0 && $vp->discount_end_date) ? $vp->discount_end_date->toIso8601String() : null,
                             'discount_stock' => $vp->discount_stock ? (int) $vp->discount_stock : null,
                             'max_discount_purchase_qty' => $vp->max_discount_purchase_qty ? (int) $vp->max_discount_purchase_qty : null,
@@ -143,8 +156,14 @@
                     'attributes' => $attrs,
                     'stock' => $variantStock,
                     'price' => $variantOriginalPrice ?? 0,
-                    'discount_price' => $activeVp ? $activeVp->discount_price : 0,
+                    'discount_price' => ($activeVpPricing && $activeVpPricing['has_discount']) ? $activeVpPricing['effective_price'] : 0,
                     'final_price' => $variantMinPrice ?? 0,
+                    'tax_percent' => $activeVpPricing ? (float) $activeVpPricing['total_tax_percent'] : 0,
+                    'unit_tax' => $activeVpPricing ? (float) $activeVpPricing['unit_tax'] : 0,
+                    'carton_factor' => $activeVpCarton ? (int) $activeVpCarton['factor'] : 1,
+                    'allow_unit_sale' => $activeVpCarton ? (bool) $activeVpCarton['allow_unit_sale'] : true,
+                    'quantity_step' => $activeVpCarton ? (int) $activeVpCarton['step'] : 1,
+                    'is_carton_only' => $activeVpCarton ? (bool) $activeVpCarton['is_carton_only'] : false,
                     'vendor_name' => $activeVp->vendor->store_name ?? 'نامشخص',
                     'vendor_logo' => ($activeVp && $activeVp->vendor->logo) ? asset('storage/' . $activeVp->vendor->logo) : null,
                     'discount_end_date' => ($activeVp && $activeVp->discount_price > 0 && $activeVp->discount_end_date) ? $activeVp->discount_end_date->toIso8601String() : null,

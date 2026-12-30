@@ -26,6 +26,15 @@ class VendorVisionSetting extends Model
         'selected_subgroups',
         'price_field',
         'compare_price_field',
+        'price_currency_mode',
+        'default_allow_unit_sale',
+        'sync_overwrite_allow_unit_sale',
+        'enable_tiered_customer_pricing',
+        'live_checkout_stock_check',
+        'strict_checkout_stock_check',
+        'deactivate_missing_products',
+        'auto_track_order_state',
+        'enable_vision_promotions',
         'stock_field',
         'selected_warehouses',
         'initial_product_status',
@@ -46,6 +55,14 @@ class VendorVisionSetting extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'default_allow_unit_sale' => 'boolean',
+        'sync_overwrite_allow_unit_sale' => 'boolean',
+        'enable_tiered_customer_pricing' => 'boolean',
+        'live_checkout_stock_check' => 'boolean',
+        'strict_checkout_stock_check' => 'boolean',
+        'deactivate_missing_products' => 'boolean',
+        'auto_track_order_state' => 'boolean',
+        'enable_vision_promotions' => 'boolean',
         'auto_sync_stock' => 'boolean',
         'auto_dispatch_order' => 'boolean',
         'auto_sync_customers' => 'boolean',
@@ -76,6 +93,11 @@ class VendorVisionSetting extends Model
     public function visionSyncRuns()
     {
         return $this->hasMany(VisionSyncRun::class, 'vendor_id', 'vendor_id');
+    }
+
+    public function visionProductProfiles()
+    {
+        return $this->hasMany(VisionProductProfile::class, 'vendor_id', 'vendor_id');
     }
 
     public function vendor()

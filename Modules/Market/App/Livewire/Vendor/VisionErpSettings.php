@@ -52,6 +52,17 @@ class VisionErpSettings extends Component
     public array $selected_subgroups = [];
     public string $price_field = 'Pricef1';
     public ?string $compare_price_field = 'PriceF';
+    public string $price_currency_mode = 'auto';
+    public bool $default_allow_unit_sale = true;
+    public bool $sync_overwrite_allow_unit_sale = true;
+    public bool $enable_tiered_customer_pricing = false;
+    public bool $live_checkout_stock_check = true;
+    public bool $strict_checkout_stock_check = false;
+    public bool $deactivate_missing_products = false;
+    public bool $auto_track_order_state = false;
+    public bool $enable_vision_promotions = false;
+    public ?int $activeCatalogSyncRunId = null;
+    public ?int $activeStockPriceSyncRunId = null;
     public string $stock_field = 'AllT';
     public ?int $crm_warehouse_id = null;
     public array $selected_warehouses = [];
@@ -130,6 +141,15 @@ class VisionErpSettings extends Component
             $this->selected_subgroups = (array)($setting->selected_subgroups ?: []);
             $this->price_field = (string)($setting->price_field ?: 'Pricef1');
             $this->compare_price_field = $setting->compare_price_field ?: 'PriceF';
+            $this->price_currency_mode = (string)($setting->price_currency_mode ?: 'auto');
+            $this->default_allow_unit_sale = $setting->default_allow_unit_sale !== null ? (bool)$setting->default_allow_unit_sale : true;
+            $this->sync_overwrite_allow_unit_sale = $setting->sync_overwrite_allow_unit_sale !== null ? (bool)$setting->sync_overwrite_allow_unit_sale : true;
+            $this->enable_tiered_customer_pricing = (bool)$setting->enable_tiered_customer_pricing;
+            $this->live_checkout_stock_check = $setting->live_checkout_stock_check !== null ? (bool)$setting->live_checkout_stock_check : true;
+            $this->strict_checkout_stock_check = (bool)$setting->strict_checkout_stock_check;
+            $this->deactivate_missing_products = (bool)$setting->deactivate_missing_products;
+            $this->auto_track_order_state = (bool)$setting->auto_track_order_state;
+            $this->enable_vision_promotions = (bool)$setting->enable_vision_promotions;
             $this->stock_field = (string)($setting->stock_field ?: 'AllT');
             $this->crm_warehouse_id = $setting->crm_warehouse_id ? (int)$setting->crm_warehouse_id : null;
             $this->selected_warehouses = (array)($setting->selected_warehouses ?: []);
@@ -186,6 +206,15 @@ class VisionErpSettings extends Component
             'selected_subgroups' => array_values(array_unique($this->selected_subgroups)),
             'price_field' => $this->price_field ?: 'Pricef1',
             'compare_price_field' => $this->compare_price_field ?: null,
+            'price_currency_mode' => in_array($this->price_currency_mode, ['auto', 'rial_as_is', 'rial_to_toman'], true) ? $this->price_currency_mode : 'auto',
+            'default_allow_unit_sale' => $this->default_allow_unit_sale,
+            'sync_overwrite_allow_unit_sale' => $this->sync_overwrite_allow_unit_sale,
+            'enable_tiered_customer_pricing' => $this->enable_tiered_customer_pricing,
+            'live_checkout_stock_check' => $this->live_checkout_stock_check,
+            'strict_checkout_stock_check' => $this->strict_checkout_stock_check,
+            'deactivate_missing_products' => $this->deactivate_missing_products,
+            'auto_track_order_state' => $this->auto_track_order_state,
+            'enable_vision_promotions' => $this->enable_vision_promotions,
             'stock_field' => $this->stock_field ?: 'AllT',
             'selected_warehouses' => $this->selected_warehouses,
             'initial_product_status' => $this->initial_product_status ?: 'draft',
@@ -467,7 +496,7 @@ class VisionErpSettings extends Component
     }
 
     /**
-     * Sync catalog goods strictly respecting Layer 1 active groups
+     * Start chunked catalog sync (prevents HTTP 504 timeouts).
      */
     public function syncSelectedCatalog(): void
     {
@@ -477,18 +506,71 @@ class VisionErpSettings extends Component
         $setting = $this->persistSettings();
         if (!$setting || !$setting->is_active) {
             $this->syncSuccess = false;
-            $this->syncMessage = 'اتصال وب‌سرویس ویژن فعال نیست. ابتدا در بخش تنظیمات اتصال آن را فعال کنید.';
+            $this->syncMessage = 'اتصال وب‌سرویس ویژن فعال نیست.';
             return;
         }
 
-        $catalogService = new VisionCatalogSyncService($setting);
-        // Ensure brands and categories structure is synced first
-        $catalogService->syncBrandsAndCategories();
-        $res = $catalogService->syncAllProducts();
+        try {
+            $catalogService = new VisionCatalogSyncService($setting);
+            $catalogService->syncBrandsAndCategories();
+            $run = $catalogService->initCatalogSyncRun(200);
+            $this->activeCatalogSyncRunId = $run->id;
+            $this->syncSuccess = true;
+            $this->syncMessage = 'همگام‌سازی تکه‌بندی‌شده کاتالوگ آغاز شد...';
+        } catch (Exception $e) {
+            $this->syncSuccess = false;
+            $this->syncMessage = 'خطا در شروع همگام‌سازی: ' . $e->getMessage();
+        }
+    }
 
-        $this->syncSuccess = $res['success'];
-        $this->syncMessage = $res['message'];
-        $this->loadSettings();
+    public function processNextCatalogSyncChunk(): void
+    {
+        if (!$this->vendorId) {
+            return;
+        }
+        $run = $this->activeCatalogSyncRunId
+            ? VisionSyncRun::find($this->activeCatalogSyncRunId)
+            : VisionSyncRun::where('vendor_id', $this->vendorId)
+                ->where('type', 'catalog')
+                ->whereIn('status', ['queued', 'running'])
+                ->orderByDesc('id')
+                ->first();
+
+        if (!$run || !$run->isRunning()) {
+            return;
+        }
+
+        $setting = VendorVisionSetting::where('vendor_id', $this->vendorId)->where('is_active', true)->first();
+        if (!$setting) {
+            return;
+        }
+
+        $updated = (new VisionCatalogSyncService($setting))->processCatalogSyncChunk($run);
+        if (!$updated->isRunning()) {
+            $this->syncSuccess = $updated->status === 'completed';
+            $missing = (int)($updated->summary['missing_marked'] ?? 0);
+            $this->syncMessage = $updated->status === 'completed'
+                ? "همگام‌سازی کاتالوگ تکمیل شد: {$updated->created_count} جدید، {$updated->matched_count} تطبیق‌یافته، {$missing} ناموجود در ویژن."
+                : ('خطا در همگام‌سازی: ' . ($updated->error_message ?: 'نامشخص'));
+        }
+    }
+
+    public function cancelCatalogSync(): void
+    {
+        if ($this->activeCatalogSyncRunId) {
+            VisionSyncRun::where('id', $this->activeCatalogSyncRunId)->whereIn('status', ['queued', 'running'])
+                ->update(['status' => 'cancelled', 'finished_at' => now()]);
+            $this->syncSuccess = true;
+            $this->syncMessage = 'همگام‌سازی کاتالوگ متوقف شد.';
+        }
+    }
+
+    public function resumeCatalogSync(): void
+    {
+        if ($this->activeCatalogSyncRunId) {
+            VisionSyncRun::where('id', $this->activeCatalogSyncRunId)
+                ->update(['status' => 'running', 'error_message' => null, 'finished_at' => null]);
+        }
     }
 
     public function testConnection(): void
@@ -518,6 +600,9 @@ class VisionErpSettings extends Component
         $this->connectionMessage = $result['message'];
     }
 
+    /**
+     * Start fast chunked stock + price sync (GetOnlineStockByVisitor + GetPriceForKala).
+     */
     public function syncStockNow(): void
     {
         $this->syncMessage = null;
@@ -526,16 +611,76 @@ class VisionErpSettings extends Component
         $setting = $this->persistSettings();
         if (!$setting || !$setting->is_active) {
             $this->syncSuccess = false;
-            $this->syncMessage = 'ابتدا در بخش تنظیمات اتصال، وضعیت اتصال وب‌سرویس ویژن را فعال کنید.';
+            $this->syncMessage = 'اتصال وب‌سرویس ویژن فعال نیست.';
             return;
         }
 
-        $stockService = new VisionStockSyncService($setting);
-        $res = $stockService->syncStock();
+        try {
+            $stockService = new VisionStockSyncService($setting);
+            $run = $stockService->initStockPriceSyncRun(250);
+            $this->activeStockPriceSyncRunId = $run->id;
+            $this->syncSuccess = true;
+            $this->syncMessage = 'بروزرسانی سریع قیمت و موجودی آغاز شد...';
+        } catch (Exception $e) {
+            $this->syncSuccess = false;
+            $this->syncMessage = 'خطا در شروع بروزرسانی سریع: ' . $e->getMessage();
+        }
+    }
 
-        $this->syncSuccess = $res['success'];
-        $this->syncMessage = $res['message'];
-        $this->loadSettings();
+    public function processNextStockPriceSyncChunk(): void
+    {
+        if (!$this->vendorId) {
+            return;
+        }
+        $run = $this->activeStockPriceSyncRunId
+            ? VisionSyncRun::find($this->activeStockPriceSyncRunId)
+            : VisionSyncRun::where('vendor_id', $this->vendorId)
+                ->where('type', 'stock_price')
+                ->whereIn('status', ['queued', 'running'])
+                ->orderByDesc('id')
+                ->first();
+
+        if (!$run || !$run->isRunning()) {
+            return;
+        }
+
+        $setting = VendorVisionSetting::where('vendor_id', $this->vendorId)->where('is_active', true)->first();
+        if (!$setting) {
+            return;
+        }
+
+        $updated = (new VisionStockSyncService($setting))->processStockPriceSyncChunk($run);
+        if (!$updated->isRunning()) {
+            $s = (array)($updated->summary ?? []);
+            $this->syncSuccess = $updated->status === 'completed';
+            $this->syncMessage = $updated->status === 'completed'
+                ? "بروزرسانی سریع تکمیل شد: موجودی {$s['stock_updated']} کالا ({$s['stock_zeroed']} صفرشده) و قیمت {$s['prices_updated']} کالا آپدیت شد."
+                : ('خطا در بروزرسانی: ' . ($updated->error_message ?: 'نامشخص'));
+        }
+    }
+
+    public function cancelStockPriceSync(): void
+    {
+        if ($this->activeStockPriceSyncRunId) {
+            VisionSyncRun::where('id', $this->activeStockPriceSyncRunId)->whereIn('status', ['queued', 'running'])
+                ->update(['status' => 'cancelled', 'finished_at' => now()]);
+            $this->syncSuccess = true;
+            $this->syncMessage = 'بروزرسانی سریع متوقف شد.';
+        }
+    }
+
+    public function resumeStockPriceSync(): void
+    {
+        if ($this->activeStockPriceSyncRunId) {
+            VisionSyncRun::where('id', $this->activeStockPriceSyncRunId)
+                ->update(['status' => 'running', 'error_message' => null, 'finished_at' => null]);
+        }
+    }
+
+    public function processActiveProductSyncChunk(): void
+    {
+        $this->processNextCatalogSyncChunk();
+        $this->processNextStockPriceSyncChunk();
     }
 
     public function syncBaseCatalog(int $type): void
@@ -778,6 +923,8 @@ class VisionErpSettings extends Component
 
         $visionVisitors = collect();
         $latestCustomerSyncRun = null;
+        $latestCatalogSyncRun = null;
+        $latestStockPriceSyncRun = null;
         $crmUsers = collect();
 
         if (VisionFeatureGate::hasCustomerSyncTables() && $this->vendorId) {
@@ -793,6 +940,20 @@ class VisionErpSettings extends Component
                     ->orderByDesc('id')
                     ->first();
 
+            $latestCatalogSyncRun = $this->activeCatalogSyncRunId
+                ? VisionSyncRun::find($this->activeCatalogSyncRunId)
+                : VisionSyncRun::where('vendor_id', $this->vendorId)
+                    ->where('type', 'catalog')
+                    ->orderByDesc('id')
+                    ->first();
+
+            $latestStockPriceSyncRun = $this->activeStockPriceSyncRunId
+                ? VisionSyncRun::find($this->activeStockPriceSyncRunId)
+                : VisionSyncRun::where('vendor_id', $this->vendorId)
+                    ->where('type', 'stock_price')
+                    ->orderByDesc('id')
+                    ->first();
+
             $crmUsers = User::select('id', 'name')->orderBy('name')->get();
         }
 
@@ -801,6 +962,8 @@ class VisionErpSettings extends Component
             'isWmsActive' => $isWmsActive,
             'visionVisitors' => $visionVisitors,
             'latestCustomerSyncRun' => $latestCustomerSyncRun,
+            'latestCatalogSyncRun' => $latestCatalogSyncRun,
+            'latestStockPriceSyncRun' => $latestStockPriceSyncRun,
             'crmUsers' => $crmUsers,
         ]);
     }

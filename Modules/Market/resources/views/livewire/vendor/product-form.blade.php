@@ -123,7 +123,7 @@
                                         this.rawPrice = this.formattedPrice.replace(/,/g, '');
                                     }
                                 }">
-                                    <label class="{{ $labelClass }}">قیمت برای مصرف‌کننده <span class="text-red-500">*</span></label>
+                                    <label class="{{ $labelClass }}">{{ $isVisionActive ? 'قیمت اصلی' : 'قیمت برای مصرف‌کننده' }} <span class="text-red-500">*</span></label>
                                     <div class="relative">
                                         <input type="text" x-model="formattedPrice" @input="updatePrice()" class="{{ $inputClass }} font-sans dir-ltr text-center font-bold text-indigo-700 dark:text-indigo-300 pr-10 {{ !$vendorCanManagePrices ? 'bg-gray-100/50 cursor-not-allowed text-gray-500' : '' }}" placeholder="مثلا 1,500,000" @if(!$vendorCanManagePrices) readonly @endif>
                                         <span class="absolute inset-y-0 right-3 flex items-center text-[10px] text-gray-400">{{ \Modules\Market\Entities\MarketSetting::getValue('general.currency') === 'rial' ? 'ریال' : 'تومان' }}</span>
@@ -210,6 +210,13 @@
                                     </div>
                                 </div>
                             </div>
+
+                            @if($isVisionActive)
+                                @include('market::livewire.vendor.partials._vision-pricing-panel', [
+                                    'modelPrefix' => 'vendor_variants.' . $variant->id,
+                                    'readOnly' => !$vendorCanManagePrices,
+                                ])
+                            @endif
 
                             {{-- محدودیت خرید بر اساس مبلغ سبد خرید --}}
                             <div class="mt-4 pt-4 border-t border-dashed border-gray-100 dark:border-gray-700 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -475,7 +482,7 @@
                                                 this.rawPrice = this.formattedPrice.replace(/,/g, '');
                                             }
                                         }">
-                                            <label class="{{ $labelClass }}">قیمت برای مصرف‌کننده <span class="text-red-500">*</span></label>
+                                            <label class="{{ $labelClass }}">{{ $isVisionActive ? 'قیمت اصلی' : 'قیمت برای مصرف‌کننده' }} <span class="text-red-500">*</span></label>
                                             <div class="relative">
                                                 <input type="text" x-model="formattedPrice" @input="updatePrice()" class="{{ $inputClass }} font-sans dir-ltr text-center font-bold text-indigo-700 dark:text-indigo-300 pr-10 {{ !$vendorCanManagePrices ? 'bg-gray-100/50 cursor-not-allowed text-gray-500' : '' }}" placeholder="مثلا 1,500,000" @if(!$vendorCanManagePrices) readonly @endif>
                                                 <span class="absolute inset-y-0 right-3 flex items-center text-[10px] text-gray-400">{{ \Modules\Market\Entities\MarketSetting::getValue('general.currency') === 'rial' ? 'ریال' : 'تومان' }}</span>
@@ -594,6 +601,13 @@
                                         </div>
                                     </div>
 
+                                    @if($isVisionActive)
+                                        @include('market::livewire.vendor.partials._vision-pricing-panel', [
+                                            'modelPrefix' => 'vendor_variants.' . $variant->id,
+                                            'readOnly' => !$vendorCanManagePrices,
+                                        ])
+                                    @endif
+
                                     {{-- 💡 NEW: مدیریت زمان و شرایط تخفیف (اگر تخفیف وارد شده باشد) --}}
                                     @php
                                         $hasDiscountValue = !empty($vendor_variants[$variant->id]['discount_price']);
@@ -680,7 +694,7 @@
                                             this.rawPrice = this.formattedPrice.replace(/,/g, '');
                                         }
                                     }">
-                                        <label class="{{ $labelClass }}">قیمت برای مصرف‌کننده <span class="text-red-500">*</span></label>
+                                        <label class="{{ $labelClass }}">{{ $isVisionActive ? 'قیمت اصلی' : 'قیمت برای مصرف‌کننده' }} <span class="text-red-500">*</span></label>
                                         <div class="relative">
                                             <input type="text" x-model="formattedPrice" @input="updatePrice()" class="{{ $inputClass }} font-sans dir-ltr text-center font-bold text-indigo-700 dark:text-indigo-300 pr-10 {{ !$vendorCanManagePrices ? 'bg-gray-100/50 cursor-not-allowed text-gray-500' : '' }}" placeholder="مثلا 1,500,000" @if(!$vendorCanManagePrices) readonly @endif>
                                             <span class="absolute inset-y-0 right-3 flex items-center text-[10px] text-gray-400">{{ \Modules\Market\Entities\MarketSetting::getValue('general.currency') === 'rial' ? 'ریال' : 'تومان' }}</span>
@@ -793,6 +807,13 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                @if($isVisionActive)
+                                    @include('market::livewire.vendor.partials._vision-pricing-panel', [
+                                        'modelPrefix' => 'vendor_custom_variants.' . $index,
+                                        'readOnly' => !$vendorCanManagePrices,
+                                    ])
+                                @endif
 
                                 {{-- مدیریت زمان تخفیف تنوع دستی --}}
                                 @php
@@ -938,7 +959,7 @@
                                                         this.rawPrice = this.formattedPrice.replace(/,/g, '');
                                                     }
                                                 }">
-                                                    <label class="{{ $labelClass }}">قیمت مرجع مصرف‌کننده <span class="text-red-500">*</span></label>
+                                                    <label class="{{ $labelClass }}">{{ $isVisionActive ? 'قیمت اصلی مرجع' : 'قیمت مرجع مصرف‌کننده' }} <span class="text-red-500">*</span></label>
                                                     <div class="relative">
                                                         <input type="text" x-model="formattedPrice" @input="updatePrice()" class="{{ $inputClass }} font-sans dir-ltr text-center font-bold text-indigo-700 dark:text-indigo-300 pr-10" placeholder="مثلا 1,500,000">
                                                         <span class="absolute inset-y-0 right-3 flex items-center text-[10px] text-gray-400">{{ \Modules\Market\Entities\MarketSetting::getValue('general.currency') === 'rial' ? 'ریال' : 'تومان' }}</span>
@@ -1042,6 +1063,13 @@
                                                     <input type="number" wire:model.defer="catalogPrices.{{ $variantId }}.purchase_step" class="{{ $inputClass }} text-center bg-white dark:bg-gray-900/50" placeholder="مثلا 1">
                                                 </div>
                                             </div>
+
+                                            @if($isVisionActive)
+                                                @include('market::livewire.vendor.partials._vision-pricing-panel', [
+                                                    'modelPrefix' => 'catalogPrices.' . $variantId,
+                                                    'readOnly' => false,
+                                                ])
+                                            @endif
 
                                             <!-- Row 3: Scheduled Discounts -->
                                             <div x-data="{ hasDiscount: @entangle('catalogPrices.'.$variantId.'.discount_price') }" x-show="hasDiscount" x-collapse>
