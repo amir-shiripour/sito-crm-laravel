@@ -11,6 +11,7 @@ use Modules\Warehouse\App\Services\WarehouseConsumptionService;
 use Modules\Warehouse\App\Services\WarehouseExcelImportService;
 use Modules\Warehouse\App\Services\WarehousePdfService;
 use Modules\Warehouse\Entities\Warehouse;
+use Modules\Warehouse\Entities\WarehouseCategory;
 use Modules\Warehouse\Entities\WarehouseIssueDocument;
 use Modules\Warehouse\Entities\WarehouseItem;
 use Modules\Warehouse\Entities\WarehouseSetting;
@@ -88,11 +89,18 @@ class ConsumptionController extends Controller
 
         $prefillItem = null;
         if ($request->filled('item_id')) {
-            $item = WarehouseItem::with('activeBatches.warehouse')->find($request->input('item_id'));
+            $item = WarehouseItem::with(['category:id,name', 'subcategory:id,name', 'activeBatches.warehouse'])->find($request->input('item_id'));
             if ($item) {
                 $prefillItem = $this->formatItemForAutocomplete($item, $defaultWarehouseId);
             }
         }
+
+        $categories = WarehouseCategory::roots()
+            ->active()
+            ->with(['children' => fn($q) => $q->active()->orderBy('order')->orderBy('name')])
+            ->orderBy('order')
+            ->orderBy('name')
+            ->get();
 
         $prefillClient = null;
         if ($request->filled('client_id')) {
@@ -110,6 +118,7 @@ class ConsumptionController extends Controller
 
         return view('warehouse::consumptions.create', compact(
             'warehouses',
+            'categories',
             'defaultWarehouseId',
             'todayJalali',
             'prefillItem',
@@ -224,37 +233,125 @@ class ConsumptionController extends Controller
     {
         $term = trim((string)$request->input('q', ''));
         $warehouseId = $request->filled('warehouse_id') ? (int)$request->input('warehouse_id') : null;
-
-        if ($term === '') {
-            return response()->json(['items' => []]);
-        }
+        $scope = $request->input('scope') === 'current' ? 'current' : 'all';
+        $categoryId = $request->filled('category_id') ? (int)$request->input('category_id') : null;
+        $limit = $term === '' ? 40 : 50;
 
         $codeService = app(WarehouseCodeService::class);
-        $normalized = $codeService->normalizeDecimalCommas(
+        $normalizedQuery = $codeService->normalizeDecimalCommas(
             $codeService->normalizeDigits($codeService->normalizePersianText($term))
         );
-        $terms = array_values(array_unique(array_filter([$term, $normalized], fn($v) => $v !== '')));
+        $queryLower = mb_strtolower($normalizedQuery);
 
-        $items = WarehouseItem::with('activeBatches.warehouse')
+        $rawTokens = $term !== '' ? (preg_split('/\s+/u', $term, -1, PREG_SPLIT_NO_EMPTY) ?: []) : [];
+        $normTokens = $normalizedQuery !== '' ? (preg_split('/\s+/u', $normalizedQuery, -1, PREG_SPLIT_NO_EMPTY) ?: []) : [];
+
+        $query = WarehouseItem::with([
+            'category:id,name',
+            'subcategory:id,name',
+            'activeBatches.warehouse',
+        ])
             ->active()
-            ->where(function ($q) use ($terms) {
-                foreach ($terms as $t) {
-                    $like = "%{$t}%";
-                    $q->orWhere('name', 'like', $like)
-                        ->orWhere('code', 'like', $like)
-                        ->orWhere('system_code', 'like', $like)
-                        ->orWhere('barcode', 'like', $like)
-                        ->orWhere('brand', 'like', $like)
-                        ->orWhere('item_type', 'like', $like)
-                        ->orWhere('model_spec', 'like', $like);
+            ->whereHas('activeBatches', function ($b) use ($scope, $warehouseId) {
+                if ($scope === 'current' && $warehouseId) {
+                    $b->where('warehouse_id', $warehouseId);
                 }
-            })
-            ->orderBy('name')
-            ->limit(25)
-            ->get()
-            ->map(fn($item) => $this->formatItemForAutocomplete($item, $warehouseId));
+            });
 
-        return response()->json(['items' => $items]);
+        if ($categoryId) {
+            $selectedCat = WarehouseCategory::with('children:id,parent_id')->find($categoryId);
+            if ($selectedCat) {
+                if ($selectedCat->parent_id !== null) {
+                    $query->where(function ($q) use ($selectedCat) {
+                        $q->where('subcategory_id', $selectedCat->id)
+                            ->orWhere('category_id', $selectedCat->id);
+                    });
+                } else {
+                    $childIds = $selectedCat->children->pluck('id')->map(fn($id) => (int)$id)->all();
+                    $query->where(function ($q) use ($selectedCat, $childIds) {
+                        $q->where('category_id', $selectedCat->id);
+                        if (!empty($childIds)) {
+                            $q->orWhereIn('subcategory_id', $childIds);
+                        }
+                    });
+                }
+            }
+        }
+
+        if (!empty($normTokens)) {
+            foreach ($normTokens as $idx => $nToken) {
+                $rToken = $rawTokens[$idx] ?? $nToken;
+                $variants = array_values(array_unique(array_filter([$nToken, $rToken], fn($v) => $v !== '')));
+
+                $query->where(function ($tokenGroup) use ($variants) {
+                    foreach ($variants as $v) {
+                        $like = "%{$v}%";
+                        $tokenGroup->orWhere('name', 'like', $like)
+                            ->orWhere('code', 'like', $like)
+                            ->orWhere('system_code', 'like', $like)
+                            ->orWhere('barcode', 'like', $like)
+                            ->orWhere('brand', 'like', $like)
+                            ->orWhere('brand_code', 'like', $like)
+                            ->orWhere('item_type', 'like', $like)
+                            ->orWhere('item_type_code', 'like', $like)
+                            ->orWhere('model_spec', 'like', $like)
+                            ->orWhereHas('category', fn($cq) => $cq->where('name', 'like', $like))
+                            ->orWhereHas('subcategory', fn($sq) => $sq->where('name', 'like', $like));
+                    }
+                });
+            }
+        }
+
+        $totalMatched = (clone $query)->count();
+
+        $candidates = $query
+            ->withSum('activeBatches as total_stock_sum', 'remaining_quantity')
+            ->orderByDesc('total_stock_sum')
+            ->orderBy('name')
+            ->limit(max($limit, 200))
+            ->get();
+
+        $formatted = $candidates
+            ->map(fn($item) => $this->formatItemForAutocomplete($item, $warehouseId))
+            ->sort(function ($a, $b) use ($queryLower) {
+                if ($queryLower !== '') {
+                    $aExact = (mb_strtolower((string)$a['code']) === $queryLower
+                        || mb_strtolower((string)$a['system_code']) === $queryLower) ? 0 : 1;
+                    $bExact = (mb_strtolower((string)$b['code']) === $queryLower
+                        || mb_strtolower((string)$b['system_code']) === $queryLower) ? 0 : 1;
+                    if ($aExact !== $bExact) {
+                        return $aExact <=> $bExact;
+                    }
+
+                    $aPrefix = (str_starts_with(mb_strtolower((string)$a['code']), $queryLower)
+                        || str_starts_with(mb_strtolower((string)$a['name']), $queryLower)) ? 0 : 1;
+                    $bPrefix = (str_starts_with(mb_strtolower((string)$b['code']), $queryLower)
+                        || str_starts_with(mb_strtolower((string)$b['name']), $queryLower)) ? 0 : 1;
+                    if ($aPrefix !== $bPrefix) {
+                        return $aPrefix <=> $bPrefix;
+                    }
+                }
+
+                $aInCurrent = $a['warehouse_stock'] > 0 ? 0 : 1;
+                $bInCurrent = $b['warehouse_stock'] > 0 ? 0 : 1;
+                if ($aInCurrent !== $bInCurrent) {
+                    return $aInCurrent <=> $bInCurrent;
+                }
+
+                if ($a['total_stock'] !== $b['total_stock']) {
+                    return $b['total_stock'] <=> $a['total_stock'];
+                }
+
+                return strcmp((string)$a['name'], (string)$b['name']);
+            })
+            ->take($limit)
+            ->values();
+
+        return response()->json([
+            'items' => $formatted,
+            'total_matched' => $totalMatched,
+            'has_more' => $totalMatched > $formatted->count(),
+        ]);
     }
 
     public function searchClients(Request $request)
@@ -475,11 +572,20 @@ class ConsumptionController extends Controller
             return $b['quantity'] <=> $a['quantity'];
         });
 
+        $categoryParts = array_filter([
+            $item->category?->name,
+            $item->subcategory?->name,
+        ]);
+
         return [
             'id' => $item->id,
             'name' => $item->name,
             'code' => $item->code,
             'system_code' => $item->system_code,
+            'brand' => $item->brand ?: null,
+            'item_type' => $item->item_type ?: null,
+            'model_spec' => $item->model_spec ?: null,
+            'category_label' => !empty($categoryParts) ? implode(' > ', $categoryParts) : null,
             'unit' => $item->unit ?: 'عدد',
             'total_stock' => $totalStock,
             'warehouse_stock' => $warehouseStock,

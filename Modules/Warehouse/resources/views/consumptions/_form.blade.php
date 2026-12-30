@@ -2,6 +2,22 @@
 @includeIf('partials.jalali-date-picker')
 
 @php
+    $categoryOptions = [];
+    foreach (($categories ?? collect()) as $rootCat) {
+        $categoryOptions[] = [
+            'id' => (string)$rootCat->id,
+            'label' => $rootCat->name,
+            'is_sub' => false,
+        ];
+        foreach ($rootCat->children as $subCat) {
+            $categoryOptions[] = [
+                'id' => (string)$subCat->id,
+                'label' => '↳ ' . $subCat->name,
+                'is_sub' => true,
+            ];
+        }
+    }
+
     $initialLines = [];
     if (old('items') && is_array(old('items'))) {
         foreach (old('items') as $oldLine) {
@@ -37,7 +53,13 @@
                 'per_warehouse' => (object)$perWh,
                 'warehouses_stock' => $whStockList,
                 'search_query' => $itemModel ? ($itemModel->code . ' — ' . $itemModel->name) : '',
+                'search_scope' => 'all',
+                'search_category_id' => '',
                 'results' => [],
+                'total_matched' => 0,
+                'has_more' => false,
+                'has_searched' => false,
+                'active_index' => -1,
                 'dropdown_open' => false,
                 'searching' => false,
             ];
@@ -56,7 +78,13 @@
             'per_warehouse' => (object)($prefillItem['per_warehouse'] ?? []),
             'warehouses_stock' => $prefillItem['warehouses_stock'] ?? [],
             'search_query' => $prefillItem['code'] . ' — ' . $prefillItem['name'],
+            'search_scope' => 'all',
+            'search_category_id' => '',
             'results' => [],
+            'total_matched' => 0,
+            'has_more' => false,
+            'has_searched' => false,
+            'active_index' => -1,
             'dropdown_open' => false,
             'searching' => false,
         ];
@@ -74,7 +102,13 @@
             'per_warehouse' => (object)[],
             'warehouses_stock' => [],
             'search_query' => '',
+            'search_scope' => 'all',
+            'search_category_id' => '',
             'results' => [],
+            'total_matched' => 0,
+            'has_more' => false,
+            'has_searched' => false,
+            'active_index' => -1,
             'dropdown_open' => false,
             'searching' => false,
         ];
@@ -95,6 +129,7 @@
         consumerName: @js(old('consumer_name', '')),
         consumerResults: [],
         consumerDropdown: false,
+        categoryOptions: @js($categoryOptions),
         initialLines: @js($initialLines)
      })">
 
@@ -276,41 +311,136 @@
                 <div class="rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/40 p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
                     <input type="hidden" :name="`items[${index}][item_id]`" :value="line.item_id">
 
-                    {{-- Item Autocomplete --}}
-                    <div class="lg:col-span-5 relative">
+                    {{-- Item Autocomplete (Advanced In-Stock Only Search) --}}
+                    <div class="lg:col-span-5 relative" @click.outside="line.dropdown_open = false">
                         <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                            انتخاب کالا (کد یا نام) <span class="text-rose-500">*</span>
+                            انتخاب کالا (فقط کالاهای موجود) <span class="text-rose-500">*</span>
                         </label>
-                        <input type="text"
-                               x-model="line.search_query"
-                               @input.debounce.250ms="searchItems(line)"
-                               @focus="if (line.results.length) line.dropdown_open = true"
-                               placeholder="جستجوی نام یا کد کالا..."
-                               class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
+                        <div class="relative">
+                            <input type="text"
+                                   x-model="line.search_query"
+                                   @focus="onSearchFocus(line)"
+                                   @input.debounce.220ms="onSearchInput(line)"
+                                   @keydown.down.prevent="moveActive(line, 1)"
+                                   @keydown.up.prevent="moveActive(line, -1)"
+                                   @keydown.enter.prevent="selectActive(line)"
+                                   @keydown.escape="line.dropdown_open = false"
+                                   autocomplete="off"
+                                   placeholder="جستجوی چندکلمه‌ای: نام، کد، برند، سایز یا دسته..."
+                                   class="w-full pr-9 pl-8 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-xs placeholder-gray-400 dark:placeholder-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
 
-                        <div x-show="line.dropdown_open && line.results.length > 0"
-                             @click.outside="line.dropdown_open = false"
+                            <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400">
+                                <svg x-show="!line.searching" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+                                </svg>
+                                <svg x-show="line.searching" style="display: none;" class="w-3.5 h-3.5 animate-spin text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                </svg>
+                            </div>
+
+                            <button type="button"
+                                    x-show="line.search_query || line.item_id"
+                                    style="display: none;"
+                                    @click="clearLineItem(line)"
+                                    title="پاک‌کردن انتخاب"
+                                    class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-gray-400 hover:text-rose-500 transition-colors">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        {{-- Advanced Dropdown Panel --}}
+                        <div x-show="line.dropdown_open"
                              style="display: none;"
-                             class="absolute z-30 mt-1 w-full rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg max-h-60 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700">
-                            <template x-for="res in line.results" :key="res.id">
-                                <button type="button"
-                                        @click="selectItem(line, res)"
-                                        class="w-full text-right px-3 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 text-xs transition-colors flex items-center justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <span class="font-bold text-indigo-600 dark:text-indigo-300" x-text="res.code"></span>
-                                        <span class="text-gray-900 dark:text-white font-bold mx-1">—</span>
-                                        <span class="text-gray-900 dark:text-white" x-text="res.name"></span>
+                             class="absolute z-40 mt-1.5 w-full lg:w-[540px] max-w-[92vw] rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-xl overflow-hidden">
+
+                            {{-- Compact Filter Toolbar inside Dropdown --}}
+                            <div class="p-2.5 bg-gray-50 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-700 space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="inline-flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-0.5 text-[11px] font-bold">
+                                        <button type="button"
+                                                @click="setLineScope(line, 'all')"
+                                                :class="line.search_scope === 'all' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white'"
+                                                class="px-2.5 py-1 rounded-lg transition-colors">
+                                            همه انبارها
+                                        </button>
+                                        <button type="button"
+                                                @click="setLineScope(line, 'current')"
+                                                :class="line.search_scope === 'current' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white'"
+                                                class="px-2.5 py-1 rounded-lg transition-colors">
+                                            فقط این انبار
+                                        </button>
                                     </div>
-                                    <div class="text-left shrink-0 space-y-0.5">
-                                        <div class="text-[11px] font-bold"
-                                             :class="getStockInWarehouse(res.per_warehouse, line.warehouse_id) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'"
-                                             x-text="`این انبار: ${getStockInWarehouse(res.per_warehouse, line.warehouse_id)} ${res.unit}`"></div>
-                                        <div x-show="getStockInWarehouse(res.per_warehouse, line.warehouse_id) <= 0 && (res.total_stock || 0) > 0"
-                                             class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300"
-                                             x-text="`موجودی کل: ${res.total_stock} ${res.unit}`"></div>
+
+                                    <select x-model="line.search_category_id"
+                                            @change="searchItems(line)"
+                                            class="flex-1 min-w-[140px] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-2 py-1 text-[11px] font-sans focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30">
+                                        <option value="">همه دسته‌بندی‌ها</option>
+                                        <template x-for="cat in categoryOptions" :key="cat.id">
+                                            <option :value="cat.id" x-text="cat.label"></option>
+                                        </template>
+                                    </select>
+                                </div>
+
+                                <div x-show="line.has_searched && !line.searching" class="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 px-0.5">
+                                    <span x-text="line.has_more ? `نمایش ${line.results.length} از ${line.total_matched} کالای موجود (برای دقت بیشتر کلمه اضافه کنید)` : `${line.total_matched} کالای موجود یافت شد`"></span>
+                                    <span>↑↓ جابه‌جایی · Enter انتخاب</span>
+                                </div>
+                            </div>
+
+                            {{-- Results List --}}
+                            <div class="max-h-72 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/70">
+                                <template x-if="line.searching">
+                                    <div class="py-6 text-center text-xs text-slate-600 dark:text-slate-300">
+                                        در حال جستجو در کالاهای موجود...
                                     </div>
-                                </button>
-                            </template>
+                                </template>
+
+                                <template x-if="!line.searching && line.has_searched && line.results.length === 0">
+                                    <div class="py-6 px-4 text-center space-y-2">
+                                        <div class="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                            کالای موجودی با این مشخصات یافت نشد.
+                                        </div>
+                                        <button type="button"
+                                                x-show="line.search_scope === 'current'"
+                                                @click="setLineScope(line, 'all')"
+                                                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition-colors">
+                                            جستجو در همه انبارها
+                                        </button>
+                                    </div>
+                                </template>
+
+                                <template x-for="(res, rIdx) in line.results" :key="res.id">
+                                    <button type="button"
+                                            @click="selectItem(line, res)"
+                                            @mouseenter="line.active_index = rIdx"
+                                            :class="line.active_index === rIdx ? 'bg-indigo-50 dark:bg-indigo-500/20' : 'hover:bg-gray-50 dark:hover:bg-gray-700/40'"
+                                            class="w-full text-right px-3.5 py-2.5 text-xs transition-colors flex items-start justify-between gap-3">
+                                        <div class="min-w-0 space-y-1">
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <span class="font-bold text-gray-900 dark:text-white" x-text="res.name"></span>
+                                                <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold dir-ltr" x-text="res.code"></span>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 flex-wrap text-[10px] text-slate-600 dark:text-slate-300">
+                                                <span x-show="res.category_label" x-text="res.category_label"></span>
+                                                <span x-show="res.brand" class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-slate-700 dark:text-slate-200 font-bold" x-text="res.brand"></span>
+                                                <span x-show="res.model_spec" class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-slate-700 dark:text-slate-200 dir-ltr" x-text="res.model_spec"></span>
+                                            </div>
+                                        </div>
+
+                                        <div class="text-left shrink-0 space-y-1">
+                                            <div class="text-[11px] font-bold whitespace-nowrap"
+                                                 :class="getStockInWarehouse(res.per_warehouse, line.warehouse_id) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'"
+                                                 x-text="`این انبار: ${getStockInWarehouse(res.per_warehouse, line.warehouse_id)} ${res.unit}`"></div>
+                                            <div x-show="Array.isArray(res.warehouses_stock) && res.warehouses_stock.length > 0 && (getStockInWarehouse(res.per_warehouse, line.warehouse_id) <= 0 || res.warehouses_stock.length > 1)"
+                                                 class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300"
+                                                 x-text="res.warehouses_stock.map(w => `${w.warehouse_name}: ${w.quantity}`).join(' | ')"></div>
+                                        </div>
+                                    </button>
+                                </template>
+                            </div>
                         </div>
 
                         <div x-show="line.item_id" class="mt-1.5 space-y-1.5">
@@ -422,6 +552,7 @@ function consumptionFormManager(config) {
         consumerName: config.consumerName || '',
         consumerResults: [],
         consumerDropdown: false,
+        categoryOptions: config.categoryOptions || [],
         lines: config.initialLines || [],
 
         async searchConsumerUsers() {
@@ -471,7 +602,13 @@ function consumptionFormManager(config) {
                 per_warehouse: {},
                 warehouses_stock: [],
                 search_query: '',
+                search_scope: 'all',
+                search_category_id: '',
                 results: [],
+                total_matched: 0,
+                has_more: false,
+                has_searched: false,
+                active_index: -1,
                 dropdown_open: false,
                 searching: false,
             });
@@ -511,26 +648,89 @@ function consumptionFormManager(config) {
             this.clientQuery = '';
         },
 
-        async searchItems(line) {
+        onSearchFocus(line) {
+            line.dropdown_open = true;
+            if (!line.has_searched) {
+                this.searchItems(line);
+            }
+        },
+
+        onSearchInput(line) {
             const q = (line.search_query || '').trim();
-            if (q.length < 1) {
+            if (q === '') {
                 line.item_id = '';
                 line.item_name = '';
                 line.item_code = '';
                 line.per_warehouse = {};
                 line.warehouses_stock = [];
-                line.results = [];
-                line.dropdown_open = false;
+            }
+            line.dropdown_open = true;
+            this.searchItems(line);
+        },
+
+        setLineScope(line, scope) {
+            line.search_scope = scope;
+            line.dropdown_open = true;
+            this.searchItems(line);
+        },
+
+        clearLineItem(line) {
+            line.item_id = '';
+            line.item_name = '';
+            line.item_code = '';
+            line.per_warehouse = {};
+            line.warehouses_stock = [];
+            line.search_query = '';
+            line.active_index = -1;
+            line.dropdown_open = true;
+            this.searchItems(line);
+        },
+
+        moveActive(line, delta) {
+            if (!line.dropdown_open) {
+                line.dropdown_open = true;
+                if (!line.has_searched) this.searchItems(line);
                 return;
             }
+            if (!line.results.length) return;
+            const next = line.active_index + delta;
+            if (next < 0) {
+                line.active_index = line.results.length - 1;
+            } else if (next >= line.results.length) {
+                line.active_index = 0;
+            } else {
+                line.active_index = next;
+            }
+        },
+
+        selectActive(line) {
+            if (!line.dropdown_open || !line.results.length) return;
+            const idx = line.active_index >= 0 ? line.active_index : 0;
+            const target = line.results[idx];
+            if (target) {
+                this.selectItem(line, target);
+            }
+        },
+
+        async searchItems(line) {
+            const q = (line.search_query || '').trim();
             line.searching = true;
             try {
-                const url = `${this.itemSearchUrl}?q=${encodeURIComponent(q)}&warehouse_id=${encodeURIComponent(line.warehouse_id || '')}`;
-                const res = await fetch(url, {
+                const params = new URLSearchParams({
+                    q,
+                    warehouse_id: line.warehouse_id || '',
+                    scope: line.search_scope || 'all',
+                    category_id: line.search_category_id || '',
+                });
+                const res = await fetch(`${this.itemSearchUrl}?${params.toString()}`, {
                     headers: { 'Accept': 'application/json' }
                 });
                 const data = await res.json();
                 line.results = data.items || [];
+                line.total_matched = Number(data.total_matched ?? line.results.length);
+                line.has_more = Boolean(data.has_more);
+                line.has_searched = true;
+                line.active_index = line.results.length > 0 ? 0 : -1;
                 line.dropdown_open = true;
             } catch (e) {
             } finally {
@@ -546,6 +746,7 @@ function consumptionFormManager(config) {
             line.per_warehouse = item.per_warehouse || {};
             line.warehouses_stock = Array.isArray(item.warehouses_stock) ? item.warehouses_stock : [];
             line.search_query = `${item.code} — ${item.name}`;
+            line.active_index = -1;
             line.dropdown_open = false;
 
             const currentAvail = this.getStockInWarehouse(line.per_warehouse, line.warehouse_id);
