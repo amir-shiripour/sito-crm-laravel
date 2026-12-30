@@ -176,6 +176,11 @@ class ItemController extends Controller
 
         $this->normalizeItemPayload($request);
 
+        $incomingSystemCode = trim((string)$request->input('system_code', ''));
+        if ($incomingSystemCode === '' || WarehouseItem::withTrashed()->where('system_code', $incomingSystemCode)->exists()) {
+            $request->merge(['system_code' => $this->codeService->generateSystemCode()]);
+        }
+
         $validated = $request->validate([
             'system_code' => 'required|string|max:60|unique:warehouse_items,system_code',
             'code' => 'required|string|max:100|unique:warehouse_items,code',

@@ -6,11 +6,22 @@
     if (old('items') && is_array(old('items'))) {
         foreach (old('items') as $oldLine) {
             $itemId = $oldLine['item_id'] ?? null;
-            $itemModel = $itemId ? \Modules\Warehouse\Entities\WarehouseItem::with('activeBatches')->find($itemId) : null;
+            $itemModel = $itemId ? \Modules\Warehouse\Entities\WarehouseItem::with('activeBatches.warehouse')->find($itemId) : null;
             $perWh = [];
+            $whStockList = [];
             if ($itemModel) {
                 foreach ($itemModel->activeBatches->groupBy('warehouse_id') as $wId => $grp) {
-                    $perWh[(int)$wId] = (float)$grp->sum('remaining_quantity');
+                    $qty = (float)$grp->sum('remaining_quantity');
+                    $perWh[(int)$wId] = $qty;
+                    if ($qty > 0) {
+                        $whObj = $grp->first()?->warehouse;
+                        $whStockList[] = [
+                            'warehouse_id' => (int)$wId,
+                            'warehouse_name' => $whObj?->name ?? ('انبار #' . $wId),
+                            'is_main' => (bool)($whObj?->is_main ?? false),
+                            'quantity' => $qty,
+                        ];
+                    }
                 }
             }
             $initialLines[] = [
@@ -19,10 +30,12 @@
                 'item_name' => $itemModel?->name ?? '',
                 'item_code' => $itemModel?->code ?? '',
                 'unit' => $itemModel?->unit ?? 'عدد',
-                'warehouse_id' => $oldLine['warehouse_id'] ?? $defaultWarehouseId,
+                'warehouse_id' => (string)($oldLine['warehouse_id'] ?? $defaultWarehouseId),
+                'warehouse_manually_changed' => false,
                 'quantity' => $oldLine['quantity'] ?? 1,
                 'notes' => $oldLine['notes'] ?? '',
-                'per_warehouse' => $perWh,
+                'per_warehouse' => (object)$perWh,
+                'warehouses_stock' => $whStockList,
                 'search_query' => $itemModel ? ($itemModel->code . ' — ' . $itemModel->name) : '',
                 'results' => [],
                 'dropdown_open' => false,
@@ -36,10 +49,12 @@
             'item_name' => $prefillItem['name'],
             'item_code' => $prefillItem['code'],
             'unit' => $prefillItem['unit'],
-            'warehouse_id' => $defaultWarehouseId,
+            'warehouse_id' => (string)$defaultWarehouseId,
+            'warehouse_manually_changed' => false,
             'quantity' => 1,
             'notes' => '',
-            'per_warehouse' => $prefillItem['per_warehouse'] ?? [],
+            'per_warehouse' => (object)($prefillItem['per_warehouse'] ?? []),
+            'warehouses_stock' => $prefillItem['warehouses_stock'] ?? [],
             'search_query' => $prefillItem['code'] . ' — ' . $prefillItem['name'],
             'results' => [],
             'dropdown_open' => false,
@@ -52,10 +67,12 @@
             'item_name' => '',
             'item_code' => '',
             'unit' => 'عدد',
-            'warehouse_id' => $defaultWarehouseId,
+            'warehouse_id' => (string)$defaultWarehouseId,
+            'warehouse_manually_changed' => false,
             'quantity' => 1,
             'notes' => '',
-            'per_warehouse' => [],
+            'per_warehouse' => (object)[],
+            'warehouses_stock' => [],
             'search_query' => '',
             'results' => [],
             'dropdown_open' => false,
@@ -279,22 +296,40 @@
                                 <button type="button"
                                         @click="selectItem(line, res)"
                                         class="w-full text-right px-3 py-2 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 text-xs transition-colors flex items-center justify-between gap-2">
-                                    <div>
+                                    <div class="min-w-0">
                                         <span class="font-bold text-indigo-600 dark:text-indigo-300" x-text="res.code"></span>
                                         <span class="text-gray-900 dark:text-white font-bold mx-1">—</span>
                                         <span class="text-gray-900 dark:text-white" x-text="res.name"></span>
                                     </div>
-                                    <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0"
-                                          x-text="`موجودی انبار: ${getStockInWarehouse(res.per_warehouse, line.warehouse_id)} ${res.unit}`"></span>
+                                    <div class="text-left shrink-0 space-y-0.5">
+                                        <div class="text-[11px] font-bold"
+                                             :class="getStockInWarehouse(res.per_warehouse, line.warehouse_id) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'"
+                                             x-text="`این انبار: ${getStockInWarehouse(res.per_warehouse, line.warehouse_id)} ${res.unit}`"></div>
+                                        <div x-show="getStockInWarehouse(res.per_warehouse, line.warehouse_id) <= 0 && (res.total_stock || 0) > 0"
+                                             class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300"
+                                             x-text="`موجودی کل: ${res.total_stock} ${res.unit}`"></div>
+                                    </div>
                                 </button>
                             </template>
                         </div>
 
-                        <div x-show="line.item_id" class="mt-1 text-[11px] font-bold"
-                             :class="getLineAvailable(line) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
-                            موجودی قابل برداشت از این انبار:
-                            <span x-text="getLineAvailable(line)"></span>
-                            <span x-text="line.unit"></span>
+                        <div x-show="line.item_id" class="mt-1.5 space-y-1.5">
+                            <div class="text-[11px] font-bold"
+                                 :class="getLineAvailable(line) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                                موجودی قابل برداشت از این انبار:
+                                <span x-text="getLineAvailable(line)"></span>
+                                <span x-text="line.unit"></span>
+                            </div>
+
+                            <div x-show="getOtherWarehousesStock(line).length > 0" class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">موجود در سایر انبارها:</span>
+                                <template x-for="ws in getOtherWarehousesStock(line)" :key="ws.warehouse_id">
+                                    <button type="button"
+                                            @click="pickWarehouseForLine(line, ws.warehouse_id)"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 transition-colors"
+                                            x-text="`${ws.warehouse_name}: ${ws.quantity} ${line.unit}`"></button>
+                                </template>
+                            </div>
                         </div>
                     </div>
 
@@ -305,6 +340,7 @@
                         </label>
                         <select :name="`items[${index}][warehouse_id]`"
                                 x-model="line.warehouse_id"
+                                @change="line.warehouse_manually_changed = true"
                                 required
                                 class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 font-sans">
                             @foreach($warehouses as $w)
@@ -413,9 +449,10 @@ function consumptionFormManager(config) {
         },
 
         syncDefaultWarehouse(newId) {
+            const whIdStr = String(newId || '');
             this.lines.forEach(l => {
-                if (!l.item_id) {
-                    l.warehouse_id = newId;
+                if (!l.warehouse_manually_changed) {
+                    l.warehouse_id = whIdStr;
                 }
             });
         },
@@ -427,10 +464,12 @@ function consumptionFormManager(config) {
                 item_name: '',
                 item_code: '',
                 unit: 'عدد',
-                warehouse_id: this.defaultWarehouseId,
+                warehouse_id: String(this.defaultWarehouseId || ''),
+                warehouse_manually_changed: false,
                 quantity: 1,
                 notes: '',
                 per_warehouse: {},
+                warehouses_stock: [],
                 search_query: '',
                 results: [],
                 dropdown_open: false,
@@ -475,6 +514,11 @@ function consumptionFormManager(config) {
         async searchItems(line) {
             const q = (line.search_query || '').trim();
             if (q.length < 1) {
+                line.item_id = '';
+                line.item_name = '';
+                line.item_code = '';
+                line.per_warehouse = {};
+                line.warehouses_stock = [];
                 line.results = [];
                 line.dropdown_open = false;
                 return;
@@ -482,7 +526,9 @@ function consumptionFormManager(config) {
             line.searching = true;
             try {
                 const url = `${this.itemSearchUrl}?q=${encodeURIComponent(q)}&warehouse_id=${encodeURIComponent(line.warehouse_id || '')}`;
-                const res = await fetch(url);
+                const res = await fetch(url, {
+                    headers: { 'Accept': 'application/json' }
+                });
                 const data = await res.json();
                 line.results = data.items || [];
                 line.dropdown_open = true;
@@ -498,17 +544,34 @@ function consumptionFormManager(config) {
             line.item_code = item.code;
             line.unit = item.unit || 'عدد';
             line.per_warehouse = item.per_warehouse || {};
+            line.warehouses_stock = Array.isArray(item.warehouses_stock) ? item.warehouses_stock : [];
             line.search_query = `${item.code} — ${item.name}`;
             line.dropdown_open = false;
+
+            const currentAvail = this.getStockInWarehouse(line.per_warehouse, line.warehouse_id);
+            if (currentAvail <= 0 && line.warehouses_stock.length === 1) {
+                line.warehouse_id = String(line.warehouses_stock[0].warehouse_id);
+                line.warehouse_manually_changed = true;
+            }
+        },
+
+        pickWarehouseForLine(line, whId) {
+            line.warehouse_id = String(whId);
+            line.warehouse_manually_changed = true;
         },
 
         getStockInWarehouse(perWarehouse, whId) {
             if (!perWarehouse || !whId) return 0;
-            return perWarehouse[String(whId)] ?? perWarehouse[Number(whId)] ?? 0;
+            return Number(perWarehouse[String(whId)] ?? perWarehouse[Number(whId)] ?? 0);
         },
 
         getLineAvailable(line) {
             return this.getStockInWarehouse(line.per_warehouse, line.warehouse_id);
+        },
+
+        getOtherWarehousesStock(line) {
+            const list = Array.isArray(line.warehouses_stock) ? line.warehouses_stock : [];
+            return list.filter(ws => String(ws.warehouse_id) !== String(line.warehouse_id) && Number(ws.quantity) > 0);
         }
     };
 }

@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\Clients\Entities\Client;
+use Modules\Warehouse\App\Services\WarehouseCodeService;
 use Modules\Warehouse\App\Services\WarehouseConsumptionService;
 use Modules\Warehouse\App\Services\WarehouseExcelImportService;
 use Modules\Warehouse\App\Services\WarehousePdfService;
@@ -87,7 +88,7 @@ class ConsumptionController extends Controller
 
         $prefillItem = null;
         if ($request->filled('item_id')) {
-            $item = WarehouseItem::with('activeBatches')->find($request->input('item_id'));
+            $item = WarehouseItem::with('activeBatches.warehouse')->find($request->input('item_id'));
             if ($item) {
                 $prefillItem = $this->formatItemForAutocomplete($item, $defaultWarehouseId);
             }
@@ -228,14 +229,25 @@ class ConsumptionController extends Controller
             return response()->json(['items' => []]);
         }
 
-        $items = WarehouseItem::with('activeBatches')
+        $codeService = app(WarehouseCodeService::class);
+        $normalized = $codeService->normalizeDecimalCommas(
+            $codeService->normalizeDigits($codeService->normalizePersianText($term))
+        );
+        $terms = array_values(array_unique(array_filter([$term, $normalized], fn($v) => $v !== '')));
+
+        $items = WarehouseItem::with('activeBatches.warehouse')
             ->active()
-            ->where(function ($q) use ($term) {
-                $q->where('name', 'like', "%{$term}%")
-                    ->orWhere('code', 'like', "%{$term}%")
-                    ->orWhere('system_code', 'like', "%{$term}%")
-                    ->orWhere('barcode', 'like', "%{$term}%")
-                    ->orWhere('brand', 'like', "%{$term}%");
+            ->where(function ($q) use ($terms) {
+                foreach ($terms as $t) {
+                    $like = "%{$t}%";
+                    $q->orWhere('name', 'like', $like)
+                        ->orWhere('code', 'like', $like)
+                        ->orWhere('system_code', 'like', $like)
+                        ->orWhere('barcode', 'like', $like)
+                        ->orWhere('brand', 'like', $like)
+                        ->orWhere('item_type', 'like', $like)
+                        ->orWhere('model_spec', 'like', $like);
+                }
             })
             ->orderBy('name')
             ->limit(25)
@@ -441,9 +453,27 @@ class ConsumptionController extends Controller
             : $totalStock;
 
         $perWarehouse = [];
+        $warehousesStock = [];
         foreach ($batches->groupBy('warehouse_id') as $wId => $grp) {
-            $perWarehouse[(int)$wId] = (float)$grp->sum('remaining_quantity');
+            $qty = (float)$grp->sum('remaining_quantity');
+            $perWarehouse[(int)$wId] = $qty;
+            if ($qty > 0) {
+                $wh = $grp->first()?->warehouse;
+                $warehousesStock[] = [
+                    'warehouse_id' => (int)$wId,
+                    'warehouse_name' => $wh?->name ?? ('انبار #' . $wId),
+                    'is_main' => (bool)($wh?->is_main ?? false),
+                    'quantity' => $qty,
+                ];
+            }
         }
+
+        usort($warehousesStock, function ($a, $b) {
+            if ($a['is_main'] !== $b['is_main']) {
+                return $b['is_main'] <=> $a['is_main'];
+            }
+            return $b['quantity'] <=> $a['quantity'];
+        });
 
         return [
             'id' => $item->id,
@@ -453,7 +483,8 @@ class ConsumptionController extends Controller
             'unit' => $item->unit ?: 'عدد',
             'total_stock' => $totalStock,
             'warehouse_stock' => $warehouseStock,
-            'per_warehouse' => $perWarehouse,
+            'per_warehouse' => (object)$perWarehouse,
+            'warehouses_stock' => $warehousesStock,
         ];
     }
 }
