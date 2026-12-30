@@ -162,8 +162,9 @@ class VisionOrderDispatchService
             $np = '-1';
         }
         $masir = trim((string) ($clientProfile?->primary_masir_code ?? ($rawProfilePayload['Masir'] ?? '')));
-        $lat = ($clientProfile && $clientProfile->lat !== null) ? (string) $clientProfile->lat : '';
-        $lng = ($clientProfile && $clientProfile->lng !== null) ? (string) $clientProfile->lng : '';
+        $lat = ($clientProfile && $clientProfile->lat !== null) ? trim((string) $clientProfile->lat) : '';
+        $lng = ($clientProfile && $clientProfile->lng !== null) ? trim((string) $clientProfile->lng) : '';
+        $customerCode = trim($customerCode);
         $deviceId = substr(md5('crm-vision-' . $setting->vendor_id . '-' . ($setting->ws_username ?: 'site')), 0, 16);
 
         $comment = 'سفارش سایت #' . $order->id . ' - خریدار: ' . $buyerName;
@@ -181,7 +182,7 @@ class VisionOrderDispatchService
             $variant = $vp?->variant;
             $master = $variant?->masterProduct;
 
-            $goodCode = $master?->barcode ?: ($variant?->variant_code ?: ($master?->crm_code ?: $master?->gtin));
+            $goodCode = trim((string) ($master?->barcode ?: ($variant?->variant_code ?: ($master?->crm_code ?: $master?->gtin))));
             $factor = CartonStockHelper::resolveCartonFactor($master, $variant, $vp);
 
             $qty = max(0.0, (float) $item->quantity);
@@ -337,6 +338,7 @@ class VisionOrderDispatchService
                 $customerCode = $setting->default_customer_code ?: '1';
             }
 
+            $buyerCode = trim((string) $customerCode);
             $clientProfile = null;
             if ($order->client_id) {
                 $clientProfile = VisionClientProfile::where('vendor_id', $setting->vendor_id)
@@ -344,8 +346,51 @@ class VisionOrderDispatchService
                     ->orderByDesc('is_primary')
                     ->first();
             }
+            if (!$clientProfile && $buyerCode !== '') {
+                $clientProfile = VisionClientProfile::where('vendor_id', $setting->vendor_id)
+                    ->where('buyer_code', $buyerCode)
+                    ->first();
+            }
 
-            $payload = $this->buildSaveOrderPayload($order, $items, $setting, (string) $customerCode, $clientProfile);
+            // If local profile or route code (Masir) is missing, verify buyer directly from Vision ERP (read-only)
+            $liveMasir = trim((string) ($clientProfile?->primary_masir_code ?? ($clientProfile?->raw_payload['Masir'] ?? '')));
+            if ($buyerCode !== '' && (!$clientProfile || $liveMasir === '')) {
+                $buyerLookup = $client->callAction('GetOnLineBaseDataPDA', [
+                    'inputStringJson' => json_encode([
+                        'type' => 0,
+                        'perpage' => 1,
+                        'start' => 1,
+                        'buyercode' => $buyerCode,
+                    ], JSON_UNESCAPED_UNICODE),
+                ]);
+
+                if (!empty($buyerLookup['success']) && is_array($buyerLookup['data'])) {
+                    $buyers = $buyerLookup['data']['buyer']['buyers'] ?? [];
+                    if (empty($buyers)) {
+                        $errMsg = "کد مشتری «{$buyerCode}» در وب‌سرویس ویژن یافت نشد. لطفاً کد مشتری پیش‌فرض در تنظیمات ویژن یا کد ویژن مشتری را بررسی کنید.";
+                        $this->recordDispatchFailure($order, $setting, $errMsg, json_encode(['BuyerCode' => $buyerCode], JSON_UNESCAPED_UNICODE), $buyerLookup['data']);
+                        return [
+                            'success' => false,
+                            'vendor_id' => $setting->vendor_id,
+                            'message' => $errMsg,
+                        ];
+                    }
+
+                    $b = $buyers[0];
+                    if (!$clientProfile) {
+                        $clientProfile = new VisionClientProfile();
+                    }
+                    $clientProfile->buyer_code = trim((string) ($b['BuyerCode'] ?? $buyerCode));
+                    $clientProfile->vision_name = $clientProfile->vision_name ?: trim((string) ($b['Name'] ?? ''));
+                    $clientProfile->primary_masir_code = trim((string) ($b['Masir'] ?? ''));
+                    $clientProfile->raw_payload = array_merge(
+                        is_array($clientProfile->raw_payload) ? $clientProfile->raw_payload : [],
+                        $b
+                    );
+                }
+            }
+
+            $payload = $this->buildSaveOrderPayload($order, $items, $setting, $buyerCode, $clientProfile);
             $jsonPayload = json_encode($payload, JSON_UNESCAPED_UNICODE);
 
             // Send to Vision via SaveOrderOrFactor (WSDL parameter name is inputStringJson)
@@ -354,7 +399,7 @@ class VisionOrderDispatchService
             ]);
 
             if (!$response['success']) {
-                $this->recordDispatchFailure($order, $setting, $response['message'] ?? 'خطای نامشخص در ارتباط با ویژن', $jsonPayload, $response);
+                $this->recordDispatchFailure($order, $setting, $response['message'] ?? 'خطای نامشخص در ارتباط با ویژن', $jsonPayload, $response, $payload);
                 return [
                     'success' => false,
                     'vendor_id' => $setting->vendor_id,
@@ -367,7 +412,7 @@ class VisionOrderDispatchService
 
             if ($factorNumber === null) {
                 $errMsg = 'خطا در ثبت سفارش در ویژن: ' . $this->describeInvalidResponse($resData);
-                $this->recordDispatchFailure($order, $setting, $errMsg, $jsonPayload, $resData);
+                $this->recordDispatchFailure($order, $setting, $errMsg, $jsonPayload, $resData, $payload);
                 return [
                     'success' => false,
                     'vendor_id' => $setting->vendor_id,
@@ -377,7 +422,7 @@ class VisionOrderDispatchService
 
             // Clear any previous error state before saving valid factor number
             OrderMeta::where('order_id', $order->id)
-                ->where('key', 'vision_dispatch_error')
+                ->whereIn('key', ['vision_dispatch_error', 'vision_dispatch_debug'])
                 ->delete();
 
             OrderMeta::updateOrCreate(
@@ -437,7 +482,8 @@ class VisionOrderDispatchService
         VendorVisionSetting $setting,
         string $errorMsg,
         ?string $requestPayload = null,
-        mixed $rawResponse = null
+        mixed $rawResponse = null,
+        ?array $payloadArray = null
     ): void {
         Log::warning('Vision SaveOrderOrFactor rejected', [
             'order_id' => $order->id,
@@ -463,6 +509,29 @@ class VisionOrderDispatchService
             ['order_id' => $order->id, 'key' => 'vision_dispatch_error'],
             ['value' => mb_substr($errorMsg, 0, 500)]
         );
+
+        if ($payloadArray && isset($payloadArray[0]) && is_array($payloadArray[0])) {
+            $h = $payloadArray[0];
+            $itemCodes = array_map(fn ($d) => ($d['KalaCode'] ?? '?') . ' (' . ($d['MasterT'] ?? '0') . 'c+' . ($d['SlaveT'] ?? '0') . 'u)', $h['OrderDetails'] ?? []);
+            $summary = sprintf(
+                'BuyerCode=%s | VisitorCode=%s | Masir=%s | GHK=%s | NP=%s | DateF=%s | Price=%s | PriceM=%s | PriceP=%s | NoVAT=%s | Items=%s',
+                $h['BuyerCode'] ?? '',
+                $h['VisitorCode'] ?? '',
+                $h['Masir'] ?? '',
+                $h['GHK'] ?? '',
+                $h['NP'] ?? '',
+                $h['DateF'] ?? '',
+                $h['Price'] ?? '',
+                $h['PriceM'] ?? '',
+                $h['PriceP'] ?? '',
+                $h['NoVAT'] ?? '',
+                implode(', ', $itemCodes)
+            );
+            OrderMeta::updateOrCreate(
+                ['order_id' => $order->id, 'key' => 'vision_dispatch_debug'],
+                ['value' => mb_substr($summary, 0, 500)]
+            );
+        }
 
         OrderSyncLog::create([
             'order_id' => $order->id,

@@ -153,6 +153,7 @@
                 $vFactorValid = \Modules\Market\App\Services\Vision\VisionOrderDispatchService::isValidFactorNumber($vFactorNo);
                 $vOrderState = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_order_state')->value('value');
                 $vDispatchError = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_dispatch_error')->value('value');
+                $vDispatchDebug = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_dispatch_debug')->value('value');
                 $vCheckedAt = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_order_state_checked_at')->value('value');
                 if (!$vFactorValid && $vFactorNo && !$vDispatchError) {
                     $vDispatchError = $vFactorNo;
@@ -189,6 +190,16 @@
                             <div class="text-xs font-medium text-rose-700 dark:text-rose-300">
                                 {{ $vDispatchError }}
                             </div>
+                            @if($vDispatchDebug && auth()->user()?->hasRole(['super-admin', 'admin']))
+                                <details class="mt-1">
+                                    <summary class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-300">
+                                        مشاهده جزئیات ارسالی
+                                    </summary>
+                                    <div class="mt-1.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-300 break-all" dir="ltr">
+                                        {{ $vDispatchDebug }}
+                                    </div>
+                                </details>
+                            @endif
                         @elseif($vCheckedAt)
                             <div class="text-[11px] text-slate-600 dark:text-slate-300" dir="ltr">
                                 {{ \Morilog\Jalali\Jalalian::fromDateTime($vCheckedAt)->format('Y/m/d H:i') }}
