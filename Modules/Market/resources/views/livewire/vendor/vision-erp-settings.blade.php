@@ -824,6 +824,13 @@
                             <input type="checkbox" wire:model.defer="deactivate_missing_products" class="{{ $checkboxClass }}">
                             <span class="text-xs font-bold text-gray-900 dark:text-white">صفر کردن اقلام حذف‌شده از ویژن</span>
                         </label>
+
+                        <button type="button" wire:click="applyDefaultAllowUnitSaleToProducts" wire:loading.attr="disabled"
+                            class="inline-flex items-center justify-center gap-2 px-3.5 h-[42px] rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-all">
+                            <svg class="w-4 h-4 animate-spin" wire:loading wire:target="applyDefaultAllowUnitSaleToProducts" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                            <span wire:loading.remove wire:target="applyDefaultAllowUnitSaleToProducts">اعمال فوری پیش‌فرض فروش جزء</span>
+                            <span wire:loading wire:target="applyDefaultAllowUnitSaleToProducts">در حال اعمال...</span>
+                        </button>
                     </div>
                 </div>
             </div>

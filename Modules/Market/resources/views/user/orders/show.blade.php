@@ -150,33 +150,46 @@
         @if(\Modules\Market\App\Support\VisionFeatureGate::isActive())
             @php
                 $vFactorNo = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_factor_number')->value('value');
+                $vFactorValid = \Modules\Market\App\Services\Vision\VisionOrderDispatchService::isValidFactorNumber($vFactorNo);
                 $vOrderState = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_order_state')->value('value');
+                $vDispatchError = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_dispatch_error')->value('value');
                 $vCheckedAt = \Modules\Market\App\Models\OrderMeta::where('order_id', $order->id)->where('key', 'vision_order_state_checked_at')->value('value');
+                if (!$vFactorValid && $vFactorNo && !$vDispatchError) {
+                    $vDispatchError = $vFactorNo;
+                }
             @endphp
-            <div class="bg-white dark:bg-gray-800 p-5 rounded-3xl border border-indigo-200/70 dark:border-indigo-500/30 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-3xl border {{ $vDispatchError && !$vFactorValid ? 'border-rose-300 dark:border-rose-500/40' : 'border-indigo-200/70 dark:border-indigo-500/30' }} shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div class="flex items-center gap-3.5">
-                    <span class="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                    <span class="w-10 h-10 rounded-2xl {{ $vDispatchError && !$vFactorValid ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-500/30' : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-100 dark:border-indigo-500/30' }} border flex items-center justify-center shrink-0">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                     </span>
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="text-sm font-bold text-gray-900 dark:text-white">Vision ERP</h3>
-                            @if($vFactorNo)
+                            @if($vFactorValid)
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
                                     فاکتور: {{ $vFactorNo }}
+                                </span>
+                            @elseif($vDispatchError)
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60">
+                                    خطای ارسال
                                 </span>
                             @else
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60">
                                     ارسال نشده
                                 </span>
                             @endif
-                            @if($vOrderState)
+                            @if($vFactorValid && $vOrderState)
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30">
                                     {{ $vOrderState }}
                                 </span>
                             @endif
                         </div>
-                        @if($vCheckedAt)
+                        @if(!$vFactorValid && $vDispatchError)
+                            <div class="text-xs font-medium text-rose-700 dark:text-rose-300">
+                                {{ $vDispatchError }}
+                            </div>
+                        @elseif($vCheckedAt)
                             <div class="text-[11px] text-slate-600 dark:text-slate-300" dir="ltr">
                                 {{ \Morilog\Jalali\Jalalian::fromDateTime($vCheckedAt)->format('Y/m/d H:i') }}
                             </div>
@@ -184,7 +197,7 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    @if($vFactorNo)
+                    @if($vFactorValid)
                         <form action="{{ route('user.market.orders.vision-state', $order) }}" method="POST">
                             @csrf
                             <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-colors">
@@ -195,7 +208,7 @@
                         <form action="{{ route('user.market.orders.vision-dispatch', $order) }}" method="POST">
                             @csrf
                             <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors">
-                                ارسال به ویژن
+                                {{ $vDispatchError ? 'تلاش مجدد ارسال به ویژن' : 'ارسال به ویژن' }}
                             </button>
                         </form>
                     @endif

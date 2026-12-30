@@ -30,6 +30,18 @@ class ProductVariant extends Model {
     public function visionProfile() { return $this->hasOne(VisionProductProfile::class, 'product_variant_id'); }
 
     /**
+     * Detect default/placeholder variant attributes (simple non-variable products).
+     */
+    public static function isDefaultAttribute(string $key, mixed $value): bool
+    {
+        $k = trim($key);
+        $v = is_string($value) ? trim($value) : '';
+
+        return (in_array($k, ['name', 'نام'], true) && $v === 'استاندارد')
+            || ($k === 'title' && $v === 'اصلی');
+    }
+
+    /**
      * 💡 FINAL: Accessor برای تولید نام واریانت از روی ساختار صحیح variant_attributes
      * مثال: رنگ: مشکی, حافظه داخلی: 256
      */
@@ -41,7 +53,7 @@ class ProductVariant extends Model {
 
         $attributes = [];
         foreach ($this->variant_attributes as $key => $value) {
-            if ($key === 'name' && $value === 'استاندارد') continue;
+            if (self::isDefaultAttribute((string) $key, $value)) continue;
             $attributes[] = "{$key}: {$value}";
         }
 

@@ -80,6 +80,20 @@ class VendorProduct extends Model {
     }
 
     /**
+     * Raw available stock (WMS online_stock or DB stock column) without carton-only truncation.
+     */
+    public function getRawAvailableStock(): int
+    {
+        $isWmsActive = (bool) MarketSetting::getValue('wms.enabled', false);
+        if ($isWmsActive) {
+            return (int) app(\Modules\Market\App\Services\WarehouseStockService::class)
+                ->getAvailableStock($this->product_variant_id, $this->vendor_id);
+        }
+
+        return (int) $this->getRawOriginal('stock');
+    }
+
+    /**
      * Get stock value. If WMS is active, dynamically sum available stock from WMS active warehouses.
      * When Vision ERP is active and unit sale is disallowed, only complete cartons are sellable.
      */

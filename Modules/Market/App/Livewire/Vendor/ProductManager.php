@@ -42,7 +42,7 @@ class ProductManager extends Component
             'discount_end_date' => $vp->discount_end_date ? Jalalian::fromCarbon($vp->discount_end_date)->format('Y/m/d H:i') : '',
             'discount_stock' => $vp->discount_stock,
             'max_discount_purchase_qty' => $vp->max_discount_purchase_qty,
-            'stock' => $vp->stock,
+            'stock' => $vp->getRawAvailableStock(),
             'reorder_point' => $vp->reorder_point,
             'min_purchase_qty' => $vp->min_purchase_qty,
             'max_purchase_qty' => $vp->max_purchase_qty,
@@ -139,12 +139,19 @@ class ProductManager extends Component
             $updates['duty_percent'] = $dutyPct;
             $updates['consumer_price'] = $calc['consumer_price'];
             $updates['consumer_price_manual'] = $isManual;
+            $effectiveFactor = (int)($vp->carton_factor ?? $vp->variant?->carton_factor ?? $vp->variant?->masterProduct?->carton_factor ?? 1);
             if (isset($this->editForm['carton_factor']) && (int)$this->editForm['carton_factor'] >= 1) {
-                $updates['carton_factor'] = (int)$this->editForm['carton_factor'];
+                $effectiveFactor = (int)$this->editForm['carton_factor'];
+                $updates['carton_factor'] = $effectiveFactor;
             }
+            $effectiveAllowUnit = $vp->allow_unit_sale !== null ? (bool)$vp->allow_unit_sale : true;
             if (array_key_exists('allow_unit_sale', $this->editForm)) {
-                $updates['allow_unit_sale'] = (bool)$this->editForm['allow_unit_sale'];
+                $effectiveAllowUnit = (bool)$this->editForm['allow_unit_sale'];
+                $updates['allow_unit_sale'] = $effectiveAllowUnit;
             }
+            $isWmsActive = (bool) MarketSetting::getValue('wms.enabled', false);
+            $rawStock = $isWmsActive ? $vp->getRawAvailableStock() : (int)$updates['stock'];
+            $updates['stock'] = \Modules\Market\App\Support\CartonStockHelper::sellableStock($rawStock, $effectiveFactor, $effectiveAllowUnit);
         }
 
         $vp->update($updates);

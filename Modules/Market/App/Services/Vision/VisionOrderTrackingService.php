@@ -40,7 +40,16 @@ class VisionOrderTrackingService
             ];
         }
 
-        $factorNumber = (string) $meta->value;
+        $factorNumber = trim((string) $meta->value);
+
+        // Guard against SQL Server nvarchar->bigint error when factor number is invalid
+        if (!VisionOrderDispatchService::isValidFactorNumber($factorNumber)) {
+            return [
+                'success' => false,
+                'state' => null,
+                'message' => "شماره فاکتور ثبت‌شده («{$factorNumber}») نامعتبر است. لطفاً سفارش را مجدداً به ویژن ارسال کنید.",
+            ];
+        }
 
         try {
             $res = $this->client->callAction('GetFactorOrderState', [
@@ -60,8 +69,19 @@ class VisionOrderTrackingService
                 ? (string)($raw['State'] ?? $raw['Status'] ?? $raw['state'] ?? json_encode($raw, JSON_UNESCAPED_UNICODE))
                 : trim((string)$raw);
 
+            // Reject SQL/SOAP error strings returned inside HTTP 200 body
+            if (preg_match('/^(error|exception|failed)/i', $stateText) || stripos($stateText, 'converting data type') !== false) {
+                return [
+                    'success' => false,
+                    'state' => null,
+                    'message' => 'خطای وب‌سرویس در استعلام وضعیت: ' . $stateText,
+                ];
+            }
+
             if ($stateText === '') {
                 $stateText = 'ثبت‌شده (بدون وضعیت تفکیکی)';
+            } elseif (strcasecmp($stateText, 'NotFound') === 0) {
+                $stateText = 'در صف بررسی / یافت نشد در ویژن';
             }
 
             $oldState = OrderMeta::where('order_id', $order->id)

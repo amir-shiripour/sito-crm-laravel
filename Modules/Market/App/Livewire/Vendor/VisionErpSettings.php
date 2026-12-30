@@ -290,6 +290,70 @@ class VisionErpSettings extends Component
     }
 
     /**
+     * Immediately apply default_allow_unit_sale to all synced products for this vendor and recalculate sellable stock.
+     */
+    public function applyDefaultAllowUnitSaleToProducts(): void
+    {
+        $this->mappingSaveMessage = null;
+        $this->mappingSaveSuccess = null;
+
+        $setting = $this->persistSettings();
+        if (!$setting || !$this->vendorId) {
+            $this->mappingSaveSuccess = false;
+            $this->mappingSaveMessage = 'خطا در ذخیره تنظیمات فروشنده.';
+            return;
+        }
+
+        $allowUnit = (bool) $this->default_allow_unit_sale;
+        $isWmsActive = (bool) \Modules\Market\Entities\MarketSetting::getValue('wms.enabled', false);
+
+        $profiles = \Modules\Market\Entities\VisionProductProfile::where('vendor_id', $this->vendorId)
+            ->whereNotNull('master_product_id')
+            ->get();
+
+        $masterIds = $profiles->pluck('master_product_id')->unique()->filter()->values();
+        $updatedCount = 0;
+
+        foreach ($masterIds as $masterId) {
+            $master = \Modules\Market\Entities\MasterProduct::find($masterId);
+            if (!$master) {
+                continue;
+            }
+            $master->allow_unit_sale = $allowUnit;
+            $master->save();
+
+            $variants = \Modules\Market\Entities\ProductVariant::where('master_product_id', $master->id)->get();
+            foreach ($variants as $variant) {
+                $factor = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor($master, $variant);
+                $variant->allow_unit_sale = $allowUnit;
+                if ($isWmsActive) {
+                    $raw = (int) \Modules\Market\Entities\WarehouseStock::where('product_variant_id', $variant->id)
+                        ->whereHas('warehouse', fn($q) => $q->where('vendor_id', $this->vendorId)->where('is_active', true))
+                        ->sum('online_stock');
+                    $variant->stock = \Modules\Market\App\Support\CartonStockHelper::sellableStock($raw, $factor, $allowUnit);
+                }
+                $variant->save();
+
+                $vps = \Modules\Market\Entities\VendorProduct::where('vendor_id', $this->vendorId)
+                    ->where('product_variant_id', $variant->id)
+                    ->get();
+                foreach ($vps as $vp) {
+                    $vpFactor = \Modules\Market\App\Support\CartonStockHelper::resolveCartonFactor($master, $variant, $vp);
+                    $vp->allow_unit_sale = $allowUnit;
+                    $vpRaw = $isWmsActive ? $vp->getRawAvailableStock() : (int) $vp->getRawOriginal('stock');
+                    $vp->stock = \Modules\Market\App\Support\CartonStockHelper::sellableStock($vpRaw, $vpFactor, $allowUnit);
+                    $vp->save();
+                }
+            }
+            $updatedCount++;
+        }
+
+        $label = $allowUnit ? 'مجاز (کارتن + عدد آزاد)' : 'فقط کارتنی';
+        $this->mappingSaveSuccess = true;
+        $this->mappingSaveMessage = "وضعیت فروش جزء برای {$updatedCount} محصول همگام‌سازی‌شده به «{$label}» تغییر یافت و موجودی قابل فروش بازمحاسبه شد.";
+    }
+
+    /**
      * Fetch Layer 1 discovery metadata from Vision ERP (categories, subgroups, total count)
      */
     public function fetchDiscoveryMetadata(): void

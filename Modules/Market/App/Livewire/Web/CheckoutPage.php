@@ -251,7 +251,7 @@ class CheckoutPage extends Component
                         $dictVal = $dictAttr ? $dictAttr->values->firstWhere('value', $attrValue) : null;
                         
                         // مخفی کردن ویژگی استاندارد
-                        if ($attrKey === 'name' && $attrValue === 'استاندارد') {
+                        if (\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $attrKey, $attrValue)) {
                             continue;
                         }
 

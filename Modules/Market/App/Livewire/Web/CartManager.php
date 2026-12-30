@@ -67,7 +67,7 @@ class CartManager extends Component
                         $dictVal = $dictAttr ? $dictAttr->values->firstWhere('value', $attrValue) : null;
                         
                         // مخفی کردن ویژگی استاندارد
-                        if ($attrKey === 'name' && $attrValue === 'استاندارد') {
+                        if (\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $attrKey, $attrValue)) {
                             continue;
                         }
 
@@ -84,7 +84,7 @@ class CartManager extends Component
                 if (is_array($itemAttributes)) {
                     $pairs = [];
                     foreach ($itemAttributes as $k => $v) {
-                        if ($k && $v && $v !== 'استاندارد') {
+                        if ($k && $v && !\Modules\Market\Entities\ProductVariant::isDefaultAttribute((string) $k, $v)) {
                             $pairs[] = "$k: $v";
                         }
                     }

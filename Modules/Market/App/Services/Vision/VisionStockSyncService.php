@@ -514,13 +514,61 @@ class VisionStockSyncService
             return false;
         }
 
+        $overwriteAllowUnitSale = $this->setting->sync_overwrite_allow_unit_sale !== null
+            ? (bool)$this->setting->sync_overwrite_allow_unit_sale
+            : true;
+        $defaultAllowUnitSale = $this->setting->default_allow_unit_sale !== null
+            ? (bool)$this->setting->default_allow_unit_sale
+            : true;
+
+        $profile = null;
+        if ($vendorId) {
+            $profile = VisionProductProfile::where('vendor_id', $vendorId)
+                ->where('good_code', $goodCode)
+                ->first();
+        }
+
+        $explicitUnitSale = null;
+        foreach (['MustEnterDetail', 'AllowUnitSale', 'SellByUnit', 'IsUnitSale'] as $unitKey) {
+            if (array_key_exists($unitKey, $item) && $item[$unitKey] !== null && $item[$unitKey] !== '') {
+                $explicitUnitSale = $unitKey === 'MustEnterDetail'
+                    ? (((int) $item[$unitKey]) === 1)
+                    : filter_var($item[$unitKey], FILTER_VALIDATE_BOOLEAN);
+                break;
+            }
+        }
+
+        $resolvedIncomingUnitSale = $explicitUnitSale;
+        if ($resolvedIncomingUnitSale === null && $overwriteAllowUnitSale) {
+            if ($profile && $profile->must_enter_detail !== null) {
+                $resolvedIncomingUnitSale = ((int) $profile->must_enter_detail) === 1;
+            } else {
+                $resolvedIncomingUnitSale = $defaultAllowUnitSale;
+            }
+        }
+
+        if ($overwriteAllowUnitSale && $resolvedIncomingUnitSale !== null) {
+            if ((bool) $master->allow_unit_sale !== $resolvedIncomingUnitSale) {
+                $master->allow_unit_sale = $resolvedIncomingUnitSale;
+                $master->save();
+            }
+        }
+
         foreach ($variants as $variant) {
             $factor = CartonStockHelper::resolveCartonFactor($master, $variant);
+            if ($overwriteAllowUnitSale && $resolvedIncomingUnitSale !== null && $variant->allow_unit_sale !== $resolvedIncomingUnitSale) {
+                $variant->allow_unit_sale = $resolvedIncomingUnitSale;
+            }
             $allowUnit = CartonStockHelper::resolveAllowUnitSale($master, $variant);
             $sellableQty = CartonStockHelper::sellableStock($rawQty, $factor, $allowUnit);
 
+            $vDirty = $variant->isDirty('allow_unit_sale');
             if ((int)$variant->stock !== $sellableQty) {
-                $variant->update(['stock' => $sellableQty]);
+                $variant->stock = $sellableQty;
+                $vDirty = true;
+            }
+            if ($vDirty) {
+                $variant->save();
             }
 
             if ($vendorId) {
@@ -531,6 +579,9 @@ class VisionStockSyncService
                 if (!$vendorProduct->exists) {
                     $vendorProduct->status = 'published';
                     $vendorProduct->price = $variant->price ?: 0;
+                    $vendorProduct->allow_unit_sale = $resolvedIncomingUnitSale ?? $defaultAllowUnitSale;
+                } elseif ($overwriteAllowUnitSale && $resolvedIncomingUnitSale !== null) {
+                    $vendorProduct->allow_unit_sale = $resolvedIncomingUnitSale;
                 }
                 $vpFactor = CartonStockHelper::resolveCartonFactor($master, $variant, $vendorProduct);
                 $vpAllowUnit = CartonStockHelper::resolveAllowUnitSale($master, $variant, $vendorProduct);
@@ -574,15 +625,19 @@ class VisionStockSyncService
         }
 
         if ($vendorId) {
+            $profileUpdates = [
+                'vision_master_t' => (float)($item['MasterT'] ?? 0),
+                'vision_slave_t' => (float)($item['SlaveT'] ?? 0),
+                'vision_all_t' => (float)($item['AllT'] ?? $rawQty),
+                'is_missing_in_vision' => false,
+                'last_synced_at' => now(),
+            ];
+            if (array_key_exists('MustEnterDetail', $item) && $item['MustEnterDetail'] !== null && $item['MustEnterDetail'] !== '') {
+                $profileUpdates['must_enter_detail'] = (int) $item['MustEnterDetail'];
+            }
             VisionProductProfile::where('vendor_id', $vendorId)
                 ->where('good_code', $goodCode)
-                ->update([
-                    'vision_master_t' => (float)($item['MasterT'] ?? 0),
-                    'vision_slave_t' => (float)($item['SlaveT'] ?? 0),
-                    'vision_all_t' => (float)($item['AllT'] ?? $rawQty),
-                    'is_missing_in_vision' => false,
-                    'last_synced_at' => now(),
-                ]);
+                ->update($profileUpdates);
         }
 
         return true;
