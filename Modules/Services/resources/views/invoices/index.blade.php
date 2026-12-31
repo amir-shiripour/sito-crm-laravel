@@ -31,10 +31,117 @@
 
     // Cache all relevant statuses to avoid querying in a loop
     $allStatuses = Status::whereIn('type', ['payment', 'invoice'])->get()->keyBy('name');
+
+    $hideCanceled = (bool)($hideCanceled ?? false);
+    $sortBy = $sortBy ?? '';
+    $sortDir = $sortDir ?? 'desc';
+    $pageInvoiceIds = $invoices->pluck('id')->map(fn($id) => (int)$id)->values()->all();
+
+    $sortUrl = function (string $column, string $defaultDir = 'asc') use ($sortBy, $sortDir) {
+        $nextDir = ($sortBy === $column)
+            ? ($sortDir === 'asc' ? 'desc' : 'asc')
+            : $defaultDir;
+
+        $params = request()->except(['page', 'sort', 'dir']);
+        $params['sort'] = $column;
+        $params['dir'] = $nextDir;
+
+        return route('services.invoices.index', $params);
+    };
+
+    $hasActiveFilters = request()->hasAny(['search', 'status_id', 'payment_mode', 'customer_id', 'date_from', 'date_to', 'sort', 'dir']);
 @endphp
 
 @section('content')
-    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8"
+         x-data="{
+             pageIds: @js($pageInvoiceIds),
+             selectedIds: [],
+             downloading: false,
+             downloadMode: null,
+             errorMessage: '',
+             toFaNum(val) {
+                 const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                 return String(val).replace(/\d/g, d => fa[d]);
+             },
+             get allSelected() {
+                 return this.pageIds.length > 0 && this.pageIds.every(id => this.selectedIds.includes(id));
+             },
+             get someSelected() {
+                 return this.selectedIds.length > 0 && !this.allSelected;
+             },
+             toggleAll(checked) {
+                 this.errorMessage = '';
+                 if (checked) {
+                     this.selectedIds = [...new Set([...this.selectedIds, ...this.pageIds])];
+                 } else {
+                     this.selectedIds = this.selectedIds.filter(id => !this.pageIds.includes(id));
+                 }
+             },
+             toggleOne(id, checked) {
+                 this.errorMessage = '';
+                 if (checked) {
+                     if (!this.selectedIds.includes(id)) this.selectedIds.push(id);
+                 } else {
+                     this.selectedIds = this.selectedIds.filter(item => item !== id);
+                 }
+             },
+             clearSelection() {
+                 this.selectedIds = [];
+                 this.errorMessage = '';
+             },
+             async downloadBulk(mode) {
+                 if (this.selectedIds.length === 0 || this.downloading) return;
+                 this.downloading = true;
+                 this.downloadMode = mode;
+                 this.errorMessage = '';
+                 try {
+                     const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                     const response = await fetch('{{ route('services.invoices.bulk-pdf') }}', {
+                         method: 'POST',
+                         headers: {
+                             'Content-Type': 'application/json',
+                             'Accept': 'application/pdf, application/zip, application/json',
+                             'X-CSRF-TOKEN': csrf,
+                         },
+                         body: JSON.stringify({
+                             ids: this.selectedIds,
+                             mode: mode,
+                         }),
+                     });
+
+                     if (!response.ok) {
+                         let msg = 'خطا در تولید فایل. لطفاً دوباره تلاش کنید.';
+                         try {
+                             const data = await response.json();
+                             if (data.message) msg = data.message;
+                         } catch (e) {}
+                         this.errorMessage = msg;
+                         return;
+                     }
+
+                     const disposition = response.headers.get('Content-Disposition') || '';
+                     const match = disposition.match(/filename\*?=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i);
+                     const fallbackName = mode === 'zip' ? 'invoices.zip' : 'invoices.pdf';
+                     const filename = match ? decodeURIComponent(match[1] || match[2]) : fallbackName;
+
+                     const blob = await response.blob();
+                     const url = window.URL.createObjectURL(blob);
+                     const a = document.createElement('a');
+                     a.href = url;
+                     a.download = filename;
+                     document.body.appendChild(a);
+                     a.click();
+                     a.remove();
+                     window.URL.revokeObjectURL(url);
+                 } catch (err) {
+                     this.errorMessage = 'ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.';
+                 } finally {
+                     this.downloading = false;
+                     this.downloadMode = null;
+                 }
+             }
+         }">
 
         {{-- Header --}}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -149,8 +256,12 @@
 
         <form method="GET"
               class="bg-white dark:bg-gray-800/60 p-5 rounded-3xl border border-gray-100 dark:border-gray-700/50 shadow-sm backdrop-blur-xl">
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-5">
-                <div class="relative xl:col-span-8">
+            @if($sortBy !== '')
+                <input type="hidden" name="sort" value="{{ $sortBy }}">
+                <input type="hidden" name="dir" value="{{ $sortDir }}">
+            @endif
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-4 items-center">
+                <div class="relative xl:col-span-5">
                     <div class="absolute inset-y-0 start-0 ps-5 flex items-center pointer-events-none">
                         <svg class="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"
                              stroke-width="2">
@@ -172,18 +283,37 @@
                         @endforeach
                     </select>
                 </div>
+                <div class="xl:col-span-3">
+                    <input type="hidden" name="hide_canceled" value="0">
+                    <label
+                        class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border cursor-pointer select-none transition-all duration-200 {{ $hideCanceled ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-500/15 dark:border-indigo-500/30 dark:text-indigo-300' : 'bg-gray-50 border-gray-200 text-slate-600 dark:bg-gray-900/50 dark:border-gray-700 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-500/40' }}">
+                        <span class="text-sm font-bold flex items-center gap-2 whitespace-nowrap">
+                            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                      d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                            </svg>
+                            مخفی کردن لغو شده‌ها
+                        </span>
+                        <input type="checkbox" name="hide_canceled" value="1"
+                               class="sr-only peer"
+                               @checked($hideCanceled)
+                               onchange="this.form.submit()">
+                        <span
+                            class="relative w-9 h-5 bg-gray-300 dark:bg-gray-700 rounded-full shrink-0 transition-colors peer-checked:bg-indigo-600 dark:peer-checked:bg-indigo-500 after:content-[''] after:absolute after:top-0.5 after:start-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4"></span>
+                    </label>
+                </div>
                 <div class="xl:col-span-2 flex gap-2">
                     <button type="submit"
-                            class="flex-1 px-6 py-3.5 rounded-2xl bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400 text-sm font-bold hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors flex items-center justify-center gap-2">
+                            class="flex-1 px-5 py-3.5 rounded-2xl bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border dark:border-indigo-500/30 text-sm font-bold hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors flex items-center justify-center gap-2">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round"
                                   d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                         </svg>
                         فیلتر
                     </button>
-                    @if(request()->hasAny(['search', 'status_id', 'payment_mode', 'customer_id', 'date_from', 'date_to']))
-                        <a href="{{ route('services.invoices.index') }}" title="پاک کردن فیلترها"
-                           class="px-5 py-3.5 rounded-2xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 text-sm font-bold hover:bg-red-100 dark:hover:bg-red-500/20 transition-colors flex items-center justify-center">
+                    @if($hasActiveFilters)
+                        <a href="{{ route('services.invoices.index') }}" title="پاک کردن فیلترها و مرتب‌سازی"
+                           class="px-4 py-3.5 rounded-2xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 text-sm font-bold hover:bg-red-100 dark:hover:bg-red-500/20 transition-colors flex items-center justify-center">
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                             </svg>
@@ -193,35 +323,148 @@
             </div>
         </form>
 
+        {{-- Bulk Action Bar --}}
+        <div x-show="selectedIds.length > 0"
+             x-cloak
+             x-transition.opacity.duration.200ms
+             class="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/90 dark:bg-indigo-500/15 px-5 py-3.5 shadow-sm backdrop-blur-xl space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 text-sm text-indigo-900 dark:text-indigo-200">
+                    <span
+                        class="inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-lg bg-indigo-600 text-white font-black text-xs tabular-nums"
+                        x-text="toFaNum(selectedIds.length)"></span>
+                    <span class="font-bold">فاکتور انتخاب شده است</span>
+                    <button type="button"
+                            @click="clearSelection()"
+                            :disabled="downloading"
+                            class="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 underline-offset-4 hover:underline disabled:opacity-50 transition-colors">
+                        لغو انتخاب
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button"
+                            @click="downloadBulk('merged')"
+                            :disabled="downloading"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm shadow-indigo-500/25 transition-all active:scale-95">
+                        <template x-if="downloading && downloadMode === 'merged'">
+                            <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            </svg>
+                        </template>
+                        <template x-if="!(downloading && downloadMode === 'merged')">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                      d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </template>
+                        <span x-text="downloading && downloadMode === 'merged' ? 'در حال تولید PDF...' : 'دانلود PDF یکپارچه'"></span>
+                    </button>
+
+                    <button type="button"
+                            @click="downloadBulk('zip')"
+                            :disabled="downloading"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-100 hover:bg-indigo-200/80 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/30 disabled:opacity-60 text-xs font-bold transition-all active:scale-95">
+                        <template x-if="downloading && downloadMode === 'zip'">
+                            <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            </svg>
+                        </template>
+                        <template x-if="!(downloading && downloadMode === 'zip')">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                      d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+                            </svg>
+                        </template>
+                        <span x-text="downloading && downloadMode === 'zip' ? 'در حال ساخت ZIP...' : 'دانلود جداگانه (ZIP)'"></span>
+                    </button>
+                </div>
+            </div>
+
+            <div x-show="errorMessage"
+                 x-cloak
+                 class="text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3.5 py-2"
+                 x-text="errorMessage"></div>
+        </div>
+
         {{-- Table --}}
         <div
             class="bg-white dark:bg-gray-800/60 rounded-3xl border border-gray-100 dark:border-gray-700/50 shadow-sm overflow-hidden backdrop-blur-xl">
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm text-start divide-y divide-gray-100 dark:divide-gray-700/50">
                     <thead class="bg-gray-50/80 dark:bg-gray-900/40">
+                    @php
+                        $renderSortIcon = function (string $column) use ($sortBy, $sortDir) {
+                            if ($sortBy !== $column) {
+                                return '<svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 opacity-60 group-hover/sort:opacity-100 transition-opacity shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/></svg>';
+                            }
+                            if ($sortDir === 'asc') {
+                                return '<svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>';
+                            }
+                            return '<svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>';
+                        };
+                    @endphp
                     <tr>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-start">
-                            شماره فاکتور
+                        <th class="w-12 px-4 py-5 text-center">
+                            <input type="checkbox"
+                                   aria-label="انتخاب همه فاکتورهای این صفحه"
+                                   :checked="allSelected"
+                                   x-effect="$el.indeterminate = someSelected"
+                                   @change="toggleAll($event.target.checked)"
+                                   class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer">
                         </th>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-start">
-                            مشتری
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-start">
+                            <a href="{{ $sortUrl('invoice_number', 'asc') }}"
+                               class="group/sort inline-flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $sortBy === 'invoice_number' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                شماره فاکتور
+                                {!! $renderSortIcon('invoice_number') !!}
+                            </a>
                         </th>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">
-                            مبلغ کل
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-start">
+                            <a href="{{ $sortUrl('customer', 'asc') }}"
+                               class="group/sort inline-flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $sortBy === 'customer' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                مشتری
+                                {!! $renderSortIcon('customer') !!}
+                            </a>
                         </th>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">
-                            وضعیت پرداخت
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                            <a href="{{ $sortUrl('total', 'desc') }}"
+                               class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $sortBy === 'total' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                مبلغ کل
+                                {!! $renderSortIcon('total') !!}
+                            </a>
                         </th>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">
-                            وضعیت فاکتور
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                            <a href="{{ $sortUrl('payment_status', 'asc') }}"
+                               class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $sortBy === 'payment_status' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                وضعیت پرداخت
+                                {!! $renderSortIcon('payment_status') !!}
+                            </a>
                         </th>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">
-                            تاریخ صدور
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                            <a href="{{ $sortUrl('status', 'asc') }}"
+                               class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $sortBy === 'status' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                وضعیت فاکتور
+                                {!! $renderSortIcon('status') !!}
+                            </a>
                         </th>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">
-                            تاریخ سررسید
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                            <a href="{{ $sortUrl('issue_date', 'desc') }}"
+                               class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $sortBy === 'issue_date' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                تاریخ صدور
+                                {!! $renderSortIcon('issue_date') !!}
+                            </a>
                         </th>
-                        <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-end">
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                            <a href="{{ $sortUrl('due_date', 'desc') }}"
+                               class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $sortBy === 'due_date' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                تاریخ سررسید
+                                {!! $renderSortIcon('due_date') !!}
+                            </a>
+                        </th>
+                        <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-end">
                             عملیات
                         </th>
                     </tr>
@@ -236,7 +479,15 @@
                             $statusName = $invoice->status?->name ?? '—';
                             $statusColor = $invoice->status?->color ?? '#6b7280';
                         @endphp
-                        <tr class="group hover:bg-gray-50 dark:hover:bg-gray-700/20 transition-colors duration-200">
+                        <tr class="group hover:bg-gray-50 dark:hover:bg-gray-700/20 transition-colors duration-200"
+                            :class="selectedIds.includes({{ (int)$invoice->id }}) ? 'bg-indigo-50/50 dark:bg-indigo-500/10' : ''">
+                            <td class="w-12 px-4 py-4 text-center">
+                                <input type="checkbox"
+                                       aria-label="انتخاب فاکتور {{ $faNum($invoice->invoice_number) }}"
+                                       :checked="selectedIds.includes({{ (int)$invoice->id }})"
+                                       @change="toggleOne({{ (int)$invoice->id }}, $event.target.checked)"
+                                       class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer">
+                            </td>
                             <td class="px-6 py-4">
                                 <a href="{{ route('services.invoices.show', $invoice) }}"
                                    class="font-bold text-indigo-600 dark:text-indigo-400 text-base tabular-nums hover:underline block">
@@ -402,7 +653,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-6 py-24 text-center">
+                            <td colspan="9" class="px-6 py-24 text-center">
                                 <div class="max-w-sm mx-auto flex flex-col items-center">
                                     <div
                                         class="w-24 h-24 rounded-full bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center mb-6 shadow-inner">

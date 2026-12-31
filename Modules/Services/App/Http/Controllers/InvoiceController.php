@@ -52,21 +52,128 @@ class InvoiceController extends Controller
         $user = $request->user();
         $canViewAll = $user->can('services.invoices.view.all');
 
+        // ── Persistent per-user preference for hiding canceled invoices ──
+        $hideCanceledPrefKey = "services_invoices_hide_canceled_user_{$user->id}";
+        if ($request->has('hide_canceled')) {
+            $hideCanceled = $request->boolean('hide_canceled');
+            Setting::updateOrCreate(
+                ['key' => $hideCanceledPrefKey],
+                ['value' => $hideCanceled ? '1' : '0']
+            );
+        } else {
+            $hideCanceled = Setting::where('key', $hideCanceledPrefKey)->value('value') === '1';
+        }
+
+        // ── Status ID groups for canceled & merged invoices ──
+        $canceledStatusIds = Status::query()
+            ->where(function ($q) {
+                $q->where('name', 'LIKE', '%لغو%')
+                    ->orWhereRaw('LOWER(name) LIKE ?', ['%cancel%']);
+            })
+            ->pluck('id');
+
+        $mergedStatusIds = Status::where('name', 'LIKE', '%ادغام%')->pluck('id');
+
+        // ── Shared filter closure (used by both list query and totals query) ──
+        $applyFilters = function ($q) use ($request, $user, $canViewAll, $hideCanceled, $canceledStatusIds) {
+            $q->whereNotNull('service_invoices.invoice_number')
+                ->when(!$canViewAll, fn($sub) => $sub->where('service_invoices.created_by', $user->id))
+                ->when($request->search, function ($sub, $s) {
+                    $sub->where(function ($inner) use ($s) {
+                        $inner->where('service_invoices.invoice_number', 'like', "%{$s}%")
+                            ->orWhere('service_invoices.client_name', 'like', "%{$s}%")
+                            ->orWhereHas('customer', fn($c) => $c->where('full_name', 'like', "%{$s}%"));
+                    });
+                })
+                ->when($request->status_id, fn($sub, $v) => $sub->where('service_invoices.status_id', $v))
+                ->when($request->payment_mode, fn($sub, $v) => $sub->where('service_invoices.payment_mode', $v))
+                ->when($request->customer_id, fn($sub, $v) => $sub->where('service_invoices.customer_id', $v))
+                ->when($request->date_from, fn($sub, $v) => $sub->whereDate('service_invoices.issue_date', '>=', $v))
+                ->when($request->date_to, fn($sub, $v) => $sub->whereDate('service_invoices.issue_date', '<=', $v))
+                ->when($hideCanceled && $canceledStatusIds->isNotEmpty(), function ($sub) use ($canceledStatusIds) {
+                    $sub->where(function ($inner) use ($canceledStatusIds) {
+                        $inner->whereNull('service_invoices.status_id')
+                            ->orWhereNotIn('service_invoices.status_id', $canceledStatusIds);
+                    });
+                });
+        };
+
+        // ── Whitelisted column sorting ──
+        $allowedSorts = [
+            'invoice_number',
+            'customer',
+            'total',
+            'payment_status',
+            'status',
+            'issue_date',
+            'due_date',
+        ];
+        $rawSort = (string)$request->query('sort', '');
+        $sortBy = in_array($rawSort, $allowedSorts, true) ? $rawSort : '';
+        $rawDir = strtolower((string)$request->query('dir', 'desc'));
+        $sortDir = in_array($rawDir, ['asc', 'desc'], true) ? $rawDir : 'desc';
+
         $query = Invoice::with('customer', 'status', 'service')
-            ->whereNotNull('invoice_number')
-            ->when(!$canViewAll, fn($q) => $q->where('created_by', $user->id))
-            ->when(
-                $request->search,
-                fn($q, $s) => $q
-                    ->where('invoice_number', 'like', "%$s%")
-                    ->orWhere('client_name', 'like', "%$s%")
-            )
-            ->when($request->status_id, fn($q, $v) => $q->where('status_id', $v))
-            ->when($request->payment_mode, fn($q, $v) => $q->where('payment_mode', $v))
-            ->when($request->customer_id, fn($q, $v) => $q->where('customer_id', $v))
-            ->when($request->date_from, fn($q, $v) => $q->whereDate('issue_date', '>=', $v))
-            ->when($request->date_to, fn($q, $v) => $q->whereDate('issue_date', '<=', $v))
-            ->latest();
+            ->select('service_invoices.*');
+        $applyFilters($query);
+
+        switch ($sortBy) {
+            case 'invoice_number':
+                $query->orderBy('service_invoices.invoice_number', $sortDir)
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+
+            case 'customer':
+                $query->leftJoin('clients as sort_clients', 'sort_clients.id', '=', 'service_invoices.customer_id')
+                    ->orderByRaw("COALESCE(NULLIF(sort_clients.full_name, ''), service_invoices.client_name, '') {$sortDir}")
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+
+            case 'total':
+                $query->orderBy('service_invoices.total', $sortDir)
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+
+            case 'payment_status':
+                $whenParts = [];
+                if ($canceledStatusIds->isNotEmpty()) {
+                    $ids = implode(',', $canceledStatusIds->map(fn($id) => (int)$id)->all());
+                    $whenParts[] = "WHEN service_invoices.status_id IN ({$ids}) THEN 0";
+                }
+                if ($mergedStatusIds->isNotEmpty()) {
+                    $ids = implode(',', $mergedStatusIds->map(fn($id) => (int)$id)->all());
+                    $whenParts[] = "WHEN service_invoices.status_id IN ({$ids}) THEN 1";
+                }
+                $whenParts[] = "WHEN service_invoices.paid_amount <= 0 AND service_invoices.total > 0 THEN 2";
+                $whenParts[] = "WHEN service_invoices.paid_amount > 0 AND service_invoices.paid_amount < service_invoices.total THEN 3";
+                $caseSql = 'CASE ' . implode(' ', $whenParts) . ' ELSE 4 END';
+
+                $query->orderByRaw("{$caseSql} {$sortDir}")
+                    ->orderBy('service_invoices.paid_amount', $sortDir)
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+
+            case 'status':
+                $query->leftJoin('services_statuses as sort_statuses', 'sort_statuses.id', '=', 'service_invoices.status_id')
+                    ->orderByRaw("COALESCE(sort_statuses.name, '') {$sortDir}")
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+
+            case 'issue_date':
+                $query->orderBy('service_invoices.issue_date', $sortDir)
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+
+            case 'due_date':
+                $query->orderBy('service_invoices.due_date', $sortDir)
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+
+            default:
+                $query->orderBy('service_invoices.created_at', 'desc')
+                    ->orderBy('service_invoices.id', 'desc');
+                break;
+        }
 
         $invoices = $query->paginate(20)->withQueryString();
 
@@ -76,28 +183,18 @@ class InvoiceController extends Controller
         });
 
         // ── Real totals across ALL matching invoices (not just current page) ──
-        $totalsQuery = Invoice::query()
-            ->whereNotNull('invoice_number')
-            ->when(!$canViewAll, fn($q) => $q->where('created_by', $user->id))
-            ->when(
-                $request->search,
-                fn($q, $s) => $q
-                    ->where('invoice_number', 'like', "%$s%")
-                    ->orWhere('client_name', 'like', "%$s%")
-            )
-            ->when($request->status_id, fn($q, $v) => $q->where('status_id', $v))
-            ->when($request->payment_mode, fn($q, $v) => $q->where('payment_mode', $v))
-            ->when($request->customer_id, fn($q, $v) => $q->where('customer_id', $v))
-            ->when($request->date_from, fn($q, $v) => $q->whereDate('issue_date', '>=', $v))
-            ->when($request->date_to, fn($q, $v) => $q->whereDate('issue_date', '<=', $v));
+        $totalsQuery = Invoice::query();
+        $applyFilters($totalsQuery);
 
         // Exclude merged invoices (their amounts moved to the new invoice), same logic as the page-level cards
-        $mergedStatusIds = Status::where('name', 'LIKE', '%ادغام%')->pluck('id');
         if ($mergedStatusIds->isNotEmpty()) {
-            $totalsQuery->whereNotIn('status_id', $mergedStatusIds);
+            $totalsQuery->where(function ($sub) use ($mergedStatusIds) {
+                $sub->whereNull('service_invoices.status_id')
+                    ->orWhereNotIn('service_invoices.status_id', $mergedStatusIds);
+            });
         }
 
-        $totalsInvoices = (clone $totalsQuery)->with('status')->get(['id', 'total', 'paid_amount', 'status_id']);
+        $totalsInvoices = (clone $totalsQuery)->with('status')->get(['service_invoices.id', 'service_invoices.total', 'service_invoices.paid_amount', 'service_invoices.status_id']);
 
         $grandCount = $totalsInvoices->count();
         $grandTotal = (int)$totalsInvoices->sum('total');
@@ -113,7 +210,7 @@ class InvoiceController extends Controller
         return view('services::invoices.index', compact(
             'invoices', 'statuses', 'customers', 'currency',
             'grandCount', 'grandTotal', 'grandPaid', 'grandDue',
-            'showFreeForZero'
+            'showFreeForZero', 'hideCanceled', 'sortBy', 'sortDir'
         ));
     }
 
@@ -1852,6 +1949,167 @@ class InvoiceController extends Controller
         $taxMode = $settings['services_tax_mode'] ?? 'invoice';
 
         $html = view($viewName, compact('invoice', 'currency', 'sellerInfo', 'paymentStatuses', 'siteName', 'appLogo', 'taxMode', 'settings'))->render();
+        $pdf = $this->renderPdfFromHtml($html);
+
+        $filename = 'invoice-' . $this->sanitizePdfFilename($invoice->invoice_number ?: $invoice->proforma_invoice_number ?: (string)$invoice->id) . '.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+        ]);
+    }
+
+    public function bulkDownloadPdf(Request $request)
+    {
+        $this->authorize('viewAny', Invoice::class);
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:50',
+            'ids.*' => 'required|integer|distinct|exists:service_invoices,id',
+            'mode' => 'nullable|in:merged,zip',
+        ], [
+            'ids.required' => 'لطفاً حداقل یک فاکتور را انتخاب کنید.',
+            'ids.min' => 'لطفاً حداقل یک فاکتور را انتخاب کنید.',
+            'ids.max' => 'در هر بار حداکثر ۵۰ فاکتور قابل دانلود است.',
+        ]);
+
+        $ids = array_values(array_map('intval', $validated['ids']));
+        $mode = $validated['mode'] ?? 'merged';
+
+        $invoicesById = Invoice::with('items.service.customFields', 'customer', 'status', 'payments')
+            ->whereIn('id', $ids)
+            ->get()
+            ->keyBy('id');
+
+        $invoices = collect($ids)
+            ->map(fn($id) => $invoicesById->get($id))
+            ->filter()
+            ->values();
+
+        if ($invoices->isEmpty()) {
+            return response()->json(['message' => 'هیچ فاکتور معتبری یافت نشد.'], 404);
+        }
+
+        foreach ($invoices as $invoice) {
+            $this->authorize('view', $invoice);
+        }
+
+        set_time_limit(300);
+        @ini_set('memory_limit', '512M');
+
+        $settings = Setting::pluck('value', 'key')->toArray();
+        $currency = $settings['currency'] ?? 'toman';
+        $sellerInfo = $this->sellerInfo();
+        [$siteName, $appLogo] = $this->siteBrand($settings, $sellerInfo);
+        $paymentStatuses = Status::where('type', 'payment')->orderBy('sort_order')->get();
+        $printMode = $settings['services_print_mode'] ?? 'standard';
+        $viewName = $printMode === 'official' ? 'services::invoices.print_official' : 'services::invoices.print';
+        $taxMode = $settings['services_tax_mode'] ?? 'invoice';
+        $dateSuffix = now()->format('Y-m-d');
+
+        if ($mode === 'zip') {
+            $zipPath = tempnam(sys_get_temp_dir(), 'invoices_zip_');
+            if ($zipPath === false) {
+                return response()->json(['message' => 'خطا در ایجاد فایل موقت فشرده.'], 500);
+            }
+
+            $zip = new \ZipArchive();
+            if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                @unlink($zipPath);
+                return response()->json(['message' => 'خطا در آماده‌سازی فایل ZIP.'], 500);
+            }
+
+            $usedNames = [];
+            try {
+                foreach ($invoices as $invoice) {
+                    $html = view($viewName, compact('invoice', 'currency', 'sellerInfo', 'paymentStatuses', 'siteName', 'appLogo', 'taxMode', 'settings'))->render();
+                    $pdfBytes = $this->renderPdfFromHtml($html);
+
+                    $baseName = 'invoice-' . $this->sanitizePdfFilename($invoice->invoice_number ?: $invoice->proforma_invoice_number ?: (string)$invoice->id);
+                    $entryName = $baseName . '.pdf';
+                    if (isset($usedNames[$entryName])) {
+                        $entryName = $baseName . '-' . $invoice->id . '.pdf';
+                    }
+                    $usedNames[$entryName] = true;
+
+                    $zip->addFromString($entryName, $pdfBytes);
+                }
+            } catch (Throwable $e) {
+                $zip->close();
+                @unlink($zipPath);
+                Log::error('[InvoiceController@bulkDownloadPdf] ZIP generation failed: ' . $e->getMessage());
+                return response()->json(['message' => 'خطا در تولید فایل‌های PDF.'], 500);
+            }
+
+            $zip->close();
+
+            return response()->download($zipPath, "invoices-{$dateSuffix}.zip", [
+                'Content-Type' => 'application/zip',
+            ])->deleteFileAfterSend(true);
+        }
+
+        // Merged PDF mode: combine all rendered invoice bodies with page breaks in a single Browsershot pass
+        $headHtml = '';
+        $bodyParts = [];
+
+        foreach ($invoices as $invoice) {
+            $rendered = view($viewName, compact('invoice', 'currency', 'sellerInfo', 'paymentStatuses', 'siteName', 'appLogo', 'taxMode', 'settings'))->render();
+
+            if ($headHtml === '' && preg_match('/<head\b[^>]*>(.*?)<\/head>/si', $rendered, $headMatch)) {
+                $headHtml = $headMatch[1];
+            }
+
+            if (preg_match('/<body\b[^>]*>(.*?)<\/body>/si', $rendered, $bodyMatch)) {
+                $bodyParts[] = '<div class="bulk-invoice-page">' . $bodyMatch[1] . '</div>';
+            } else {
+                $bodyParts[] = '<div class="bulk-invoice-page">' . $rendered . '</div>';
+            }
+        }
+
+        $extraStyle = <<<'CSS'
+<style>
+    .print-fab,
+    .no-print {
+        display: none !important;
+    }
+    .bulk-invoice-page {
+        page-break-after: always;
+        break-after: page;
+    }
+    .bulk-invoice-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+    }
+    @media print {
+        body {
+            background: #fff !important;
+        }
+        .bulk-invoice-page .print-container,
+        .bulk-invoice-page .a4-container {
+            box-shadow: none !important;
+            margin: 0 auto !important;
+        }
+    }
+</style>
+CSS;
+
+        $mergedHtml = '<!DOCTYPE html><html lang="fa" dir="rtl"><head>'
+            . $headHtml
+            . $extraStyle
+            . '</head><body>'
+            . implode("\n", $bodyParts)
+            . '</body></html>';
+
+        $pdf = $this->renderPdfFromHtml($mergedHtml);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="invoices-' . $dateSuffix . '.pdf"',
+        ]);
+    }
+
+    private function renderPdfFromHtml(string $html): string
+    {
         $browsershot = Browsershot::html($html);
 
         if (PHP_OS_FAMILY === 'Windows') {
@@ -1864,19 +2122,19 @@ class InvoiceController extends Controller
                 ->setChromePath('/usr/bin/google-chrome');
         }
 
-        $pdf = $browsershot
+        return $browsershot
             ->format('A4')
             ->margins(15, 10, 15, 10)
             ->showBackground()
             ->waitUntilNetworkIdle()
             ->pdf();
+    }
 
-        $filename = 'invoice-' . ($invoice->invoice_number ?: $invoice->proforma_invoice_number) . '.pdf';
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
-        ]);
+    private function sanitizePdfFilename(string $name): string
+    {
+        $cleaned = preg_replace('/[^\p{L}\p{N}_-]+/u', '-', trim($name));
+        $cleaned = trim((string)$cleaned, '-');
+        return $cleaned !== '' ? $cleaned : 'document';
     }
 
     public function pay(Request $request, Invoice $invoice)

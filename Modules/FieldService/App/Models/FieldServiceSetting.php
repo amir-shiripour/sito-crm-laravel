@@ -133,6 +133,56 @@ class FieldServiceSetting extends Model
     }
 
     /**
+     * Get system currency unit dynamically from payment settings (/settings#payment > payment_currency).
+     * Returns 'toman' or 'rial'.
+     */
+    public static function getSystemCurrency(): string
+    {
+        $val = null;
+        if (function_exists('get_setting')) {
+            $val = get_setting('payment_currency');
+        }
+
+        if (empty($val)) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+                    $val = \Modules\Settings\Entities\Setting::where('key', 'payment_currency')->value('value');
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        return strtolower(trim((string) $val)) === 'rial' ? 'rial' : 'toman';
+    }
+
+    /**
+     * Get localized system currency label ('تومان' or 'ریال').
+     */
+    public static function getSystemCurrencyLabel(): string
+    {
+        return static::getSystemCurrency() === 'rial' ? 'ریال' : 'تومان';
+    }
+
+    /**
+     * Convert an amount from the system display currency (toman/rial) to canonical backend Rial.
+     */
+    public static function toRial(int|float $displayAmount): int
+    {
+        return static::getSystemCurrency() === 'rial'
+            ? (int) round($displayAmount)
+            : (int) round($displayAmount * 10);
+    }
+
+    /**
+     * Convert a canonical backend Rial amount to the system display currency (toman/rial).
+     */
+    public static function fromRial(int|float $rialAmount): int
+    {
+        return static::getSystemCurrency() === 'rial'
+            ? (int) round($rialAmount)
+            : (int) round($rialAmount / 10);
+    }
+
+    /**
      * Get covered provinces (defaults to Mazandaran).
      */
     public static function getCoveredProvinces(): array

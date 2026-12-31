@@ -21,6 +21,8 @@ class ServiceOrder extends Model
         'order_number',
         'client_id',
         'technician_id',
+        'accepted_offer_id',
+        'agreed_price',
         'category_id',
         'section_id',
         'building_id',
@@ -56,6 +58,8 @@ class ServiceOrder extends Model
 
     protected $casts = [
         'section_id'               => 'integer',
+        'accepted_offer_id'        => 'integer',
+        'agreed_price'             => 'integer',
         'status'                   => OrderStatus::class,
         'is_emergency'             => 'boolean',
         'lat'                      => 'float',
@@ -119,6 +123,34 @@ class ServiceOrder extends Model
     public function rating(): HasOne
     {
         return $this->hasOne(ServiceRating::class, 'order_id');
+    }
+
+    public function offers(): HasMany
+    {
+        return $this->hasMany(ServiceOrderOffer::class, 'order_id');
+    }
+
+    public function pendingOffers(): HasMany
+    {
+        return $this->hasMany(ServiceOrderOffer::class, 'order_id')
+            ->where('status', ServiceOrderOffer::STATUS_PENDING);
+    }
+
+    public function acceptedOffer(): BelongsTo
+    {
+        return $this->belongsTo(ServiceOrderOffer::class, 'accepted_offer_id');
+    }
+
+    /**
+     * Get the agreed price converted to the active system display currency (toman/rial).
+     */
+    public function getDisplayAgreedPriceAttribute(): ?int
+    {
+        if ($this->agreed_price === null) {
+            return null;
+        }
+
+        return FieldServiceSetting::fromRial((int) $this->agreed_price);
     }
 
     /**
