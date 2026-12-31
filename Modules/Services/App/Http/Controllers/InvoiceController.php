@@ -2184,7 +2184,7 @@ class InvoiceController extends Controller
         ]);
 
         $ids = array_values(array_map('intval', $validated['ids']));
-        $mode = $validated['mode'] ?? 'merged';
+        $mode = $validated['mode'] ?? 'zip';
 
         $invoicesById = Invoice::with('items.service.customFields', 'customer', 'status', 'payments')
             ->whereIn('id', $ids)
