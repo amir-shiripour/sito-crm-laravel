@@ -583,8 +583,29 @@ class AccountingEngine
             }
         } elseif ($method === 'wallet') {
             $fundAccountId = $cashFundId;
-        } elseif ($method === 'cash' || $method === 'cod') {
-            $fundAccountId = $cashFundId;
+        } elseif ($method === 'cash' || $method === 'cod' || Str::startsWith((string)$method, 'cod-')) {
+            $configuredCodFundId = Setting::where('key', 'cod_fund_account_id')->value('value');
+            if ($configuredCodFundId) {
+                $codFund = FundAccount::where('id', $configuredCodFundId)
+                    ->where('type', 'cash')
+                    ->first();
+                if ($codFund) {
+                    $fundAccountId = $codFund->id;
+                }
+            }
+
+            if (!$fundAccountId && $cashFundId) {
+                $fundAccountId = $cashFundId;
+            }
+
+            if (!$fundAccountId) {
+                $defaultCashFund = FundAccount::where('type', 'cash')
+                    ->where('status', true)
+                    ->first();
+                if ($defaultCashFund) {
+                    $fundAccountId = $defaultCashFund->id;
+                }
+            }
         }
 
         // Final fallback: if still null, choose bank or cash depending on method

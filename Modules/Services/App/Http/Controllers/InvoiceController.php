@@ -52,7 +52,7 @@ class InvoiceController extends Controller
         $user = $request->user();
         $canViewAll = $user->can('services.invoices.view.all');
 
-        // ── Persistent per-user preference for hiding canceled invoices ──
+        // ── Persistent per-user preference for hiding canceled & merged invoices ──
         $hideCanceledPrefKey = "services_invoices_hide_canceled_user_{$user->id}";
         if ($request->has('hide_canceled')) {
             $hideCanceled = $request->boolean('hide_canceled');
@@ -64,6 +64,19 @@ class InvoiceController extends Controller
             $hideCanceled = Setting::where('key', $hideCanceledPrefKey)->value('value') === '1';
         }
 
+        // ── Multi-select status IDs (supports status_ids[] and legacy status_id) ──
+        $rawStatusIds = $request->input('status_ids', []);
+        if (!is_array($rawStatusIds)) {
+            $rawStatusIds = array_filter(explode(',', (string)$rawStatusIds));
+        }
+        if (empty($rawStatusIds) && $request->filled('status_id')) {
+            $rawStatusIds = [$request->input('status_id')];
+        }
+        $selectedStatusIds = array_values(array_unique(array_filter(
+            array_map('intval', $rawStatusIds),
+            fn($id) => $id > 0
+        )));
+
         // ── Status ID groups for canceled & merged invoices ──
         $canceledStatusIds = Status::query()
             ->where(function ($q) {
@@ -72,10 +85,17 @@ class InvoiceController extends Controller
             })
             ->pluck('id');
 
-        $mergedStatusIds = Status::where('name', 'LIKE', '%ادغام%')->pluck('id');
+        $mergedStatusIds = Status::query()
+            ->where(function ($q) {
+                $q->where('name', 'LIKE', '%ادغام%')
+                    ->orWhereRaw('LOWER(name) LIKE ?', ['%merge%']);
+            })
+            ->pluck('id');
+
+        $hiddenStatusIds = $canceledStatusIds->merge($mergedStatusIds)->unique()->values();
 
         // ── Shared filter closure (used by both list query and totals query) ──
-        $applyFilters = function ($q) use ($request, $user, $canViewAll, $hideCanceled, $canceledStatusIds) {
+        $applyFilters = function ($q) use ($request, $user, $canViewAll, $hideCanceled, $hiddenStatusIds, $selectedStatusIds) {
             $q->whereNotNull('service_invoices.invoice_number')
                 ->when(!$canViewAll, fn($sub) => $sub->where('service_invoices.created_by', $user->id))
                 ->when($request->search, function ($sub, $s) {
@@ -85,15 +105,22 @@ class InvoiceController extends Controller
                             ->orWhereHas('customer', fn($c) => $c->where('full_name', 'like', "%{$s}%"));
                     });
                 })
-                ->when($request->status_id, fn($sub, $v) => $sub->where('service_invoices.status_id', $v))
+                ->when(!empty($selectedStatusIds), fn($sub) => $sub->whereIn('service_invoices.status_id', $selectedStatusIds))
                 ->when($request->payment_mode, fn($sub, $v) => $sub->where('service_invoices.payment_mode', $v))
                 ->when($request->customer_id, fn($sub, $v) => $sub->where('service_invoices.customer_id', $v))
                 ->when($request->date_from, fn($sub, $v) => $sub->whereDate('service_invoices.issue_date', '>=', $v))
                 ->when($request->date_to, fn($sub, $v) => $sub->whereDate('service_invoices.issue_date', '<=', $v))
-                ->when($hideCanceled && $canceledStatusIds->isNotEmpty(), function ($sub) use ($canceledStatusIds) {
-                    $sub->where(function ($inner) use ($canceledStatusIds) {
-                        $inner->whereNull('service_invoices.status_id')
-                            ->orWhereNotIn('service_invoices.status_id', $canceledStatusIds);
+                ->when($hideCanceled, function ($sub) use ($hiddenStatusIds) {
+                    $sub->where(function ($inner) use ($hiddenStatusIds) {
+                        $inner->whereNull('service_invoices.status_id');
+                        if ($hiddenStatusIds->isNotEmpty()) {
+                            $inner->orWhereNotIn('service_invoices.status_id', $hiddenStatusIds);
+                        }
+                    })->where(function ($metaQ) {
+                        $metaQ->whereNull('service_invoices.meta')
+                            ->orWhereNull('service_invoices.meta->was_merged_into')
+                            ->orWhere('service_invoices.meta->was_merged_into', '')
+                            ->orWhere('service_invoices.meta->was_merged_into', false);
                     });
                 });
         };
@@ -210,7 +237,8 @@ class InvoiceController extends Controller
         return view('services::invoices.index', compact(
             'invoices', 'statuses', 'customers', 'currency',
             'grandCount', 'grandTotal', 'grandPaid', 'grandDue',
-            'showFreeForZero', 'hideCanceled', 'sortBy', 'sortDir'
+            'showFreeForZero', 'hideCanceled', 'sortBy', 'sortDir',
+            'selectedStatusIds'
         ));
     }
 

@@ -317,28 +317,151 @@ class ClientController extends Controller
             }
         }
 
+        $invoiceStatuses = collect([]);
+        $invoiceHideCanceled = false;
+        $invoiceSelectedStatusIds = [];
+        $invoiceSearch = trim((string) request('invoice_search', ''));
+        $invoiceSortBy = '';
+        $invoiceSortDir = 'desc';
+
         if (class_exists(Invoice::class)) {
             try {
-                $invoiceBaseQuery = Invoice::where('customer_id', $client->id)
-                    ->whereNotNull('invoice_number');
+                $currentUser = request()->user();
+                if ($currentUser) {
+                    $hideCanceledPrefKey = "services_invoices_hide_canceled_user_{$currentUser->id}";
+                    if (request()->has('hide_canceled')) {
+                        $invoiceHideCanceled = request()->boolean('hide_canceled');
+                        \Modules\Settings\Entities\Setting::updateOrCreate(
+                            ['key' => $hideCanceledPrefKey],
+                            ['value' => $invoiceHideCanceled ? '1' : '0']
+                        );
+                    } else {
+                        $invoiceHideCanceled = \Modules\Settings\Entities\Setting::where('key', $hideCanceledPrefKey)->value('value') === '1';
+                    }
+                }
 
-                $mergedStatusIds = Status::where('name', 'LIKE', '%ادغام%')->pluck('id');
+                $rawInvoiceStatusIds = request()->input('invoice_status_ids', request()->input('status_ids', []));
+                if (!is_array($rawInvoiceStatusIds)) {
+                    $rawInvoiceStatusIds = array_filter(explode(',', (string)$rawInvoiceStatusIds));
+                }
+                $invoiceSelectedStatusIds = array_values(array_unique(array_filter(
+                    array_map('intval', $rawInvoiceStatusIds),
+                    fn($id) => $id > 0
+                )));
+
+                $invoiceStatuses = Status::whereIn('type', ['invoice', 'payment'])->orderBy('sort_order')->get();
+
+                $canceledStatusIds = Status::query()
+                    ->where(function ($q) {
+                        $q->where('name', 'LIKE', '%لغو%')
+                            ->orWhereRaw('LOWER(name) LIKE ?', ['%cancel%']);
+                    })
+                    ->pluck('id');
+
+                $mergedStatusIds = Status::query()
+                    ->where(function ($q) {
+                        $q->where('name', 'LIKE', '%ادغام%')
+                            ->orWhereRaw('LOWER(name) LIKE ?', ['%merge%']);
+                    })
+                    ->pluck('id');
+
+                $hiddenStatusIds = $canceledStatusIds->merge($mergedStatusIds)->unique()->values();
+
+                $invoiceBaseQuery = Invoice::where('service_invoices.customer_id', $client->id)
+                    ->whereNotNull('service_invoices.invoice_number')
+                    ->when($invoiceSearch !== '', function ($sub) use ($invoiceSearch) {
+                        $sub->where('service_invoices.invoice_number', 'like', "%{$invoiceSearch}%");
+                    })
+                    ->when(!empty($invoiceSelectedStatusIds), function ($sub) use ($invoiceSelectedStatusIds) {
+                        $sub->whereIn('service_invoices.status_id', $invoiceSelectedStatusIds);
+                    })
+                    ->when($invoiceHideCanceled, function ($sub) use ($hiddenStatusIds) {
+                        $sub->where(function ($inner) use ($hiddenStatusIds) {
+                            $inner->whereNull('service_invoices.status_id');
+                            if ($hiddenStatusIds->isNotEmpty()) {
+                                $inner->orWhereNotIn('service_invoices.status_id', $hiddenStatusIds);
+                            }
+                        })->where(function ($metaQ) {
+                            $metaQ->whereNull('service_invoices.meta')
+                                ->orWhereNull('service_invoices.meta->was_merged_into')
+                                ->orWhere('service_invoices.meta->was_merged_into', '')
+                                ->orWhere('service_invoices.meta->was_merged_into', false);
+                        });
+                    });
+
                 $statsQuery = (clone $invoiceBaseQuery);
                 if ($mergedStatusIds->isNotEmpty()) {
-                    $statsQuery->whereNotIn('status_id', $mergedStatusIds);
+                    $statsQuery->where(function ($sub) use ($mergedStatusIds) {
+                        $sub->whereNull('service_invoices.status_id')
+                            ->orWhereNotIn('service_invoices.status_id', $mergedStatusIds);
+                    });
                 }
-                $statsInvoices = $statsQuery->with('status')->get(['id', 'total', 'paid_amount', 'status_id']);
+                $statsInvoices = $statsQuery->with('status')->get(['service_invoices.id', 'service_invoices.total', 'service_invoices.paid_amount', 'service_invoices.status_id']);
 
                 $clientInvoiceStats = [
-                    'count' => (clone $invoiceBaseQuery)->count(),
+                    'count' => $statsInvoices->count(),
                     'total' => (int)$statsInvoices->sum('total'),
                     'paid' => (int)$statsInvoices->reject(fn($inv) => $inv->isCanceled())->sum('paid_amount'),
                     'due' => (int)$statsInvoices->sum(fn($inv) => $inv->remainingAmount()),
                 ];
 
-                $clientInvoices = (clone $invoiceBaseQuery)
-                    ->with(['customer', 'status', 'service', 'payments'])
-                    ->latest()
+                $allowedInvoiceSorts = ['invoice_number', 'total', 'payment_status', 'status', 'issue_date', 'due_date'];
+                $rawInvSort = (string) request()->query('invoice_sort', '');
+                $invoiceSortBy = in_array($rawInvSort, $allowedInvoiceSorts, true) ? $rawInvSort : '';
+                $rawInvDir = strtolower((string) request()->query('invoice_dir', 'desc'));
+                $invoiceSortDir = in_array($rawInvDir, ['asc', 'desc'], true) ? $rawInvDir : 'desc';
+
+                $invoiceListQuery = (clone $invoiceBaseQuery)
+                    ->select('service_invoices.*')
+                    ->with(['customer', 'status', 'service', 'payments']);
+
+                switch ($invoiceSortBy) {
+                    case 'invoice_number':
+                        $invoiceListQuery->orderBy('service_invoices.invoice_number', $invoiceSortDir)
+                            ->orderBy('service_invoices.id', 'desc');
+                        break;
+                    case 'total':
+                        $invoiceListQuery->orderBy('service_invoices.total', $invoiceSortDir)
+                            ->orderBy('service_invoices.id', 'desc');
+                        break;
+                    case 'payment_status':
+                        $whenParts = [];
+                        if ($canceledStatusIds->isNotEmpty()) {
+                            $ids = implode(',', $canceledStatusIds->map(fn($id) => (int)$id)->all());
+                            $whenParts[] = "WHEN service_invoices.status_id IN ({$ids}) THEN 0";
+                        }
+                        if ($mergedStatusIds->isNotEmpty()) {
+                            $ids = implode(',', $mergedStatusIds->map(fn($id) => (int)$id)->all());
+                            $whenParts[] = "WHEN service_invoices.status_id IN ({$ids}) THEN 1";
+                        }
+                        $whenParts[] = "WHEN service_invoices.paid_amount <= 0 AND service_invoices.total > 0 THEN 2";
+                        $whenParts[] = "WHEN service_invoices.paid_amount > 0 AND service_invoices.paid_amount < service_invoices.total THEN 3";
+                        $caseSql = 'CASE ' . implode(' ', $whenParts) . ' ELSE 4 END';
+
+                        $invoiceListQuery->orderByRaw("{$caseSql} {$invoiceSortDir}")
+                            ->orderBy('service_invoices.paid_amount', $invoiceSortDir)
+                            ->orderBy('service_invoices.id', 'desc');
+                        break;
+                    case 'status':
+                        $invoiceListQuery->leftJoin('services_statuses as sort_inv_statuses', 'sort_inv_statuses.id', '=', 'service_invoices.status_id')
+                            ->orderByRaw("COALESCE(sort_inv_statuses.name, '') {$invoiceSortDir}")
+                            ->orderBy('service_invoices.id', 'desc');
+                        break;
+                    case 'issue_date':
+                        $invoiceListQuery->orderBy('service_invoices.issue_date', $invoiceSortDir)
+                            ->orderBy('service_invoices.id', 'desc');
+                        break;
+                    case 'due_date':
+                        $invoiceListQuery->orderBy('service_invoices.due_date', $invoiceSortDir)
+                            ->orderBy('service_invoices.id', 'desc');
+                        break;
+                    default:
+                        $invoiceListQuery->orderBy('service_invoices.created_at', 'desc')
+                            ->orderBy('service_invoices.id', 'desc');
+                        break;
+                }
+
+                $clientInvoices = $invoiceListQuery
                     ->paginate(15, ['*'], 'invoices_page')
                     ->withQueryString()
                     ->fragment('invoices');
@@ -654,7 +777,8 @@ class ClientController extends Controller
             'clientAppointments', 'clientLabOrders', 'isClientScheduleEnabled', 'clientWeeklySchedule',
             'walletModule', 'clientWallet', 'clientWalletTransactions', 'clientWalletTransactionsCount',
             'propertiesModule', 'isPropertiesActive', 'clientRentalBookings', 'clientRentalStats',
-            'currency'
+            'currency',
+            'invoiceStatuses', 'invoiceHideCanceled', 'invoiceSelectedStatusIds', 'invoiceSearch', 'invoiceSortBy', 'invoiceSortDir'
         ));
     }
 

@@ -112,6 +112,10 @@
                             @php
                                 $activePaymentMethods = isset($settings['active_payment_methods']) ? (is_string($settings['active_payment_methods']) ? json_decode($settings['active_payment_methods'], true) : $settings['active_payment_methods']) : ['online'];
                                 if (!is_array($activePaymentMethods)) $activePaymentMethods = ['online'];
+                                $codTitleRaw = trim((string)($settings['cod_title'] ?? ''));
+                                $codTitle = $codTitleRaw !== '' ? $codTitleRaw : 'پرداخت در محل (Cash on Delivery)';
+                                $codShortTitle = $codTitleRaw !== '' ? $codTitleRaw : 'پرداخت در محل';
+                                $cashFunds = $cashFunds ?? collect([]);
                             @endphp
                             <div class="flex flex-wrap gap-4 mt-2">
                                 <label class="flex items-center gap-2 cursor-pointer">
@@ -132,7 +136,7 @@
                                 <label class="flex items-center gap-2 cursor-pointer">
                                     <input type="checkbox" name="active_payment_methods[]" value="cod"
                                            class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500 dark:bg-gray-900 cursor-pointer" {{ in_array('cod', $activePaymentMethods) ? 'checked' : '' }}>
-                                    <span class="text-sm text-gray-700 dark:text-gray-300">پرداخت در محل</span>
+                                    <span class="text-sm text-gray-700 dark:text-gray-300">{{ $codShortTitle }}</span>
                                 </label>
                                 <label class="flex items-center gap-2 cursor-pointer">
                                     <input type="checkbox" name="active_payment_methods[]" value="installment"
@@ -572,30 +576,76 @@
                                 </svg>
                             </div>
                             <div>
-                                <h3 class="text-md font-bold text-gray-900 dark:text-white">۴. پرداخت در محل (Cash on Delivery)</h3>
+                                <h3 class="text-md font-bold text-gray-900 dark:text-white">۴. {{ $codTitle }}</h3>
                             </div>
                         </div>
                         <div
-                            class="bg-gray-50/50 dark:bg-gray-800/50 p-5 rounded-xl border border-gray-100 dark:border-gray-700 space-y-4">
-                            <div>
-                                <label for="cod_status" class="{{ $labelClass }}">وضعیت پرداخت در محل</label>
-                                <select class="{{ $inputClass }} md:w-1/3" id="cod_status" name="cod_status">
-                                    <option
-                                        value="inactive" {{ ($settings['cod_status'] ?? 'inactive') == 'inactive' ? 'selected' : '' }}>
-                                        غیرفعال
-                                    </option>
-                                    <option
-                                        value="active" {{ ($settings['cod_status'] ?? '') == 'active' ? 'selected' : '' }}>
-                                        فعال
-                                    </option>
-                                </select>
-                                <p class="text-xs text-gray-500 mt-1">با فعال کردن این گزینه، امکان پرداخت نقدی در محل تحویل برای مشتریان فعال می‌شود. این روش نیازی به اتصال به بانک یا درگاه پرداخت ندارد.</p>
+                            class="bg-gray-50/50 dark:bg-gray-800/50 p-5 rounded-xl border border-gray-100 dark:border-gray-700 space-y-5">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div>
+                                    <label for="cod_status" class="{{ $labelClass }}">وضعیت روش پرداخت</label>
+                                    <select class="{{ $inputClass }}" id="cod_status" name="cod_status">
+                                        <option
+                                            value="inactive" {{ ($settings['cod_status'] ?? 'inactive') == 'inactive' ? 'selected' : '' }}>
+                                            غیرفعال
+                                        </option>
+                                        <option
+                                            value="active" {{ ($settings['cod_status'] ?? '') == 'active' ? 'selected' : '' }}>
+                                            فعال
+                                        </option>
+                                    </select>
+                                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">فعال‌سازی دریافت وجه نقدی / در محل در فرم‌های پرداخت.</p>
+                                </div>
+
+                                <div>
+                                    <label for="cod_title" class="{{ $labelClass }}">عنوان نمایشی (قابل ویرایش)</label>
+                                    <input type="text"
+                                           class="{{ $inputClass }}"
+                                           id="cod_title"
+                                           name="cod_title"
+                                           value="{{ $settings['cod_title'] ?? '' }}"
+                                           placeholder="مثال: صندوق نقدی">
+                                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">در صورت خالی بودن، «پرداخت در محل (COD)» نمایش داده می‌شود.</p>
+                                </div>
+
+                                <div>
+                                    <label for="cod_fund_account_id" class="{{ $labelClass }}">صندوق نقدی متصل (حسابداری)</label>
+                                    @if(!$isAccountingActive)
+                                        <select name="cod_fund_account_id" id="cod_fund_account_id" class="{{ $inputClass }}" disabled>
+                                            <option value="">انتخاب کنید...</option>
+                                        </select>
+                                        <p class="text-xs text-red-500 mt-1">ماژول حسابداری غیرفعال است.</p>
+                                    @elseif($cashFunds->isEmpty())
+                                        <select name="cod_fund_account_id" id="cod_fund_account_id" class="{{ $inputClass }}" disabled>
+                                            <option value="">حساب صندوق نقدی تعریف نشده است</option>
+                                        </select>
+                                        <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                                            هیچ حسابی با نوع «صندوق نقدی» یافت نشد. از بخش
+                                            @if(Route::has('admin.accounting.fund-accounts.index'))
+                                                <a href="{{ route('admin.accounting.fund-accounts.index') }}" class="underline font-bold hover:text-indigo-600 dark:hover:text-indigo-300">حساب‌های خزانه‌داری</a>
+                                            @else
+                                                حساب‌های خزانه‌داری
+                                            @endif
+                                            ایجاد کنید.
+                                        </p>
+                                    @else
+                                        <select name="cod_fund_account_id" id="cod_fund_account_id" class="{{ $inputClass }}">
+                                            <option value="">انتخاب صندوق نقدی...</option>
+                                            @foreach($cashFunds as $fund)
+                                                <option value="{{ $fund->id }}" {{ (string)($settings['cod_fund_account_id'] ?? '') === (string)$fund->id ? 'selected' : '' }}>
+                                                    {{ $fund->name }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">پرداخت‌های ثبت‌شده با این روش در حسابداری به این صندوق نقدی واریز می‌شوند.</p>
+                                    @endif
+                                </div>
                             </div>
 
                             <div>
                                 <label for="cod_guidance" class="{{ $labelClass }}">متن راهنمای کاربر</label>
                                 <textarea class="{{ $inputClass }}" id="cod_guidance" name="cod_guidance" rows="2"
-                                          placeholder="مثال: پس از تأیید سفارش، مبلغ را هنگام تحویل به پیک یا مسئول فروش پرداخت نمایید.">{{ $settings['cod_guidance'] ?? '' }}</textarea>
+                                          placeholder="مثال: پس از تأیید سفارش، مبلغ را هنگام تحویل به پیک یا صندوق نقدی پرداخت نمایید.">{{ $settings['cod_guidance'] ?? '' }}</textarea>
                             </div>
                         </div>
                     </div>

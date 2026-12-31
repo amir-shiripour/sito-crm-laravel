@@ -43,6 +43,14 @@ class Payment extends Model
     protected static ?array $cachedSettings = null;
 
     /**
+     * Clear cached payment settings (useful in tests or after runtime setting updates).
+     */
+    public static function clearCachedSettings(): void
+    {
+        self::$cachedSettings = null;
+    }
+
+    /**
      * Decode and format raw payment method/gateway strings to human-readable Persian names.
      */
     public static function formatMethodName(?string $method, ?string $gateway = null): string
@@ -60,7 +68,7 @@ class Payment extends Model
             try {
                 if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
                     self::$cachedSettings = \Illuminate\Support\Facades\DB::table('settings')
-                        ->whereIn('key', ['pos_devices', 'bank_transfer_accounts', 'installment_types'])
+                        ->whereIn('key', ['pos_devices', 'bank_transfer_accounts', 'installment_types', 'cod_title'])
                         ->pluck('value', 'key')
                         ->toArray();
                 } else {
@@ -148,7 +156,8 @@ class Payment extends Model
 
         // 5. پرداخت در محل
         if ($lower === 'cod') {
-            return 'پرداخت در محل';
+            $customCodTitle = trim((string)(self::$cachedSettings['cod_title'] ?? ''));
+            return $customCodTitle !== '' ? $customCodTitle : 'پرداخت در محل';
         }
 
         // 6. چک / حواله

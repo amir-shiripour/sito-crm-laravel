@@ -33,6 +33,12 @@
     $allStatuses = Status::whereIn('type', ['payment', 'invoice'])->get()->keyBy('name');
 
     $hideCanceled = (bool)($hideCanceled ?? false);
+    $selectedStatusIds = array_values(array_map('intval', $selectedStatusIds ?? []));
+    $statusOptions = $statuses->map(fn($st) => [
+        'id' => (int)$st->id,
+        'name' => $st->name,
+        'color' => $st->color ?: '#6b7280',
+    ])->values()->all();
     $sortBy = $sortBy ?? '';
     $sortDir = $sortDir ?? 'desc';
     $pageInvoiceIds = $invoices->pluck('id')->map(fn($id) => (int)$id)->values()->all();
@@ -49,7 +55,7 @@
         return route('services.invoices.index', $params);
     };
 
-    $hasActiveFilters = request()->hasAny(['search', 'status_id', 'payment_mode', 'customer_id', 'date_from', 'date_to', 'sort', 'dir']);
+    $hasActiveFilters = request()->hasAny(['search', 'status_id', 'status_ids', 'payment_mode', 'customer_id', 'date_from', 'date_to', 'sort', 'dir']);
 @endphp
 
 @section('content')
@@ -255,13 +261,13 @@
         </div>
 
         <form method="GET"
-              class="bg-white dark:bg-gray-800/60 p-5 rounded-3xl border border-gray-100 dark:border-gray-700/50 shadow-sm backdrop-blur-xl">
+              class="relative z-20 bg-white dark:bg-gray-800/60 p-5 rounded-3xl border border-gray-100 dark:border-gray-700/50 shadow-sm backdrop-blur-xl">
             @if($sortBy !== '')
                 <input type="hidden" name="sort" value="{{ $sortBy }}">
                 <input type="hidden" name="dir" value="{{ $sortDir }}">
             @endif
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-4 items-center">
-                <div class="relative xl:col-span-5">
+                <div class="relative xl:col-span-4">
                     <div class="absolute inset-y-0 start-0 ps-5 flex items-center pointer-events-none">
                         <svg class="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"
                              stroke-width="2">
@@ -273,26 +279,123 @@
                            placeholder="جستجو: نام مشتری، شماره فاکتور..."
                            class="w-full rounded-2xl border-gray-200 bg-gray-50 dark:bg-gray-900/50 dark:border-gray-700 ps-12 pe-4 py-3.5 text-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all dark:text-white">
                 </div>
-                <div class="xl:col-span-2">
-                    <select name="status_id"
-                            class="w-full rounded-2xl border-gray-200 bg-gray-50 dark:bg-gray-900/50 dark:border-gray-700 px-4 py-3.5 text-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all dark:text-white cursor-pointer">
-                        <option value="">همه وضعیت‌ها</option>
-                        @foreach($statuses as $st)
-                            <option
-                                value="{{ $st->id }}" @selected(request('status_id') == $st->id)>{{ $st->name }}</option>
-                        @endforeach
-                    </select>
+                <div class="xl:col-span-3 relative"
+                     x-data="{
+                         open: false,
+                         search: '',
+                         options: @js($statusOptions),
+                         selected: @js($selectedStatusIds),
+                         get filtered() {
+                             const q = this.search.trim().toLowerCase();
+                             if (!q) return this.options;
+                             return this.options.filter(o => o.name.toLowerCase().includes(q));
+                         },
+                         toggle(id) {
+                             id = Number(id);
+                             if (this.selected.includes(id)) {
+                                 this.selected = this.selected.filter(i => i !== id);
+                             } else {
+                                 this.selected.push(id);
+                             }
+                         },
+                         selectAll() {
+                             this.selected = this.options.map(o => Number(o.id));
+                         },
+                         clear() {
+                             this.selected = [];
+                         },
+                         buttonLabel() {
+                             if (this.selected.length === 0) return 'همه وضعیت‌ها';
+                             if (this.selected.length === 1) {
+                                 const found = this.options.find(o => Number(o.id) === Number(this.selected[0]));
+                                 return found ? found.name : '۱ وضعیت انتخاب شده';
+                             }
+                             const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                             return String(this.selected.length).replace(/\d/g, d => fa[d]) + ' وضعیت انتخاب شده';
+                         }
+                     }"
+                     @click.outside="open = false">
+                    <template x-for="id in selected" :key="id">
+                        <input type="hidden" name="status_ids[]" :value="id">
+                    </template>
+                    <button type="button"
+                            @click="open = !open"
+                            class="w-full flex items-center justify-between gap-2 rounded-2xl border px-4 py-3.5 text-sm transition-all cursor-pointer text-start"
+                            :class="open || selected.length > 0
+                                ? 'border-indigo-400 bg-indigo-50/70 text-indigo-700 dark:bg-indigo-500/15 dark:border-indigo-500/40 dark:text-indigo-200 ring-2 ring-indigo-500/10'
+                                : 'border-gray-200 bg-gray-50 text-slate-600 dark:bg-gray-900/50 dark:border-gray-700 dark:text-slate-300'">
+                        <span class="truncate font-bold flex items-center gap-2">
+                            <template x-if="selected.length === 1">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0"
+                                      :style="'background:' + (options.find(o => Number(o.id) === Number(selected[0]))?.color || '#6366f1')"></span>
+                            </template>
+                            <span x-text="buttonLabel()"></span>
+                        </span>
+                        <svg class="w-4 h-4 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </button>
+
+                    <div x-show="open"
+                         x-cloak
+                         x-transition.opacity.duration.150ms
+                         class="absolute z-50 mt-2 w-full min-w-[240px] rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl overflow-hidden">
+                        <div class="p-2.5 border-b border-gray-100 dark:border-gray-800 space-y-2">
+                            <input type="text"
+                                   x-model="search"
+                                   placeholder="جستجوی وضعیت..."
+                                   class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
+                            <div class="flex items-center justify-between text-[11px] font-bold px-1">
+                                <button type="button" @click="selectAll()" class="text-indigo-600 dark:text-indigo-300 hover:underline">انتخاب همه</button>
+                                <button type="button" @click="clear()" class="text-rose-600 dark:text-rose-400 hover:underline">پاک کردن</button>
+                            </div>
+                        </div>
+                        <ul class="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                            <template x-for="opt in filtered" :key="opt.id">
+                                <li>
+                                    <button type="button"
+                                            @click="toggle(opt.id)"
+                                            class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors text-start"
+                                            :class="selected.includes(Number(opt.id))
+                                                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                                : 'text-slate-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-gray-800'">
+                                        <span class="flex items-center gap-2 min-w-0">
+                                            <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background:' + opt.color"></span>
+                                            <span class="truncate" x-text="opt.name"></span>
+                                        </span>
+                                        <span class="w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors"
+                                              :class="selected.includes(Number(opt.id))
+                                                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                                                  : 'border-gray-300 dark:border-gray-600'">
+                                            <svg x-show="selected.includes(Number(opt.id))" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                        </span>
+                                    </button>
+                                </li>
+                            </template>
+                            <li x-show="filtered.length === 0" class="px-3 py-3 text-center text-xs text-slate-600 dark:text-slate-300">
+                                وضعیتی یافت نشد
+                            </li>
+                        </ul>
+                        <div class="p-2 border-t border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/60">
+                            <button type="submit"
+                                    class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors">
+                                اعمال وضعیت‌ها
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div class="xl:col-span-3">
                     <input type="hidden" name="hide_canceled" value="0">
                     <label
-                        class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border cursor-pointer select-none transition-all duration-200 {{ $hideCanceled ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-500/15 dark:border-indigo-500/30 dark:text-indigo-300' : 'bg-gray-50 border-gray-200 text-slate-600 dark:bg-gray-900/50 dark:border-gray-700 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-500/40' }}">
-                        <span class="text-sm font-bold flex items-center gap-2 whitespace-nowrap">
+                        class="flex items-center justify-between gap-2.5 px-4 py-3 rounded-2xl border cursor-pointer select-none transition-all duration-200 {{ $hideCanceled ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-500/15 dark:border-indigo-500/30 dark:text-indigo-300' : 'bg-gray-50 border-gray-200 text-slate-600 dark:bg-gray-900/50 dark:border-gray-700 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-500/40' }}">
+                        <span class="text-xs xl:text-sm font-bold flex items-center gap-2 whitespace-nowrap">
                             <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round"
                                       d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
                             </svg>
-                            مخفی کردن لغو شده‌ها
+                            مخفی کردن لغو و ادغام شده‌ها
                         </span>
                         <input type="checkbox" name="hide_canceled" value="1"
                                class="sr-only peer"

@@ -54,7 +54,22 @@
     $hasOnlineMethod = $useGlobalPayment && in_array('online', $activePaymentMethods) && count($onlineGateways) > 0;
     $hasTransferMethod = !$useGlobalPayment || (in_array('transfer', $activePaymentMethods) && count($bankTransferAccounts) > 0);
     $hasPosMethod = !$useGlobalPayment || (in_array('pos', $activePaymentMethods) && count($posDevices) > 0);
-    $hasCodMethod = $useGlobalPayment && in_array('cod', $activePaymentMethods);
+    $hasCodMethod = $useGlobalPayment
+        && in_array('cod', $activePaymentMethods)
+        && ($settings['cod_status'] ?? 'active') !== 'inactive';
+
+    $codTitleRaw = trim((string)($settings['cod_title'] ?? ''));
+    $codTitle = $codTitleRaw !== '' ? $codTitleRaw : 'پرداخت در محل (COD)';
+    $codShortTitle = $codTitleRaw !== '' ? $codTitleRaw : 'در محل';
+    $codFundName = null;
+    if (!empty($settings['cod_fund_account_id']) && \Illuminate\Support\Facades\Schema::hasTable('accounting_fund_accounts')) {
+        $codFundName = \Illuminate\Support\Facades\DB::table('accounting_fund_accounts')
+            ->where('id', $settings['cod_fund_account_id'])
+            ->where('type', 'cash')
+            ->whereNull('deleted_at')
+            ->value('name');
+    }
+    $codGuidance = trim((string)($settings['cod_guidance'] ?? ''));
 
     $hasManual = $hasTransferMethod || $hasPosMethod || $hasCodMethod;
     $hasChequesAvailable = isset($customerCheques) && count($customerCheques) > 0;
@@ -159,7 +174,7 @@
                                     </svg>
                                 </div>
                                 <span class="text-xs font-bold transition-colors"
-                                      :class="paymentType === 'manual' ? 'text-indigo-700 dark:text-indigo-300 font-black' : 'text-gray-600 dark:text-gray-300'">پرداخت بانکی / پوز / در محل</span>
+                                      :class="paymentType === 'manual' ? 'text-indigo-700 dark:text-indigo-300 font-black' : 'text-gray-600 dark:text-gray-300'">پرداخت بانکی / پوز / {{ $codShortTitle }}</span>
                             </div>
                         @endif
 
@@ -349,18 +364,26 @@
 
                             @if($hasCodMethod)
                                 <div class="space-y-2.5">
-                                    <h3 class="text-xs font-black text-gray-500 dark:text-gray-400">پرداخت در محل (COD)</h3>
+                                    <h3 class="text-xs font-black text-slate-600 dark:text-slate-300">{{ $codTitle }}</h3>
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                        <div @click="toggleMethod('cod', 'پرداخت در محل (COD)')"
+                                        <div @click="toggleMethod('cod', @js($codTitle))"
                                              :class="isMethodSelected('cod')
-                                                ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-900/30 shadow-sm ring-2 ring-indigo-500/20'
-                                                : 'border-gray-200 dark:border-gray-700 hover:border-indigo-300 dark:hover:border-indigo-800 bg-white dark:bg-gray-800'"
+                                                ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-500/15 shadow-sm ring-2 ring-indigo-500/20'
+                                                : 'border-gray-200 dark:border-gray-700 hover:border-indigo-300 dark:hover:border-indigo-500/50 bg-white dark:bg-gray-800'"
                                              class="p-4 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between gap-3 focus:outline-none outline-none">
-                                            <div class="flex items-center gap-3">
-                                                <div class="w-9 h-9 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-xs shrink-0">
-                                                    COD
+                                            <div class="flex items-center gap-3 min-w-0">
+                                                <div class="w-9 h-9 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 flex items-center justify-center font-black text-xs shrink-0">
+                                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                              d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
+                                                    </svg>
                                                 </div>
-                                                <span class="text-xs font-black text-gray-800 dark:text-gray-100">پرداخت در محل (COD)</span>
+                                                <div class="min-w-0">
+                                                    <span class="text-xs font-black text-gray-800 dark:text-gray-100 block truncate">{{ $codTitle }}</span>
+                                                    @if($codFundName)
+                                                        <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 block mt-0.5 truncate">صندوق متصل: {{ $codFundName }}</span>
+                                                    @endif
+                                                </div>
                                             </div>
                                             <div class="w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all shrink-0"
                                                  :class="isMethodSelected('cod') ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800'">
@@ -370,6 +393,9 @@
                                             </div>
                                         </div>
                                     </div>
+                                    @if($codGuidance !== '')
+                                        <p class="text-[11px] text-slate-600 dark:text-slate-300 bg-gray-50 dark:bg-gray-900/40 border border-gray-100 dark:border-gray-700/60 rounded-xl px-3.5 py-2">{{ $codGuidance }}</p>
+                                    @endif
                                 </div>
                             @endif
                         </div>
