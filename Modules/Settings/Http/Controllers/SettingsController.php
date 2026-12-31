@@ -56,9 +56,18 @@ class SettingsController extends Controller
         $isAccountingActive = NModule::has('Accounting') && NModule::isEnabled('Accounting');
 
         $banks = collect([]);
+        $cashFunds = collect([]);
         if ($isAccountingActive && Schema::hasTable('accounting_fund_accounts')) {
             $banks = DB::table('accounting_fund_accounts')
                 ->where('type', 'bank')
+                ->whereNull('deleted_at')
+                ->select('id', 'name')
+                ->get();
+
+            $cashFunds = DB::table('accounting_fund_accounts')
+                ->where('type', 'cash')
+                ->whereNull('deleted_at')
+                ->where('status', 1)
                 ->select('id', 'name')
                 ->get();
         }
@@ -171,6 +180,7 @@ class SettingsController extends Controller
         return view('settings::index', compact(
             'settings',
             'banks',
+            'cashFunds',
             'isAccountingActive',
             'isPropertiesActive',
             'isBookingActive',
@@ -301,6 +311,25 @@ class SettingsController extends Controller
 
             if ($key === 'installment_min_cheque_amount' && is_string($value)) {
                 $value = str_replace(',', '', trim($value));
+            }
+
+            if ($key === 'cod_title') {
+                $value = trim((string) $value);
+            }
+
+            if ($key === 'cod_fund_account_id') {
+                $codFundVal = trim((string) $value);
+                $isAccountingActive = NModule::has('Accounting') && NModule::isEnabled('Accounting');
+                if ($codFundVal !== '' && $isAccountingActive && Schema::hasTable('accounting_fund_accounts')) {
+                    $existsCashFund = DB::table('accounting_fund_accounts')
+                        ->where('id', $codFundVal)
+                        ->where('type', 'cash')
+                        ->whereNull('deleted_at')
+                        ->exists();
+                    $value = $existsCashFund ? $codFundVal : '';
+                } else {
+                    $value = $codFundVal;
+                }
             }
 
             // Handle file uploads

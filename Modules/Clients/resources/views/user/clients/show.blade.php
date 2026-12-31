@@ -153,7 +153,7 @@
             const urlParams = new URLSearchParams(window.location.search);
             let defaultTab = 'general';
             if (urlParams.has('orders_page')) defaultTab = 'orders';
-            else if (urlParams.has('invoices_page')) defaultTab = 'invoices';
+            else if (urlParams.has('invoices_page') || urlParams.has('invoice_search') || urlParams.has('invoice_status_ids[]') || urlParams.has('invoice_status_ids') || urlParams.has('invoice_sort') || urlParams.has('invoice_dir') || urlParams.has('hide_canceled')) defaultTab = 'invoices';
             else if (urlParams.has('domains_page')) defaultTab = 'domains';
             else if (urlParams.has('hosting_page') || urlParams.has('directadmin_page')) defaultTab = 'directadmin';
             else if (urlParams.has('transactions_page')) defaultTab = 'transactions';
@@ -2373,7 +2373,156 @@
 
             @if($showServicesTab)
             {{-- ================= Invoices Tab ================= --}}
-            <div x-show="activeTab === 'invoices'" x-cloak x-data="{ invoiceSearch: '', invoiceStatus: '', selectedInvoices: [], submitMerge() { window.location.href = '{{ Route::has('services.invoices.create') ? route('services.invoices.create', ['type' => 'invoice']) : '#' }}&customer_id={{ $client->id }}&merge_invoices=' + this.selectedInvoices.join(','); } }" x-transition:enter="transition ease-out duration-200"
+            @php
+                $invHideCanceled = (bool)($invoiceHideCanceled ?? false);
+                $invSelectedStatusIds = array_values(array_map('intval', $invoiceSelectedStatusIds ?? []));
+                $invStatusCollection = $invoiceStatuses ?? collect([]);
+                $invStatusOptions = $invStatusCollection->map(fn($st) => [
+                    'id' => (int)$st->id,
+                    'name' => $st->name,
+                    'color' => $st->color ?: '#6b7280',
+                ])->values()->all();
+                $invSearchValue = $invoiceSearch ?? '';
+                $invSortBy = $invoiceSortBy ?? '';
+                $invSortDir = $invoiceSortDir ?? 'desc';
+                $invPageIds = $clientInvoices instanceof \Illuminate\Pagination\AbstractPaginator
+                    ? $clientInvoices->getCollection()->pluck('id')->map(fn($id) => (int)$id)->values()->all()
+                    : collect($clientInvoices)->pluck('id')->map(fn($id) => (int)$id)->values()->all();
+
+                $invMergeableIds = [];
+                foreach ($clientInvoices as $invCheck) {
+                    $invRem = $invCheck->remainingAmount();
+                    $invCanc = $invCheck->isCanceled();
+                    $invMerg = $invCheck->isMerged();
+                    if ($invCheck->invoice_number && !$invCanc && !$invMerg && $invRem > 0 && empty($invCheck->meta['is_merged_invoice'])) {
+                        $invMergeableIds[] = (int)$invCheck->id;
+                    }
+                }
+
+                $invSortUrl = function (string $column, string $defaultDir = 'asc') use ($client, $invSortBy, $invSortDir) {
+                    $nextDir = ($invSortBy === $column)
+                        ? ($invSortDir === 'asc' ? 'desc' : 'asc')
+                        : $defaultDir;
+
+                    $params = request()->except(['invoices_page', 'invoice_sort', 'invoice_dir']);
+                    $params['invoice_sort'] = $column;
+                    $params['invoice_dir'] = $nextDir;
+
+                    return route('user.clients.show', array_merge(['client' => $client->id], $params)) . '#invoices';
+                };
+
+                $invHasActiveFilters = request()->hasAny(['invoice_search', 'invoice_status_ids', 'status_ids', 'invoice_sort', 'invoice_dir']);
+                $invResetParams = request()->except(['invoices_page', 'invoice_search', 'invoice_status_ids', 'status_ids', 'invoice_sort', 'invoice_dir']);
+                $invResetUrl = route('user.clients.show', array_merge(['client' => $client->id], $invResetParams)) . '#invoices';
+                $invRenderSortIcon = function (string $column) use ($invSortBy, $invSortDir) {
+                    if ($invSortBy !== $column) {
+                        return '<svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 opacity-60 group-hover/sort:opacity-100 transition-opacity shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/></svg>';
+                    }
+                    if ($invSortDir === 'asc') {
+                        return '<svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>';
+                    }
+                    return '<svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>';
+                };
+            @endphp
+            <div x-show="activeTab === 'invoices'" x-cloak
+                 x-data="{
+                     pageIds: @js($invPageIds),
+                     mergeableIds: @js($invMergeableIds),
+                     selectedInvoices: [],
+                     downloading: false,
+                     downloadMode: null,
+                     errorMessage: '',
+                     toFaNum(val) {
+                         const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                         return String(val).replace(/\d/g, d => fa[d]);
+                     },
+                     get allSelected() {
+                         return this.pageIds.length > 0 && this.pageIds.every(id => this.selectedInvoices.includes(id));
+                     },
+                     get someSelected() {
+                         return this.selectedInvoices.length > 0 && !this.allSelected;
+                     },
+                     get selectedMergeableIds() {
+                         return this.selectedInvoices.filter(id => this.mergeableIds.includes(Number(id)));
+                     },
+                     toggleAll(checked) {
+                         this.errorMessage = '';
+                         if (checked) {
+                             this.selectedInvoices = [...new Set([...this.selectedInvoices, ...this.pageIds])];
+                         } else {
+                             this.selectedInvoices = this.selectedInvoices.filter(id => !this.pageIds.includes(id));
+                         }
+                     },
+                     toggleOne(id, checked) {
+                         this.errorMessage = '';
+                         id = Number(id);
+                         if (checked) {
+                             if (!this.selectedInvoices.includes(id)) this.selectedInvoices.push(id);
+                         } else {
+                             this.selectedInvoices = this.selectedInvoices.filter(item => item !== id);
+                         }
+                     },
+                     clearSelection() {
+                         this.selectedInvoices = [];
+                         this.errorMessage = '';
+                     },
+                     submitMerge() {
+                         if (this.selectedMergeableIds.length < 2) return;
+                         window.location.href = '{{ Route::has('services.invoices.create') ? route('services.invoices.create', ['type' => 'invoice']) : '#' }}&customer_id={{ $client->id }}&merge_invoices=' + this.selectedMergeableIds.join(',');
+                     },
+                     async downloadBulk(mode) {
+                         if (this.selectedInvoices.length === 0 || this.downloading) return;
+                         this.downloading = true;
+                         this.downloadMode = mode;
+                         this.errorMessage = '';
+                         try {
+                             const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+                             const response = await fetch('{{ Route::has('services.invoices.bulk-pdf') ? route('services.invoices.bulk-pdf') : '#' }}', {
+                                 method: 'POST',
+                                 headers: {
+                                     'Content-Type': 'application/json',
+                                     'Accept': 'application/pdf, application/zip, application/json',
+                                     'X-CSRF-TOKEN': csrf,
+                                 },
+                                 body: JSON.stringify({
+                                     ids: this.selectedInvoices,
+                                     mode: mode,
+                                 }),
+                             });
+
+                             if (!response.ok) {
+                                 let msg = 'خطا در تولید فایل. لطفاً دوباره تلاش کنید.';
+                                 try {
+                                     const data = await response.json();
+                                     if (data.message) msg = data.message;
+                                 } catch (e) {}
+                                 this.errorMessage = msg;
+                                 return;
+                             }
+
+                             const disposition = response.headers.get('Content-Disposition') || '';
+                             const match = disposition.match(/filename\*?=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i);
+                             const fallbackName = mode === 'zip' ? 'invoices.zip' : 'invoices.pdf';
+                             const filename = match ? decodeURIComponent(match[1] || match[2]) : fallbackName;
+
+                             const blob = await response.blob();
+                             const url = window.URL.createObjectURL(blob);
+                             const a = document.createElement('a');
+                             a.href = url;
+                             a.download = filename;
+                             document.body.appendChild(a);
+                             a.click();
+                             a.remove();
+                             window.URL.revokeObjectURL(url);
+                         } catch (err) {
+                             this.errorMessage = 'ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.';
+                         } finally {
+                             this.downloading = false;
+                             this.downloadMode = null;
+                         }
+                     }
+                 }"
+                 x-transition:enter="transition ease-out duration-200"
                  x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="p-6 sm:p-8">
 
                 {{-- Invoices Summary Strip --}}
@@ -2437,33 +2586,248 @@
                 </div>
 
                 {{-- Filter Bar --}}
-                <div class="bg-white dark:bg-gray-800/60 p-4 rounded-2xl border border-gray-100 dark:border-gray-700/50 shadow-sm mb-6 backdrop-blur-xl">
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div class="relative">
+                <form method="GET"
+                      action="{{ route('user.clients.show', $client->id) }}#invoices"
+                      class="relative z-20 bg-white dark:bg-gray-800/60 p-4 rounded-2xl border border-gray-100 dark:border-gray-700/50 shadow-sm mb-6 backdrop-blur-xl">
+                    @foreach(request()->except(['invoices_page', 'invoice_search', 'invoice_status_ids', 'status_ids', 'hide_canceled', 'invoice_sort', 'invoice_dir']) as $pKey => $pVal)
+                        @if(is_array($pVal))
+                            @foreach($pVal as $subVal)
+                                <input type="hidden" name="{{ $pKey }}[]" value="{{ $subVal }}">
+                            @endforeach
+                        @else
+                            <input type="hidden" name="{{ $pKey }}" value="{{ $pVal }}">
+                        @endif
+                    @endforeach
+                    @if($invSortBy !== '')
+                        <input type="hidden" name="invoice_sort" value="{{ $invSortBy }}">
+                        <input type="hidden" name="invoice_dir" value="{{ $invSortDir }}">
+                    @endif
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center">
+                        <div class="relative md:col-span-4">
                             <div class="absolute inset-y-0 start-0 ps-4 flex items-center pointer-events-none">
                                 <svg class="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                             </div>
-                            <input type="text" x-model="invoiceSearch" placeholder="جستجوی شماره فاکتور..." class="w-full rounded-xl border-gray-200 bg-gray-50 dark:bg-gray-900/50 dark:border-gray-700 ps-11 pe-4 py-3 text-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all dark:text-white">
+                            <input type="text" name="invoice_search" value="{{ $invSearchValue }}" placeholder="جستجوی شماره فاکتور..." class="w-full rounded-xl border-gray-200 bg-gray-50 dark:bg-gray-900/50 dark:border-gray-700 ps-11 pe-4 py-3 text-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all dark:text-white">
                         </div>
-                        <select x-model="invoiceStatus" class="w-full rounded-xl border-gray-200 bg-gray-50 dark:bg-gray-900/50 dark:border-gray-700 px-4 py-3 text-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all dark:text-white cursor-pointer">
-                            <option value="">همه وضعیت‌ها</option>
-                            <option value="پرداخت شده">پرداخت شده</option>
-                            <option value="در انتظار پرداخت">در انتظار پرداخت</option>
-                            <option value="معوقه">معوقه</option>
-                            <option value="لغو شده">لغو شده</option>
-                        </select>
-                        <div>
+
+                        <div class="md:col-span-3 relative"
+                             x-data="{
+                                 open: false,
+                                 search: '',
+                                 options: @js($invStatusOptions),
+                                 selected: @js($invSelectedStatusIds),
+                                 get filtered() {
+                                     const q = this.search.trim().toLowerCase();
+                                     if (!q) return this.options;
+                                     return this.options.filter(o => o.name.toLowerCase().includes(q));
+                                 },
+                                 toggle(id) {
+                                     id = Number(id);
+                                     if (this.selected.includes(id)) {
+                                         this.selected = this.selected.filter(i => i !== id);
+                                     } else {
+                                         this.selected.push(id);
+                                     }
+                                 },
+                                 selectAll() {
+                                     this.selected = this.options.map(o => Number(o.id));
+                                 },
+                                 clear() {
+                                     this.selected = [];
+                                 },
+                                 buttonLabel() {
+                                     if (this.selected.length === 0) return 'همه وضعیت‌ها';
+                                     if (this.selected.length === 1) {
+                                         const found = this.options.find(o => Number(o.id) === Number(this.selected[0]));
+                                         return found ? found.name : '۱ وضعیت انتخاب شده';
+                                     }
+                                     const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                                     return String(this.selected.length).replace(/\d/g, d => fa[d]) + ' وضعیت انتخاب شده';
+                                 }
+                             }"
+                             @click.outside="open = false">
+                            <template x-for="id in selected" :key="id">
+                                <input type="hidden" name="invoice_status_ids[]" :value="id">
+                            </template>
+                            <button type="button"
+                                    @click="open = !open"
+                                    class="w-full flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm transition-all cursor-pointer text-start"
+                                    :class="open || selected.length > 0
+                                        ? 'border-indigo-400 bg-indigo-50/70 text-indigo-700 dark:bg-indigo-500/15 dark:border-indigo-500/40 dark:text-indigo-200 ring-2 ring-indigo-500/10'
+                                        : 'border-gray-200 bg-gray-50 text-slate-600 dark:bg-gray-900/50 dark:border-gray-700 dark:text-slate-300'">
+                                <span class="truncate font-bold flex items-center gap-2">
+                                    <template x-if="selected.length === 1">
+                                        <span class="w-2.5 h-2.5 rounded-full shrink-0"
+                                              :style="'background:' + (options.find(o => Number(o.id) === Number(selected[0]))?.color || '#6366f1')"></span>
+                                    </template>
+                                    <span x-text="buttonLabel()"></span>
+                                </span>
+                                <svg class="w-4 h-4 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                                </svg>
+                            </button>
+
+                            <div x-show="open"
+                                 x-cloak
+                                 x-transition.opacity.duration.150ms
+                                 class="absolute z-50 mt-2 w-full min-w-[230px] rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xl overflow-hidden">
+                                <div class="p-2.5 border-b border-gray-100 dark:border-gray-800 space-y-2">
+                                    <input type="text"
+                                           x-model="search"
+                                           placeholder="جستجوی وضعیت..."
+                                           class="w-full rounded-xl border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20">
+                                    <div class="flex items-center justify-between text-[11px] font-bold px-1">
+                                        <button type="button" @click="selectAll()" class="text-indigo-600 dark:text-indigo-300 hover:underline">انتخاب همه</button>
+                                        <button type="button" @click="clear()" class="text-rose-600 dark:text-rose-400 hover:underline">پاک کردن</button>
+                                    </div>
+                                </div>
+                                <ul class="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+                                    <template x-for="opt in filtered" :key="opt.id">
+                                        <li>
+                                            <button type="button"
+                                                    @click="toggle(opt.id)"
+                                                    class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors text-start"
+                                                    :class="selected.includes(Number(opt.id))
+                                                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                                        : 'text-slate-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-gray-800'">
+                                                <span class="flex items-center gap-2 min-w-0">
+                                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background:' + opt.color"></span>
+                                                    <span class="truncate" x-text="opt.name"></span>
+                                                </span>
+                                                <span class="w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors"
+                                                      :class="selected.includes(Number(opt.id))
+                                                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                                                          : 'border-gray-300 dark:border-gray-600'">
+                                                    <svg x-show="selected.includes(Number(opt.id))" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                                                    </svg>
+                                                </span>
+                                            </button>
+                                        </li>
+                                    </template>
+                                    <li x-show="filtered.length === 0" class="px-3 py-3 text-center text-xs text-slate-600 dark:text-slate-300">
+                                        وضعیتی یافت نشد
+                                    </li>
+                                </ul>
+                                <div class="p-2 border-t border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/60">
+                                    <button type="submit"
+                                            class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors">
+                                        اعمال وضعیت‌ها
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="md:col-span-3">
+                            <input type="hidden" name="hide_canceled" value="0">
+                            <label
+                                class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border cursor-pointer select-none transition-all duration-200 {{ $invHideCanceled ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-500/15 dark:border-indigo-500/30 dark:text-indigo-300' : 'bg-gray-50 border-gray-200 text-slate-600 dark:bg-gray-900/50 dark:border-gray-700 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-indigo-500/40' }}">
+                                <span class="text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
+                                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                              d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                                    </svg>
+                                    مخفی کردن لغو و ادغام شده‌ها
+                                </span>
+                                <input type="checkbox" name="hide_canceled" value="1"
+                                       class="sr-only peer"
+                                       @checked($invHideCanceled)
+                                       onchange="this.form.submit()">
+                                <span class="relative w-9 h-5 bg-gray-300 dark:bg-gray-700 rounded-full shrink-0 transition-colors peer-checked:bg-indigo-600 dark:peer-checked:bg-indigo-500 after:content-[''] after:absolute after:top-0.5 after:start-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4"></span>
+                            </label>
+                        </div>
+
+                        <div class="md:col-span-2 flex gap-2">
+                            <button type="submit"
+                                    class="flex-1 px-4 py-3 rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border dark:border-indigo-500/30 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                                </svg>
+                                فیلتر
+                            </button>
+                            @if($invHasActiveFilters)
+                                <a href="{{ $invResetUrl }}" title="پاک کردن فیلترها"
+                                   class="px-3.5 py-3 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-bold hover:bg-red-100 dark:hover:bg-red-500/20 transition-colors flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                                    </svg>
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                </form>
+
+                {{-- Bulk Action Bar --}}
+                <div x-show="selectedInvoices.length > 0"
+                     x-cloak
+                     x-transition.opacity.duration.200ms
+                     class="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/90 dark:bg-indigo-500/15 px-5 py-3.5 shadow-sm backdrop-blur-xl mb-6 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 text-sm text-indigo-900 dark:text-indigo-200">
+                            <span class="inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-lg bg-indigo-600 text-white font-black text-xs tabular-nums"
+                                  x-text="toFaNum(selectedInvoices.length)"></span>
+                            <span class="font-bold">فاکتور انتخاب شده است</span>
+                            <button type="button"
+                                    @click="clearSelection()"
+                                    :disabled="downloading"
+                                    class="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 underline-offset-4 hover:underline disabled:opacity-50 transition-colors">
+                                لغو انتخاب
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
                             <button type="button"
                                     @click="submitMerge()"
-                                    :disabled="selectedInvoices.length < 2"
-                                    :class="selectedInvoices.length < 2 ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-gray-700 dark:text-gray-500' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-500/20'"
-                                    class="w-full justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 h-full">
-                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                                    :disabled="selectedMergeableIds.length < 2 || downloading"
+                                    :class="selectedMergeableIds.length < 2 ? 'bg-gray-200 text-gray-500 cursor-not-allowed dark:bg-gray-700/60 dark:text-slate-400' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all active:scale-95">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
                                 ادغام فاکتورها
-                                <span x-show="selectedInvoices.length > 0" class="bg-white/20 px-2 py-0.5 rounded-full text-[11px]" x-text="selectedInvoices.length"></span>
+                                <span x-show="selectedMergeableIds.length > 0" class="px-1.5 py-0.5 rounded-md bg-indigo-500/30 text-[10px] tabular-nums" x-text="toFaNum(selectedMergeableIds.length)"></span>
+                            </button>
+
+                            <button type="button"
+                                    @click="downloadBulk('merged')"
+                                    :disabled="downloading"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-all active:scale-95">
+                                <template x-if="downloading && downloadMode === 'merged'">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                    </svg>
+                                </template>
+                                <template x-if="!(downloading && downloadMode === 'merged')">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                    </svg>
+                                </template>
+                                <span x-text="downloading && downloadMode === 'merged' ? 'در حال تولید PDF...' : 'دانلود PDF یکپارچه'"></span>
+                            </button>
+
+                            <button type="button"
+                                    @click="downloadBulk('zip')"
+                                    :disabled="downloading"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-100 hover:bg-indigo-200/80 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/30 disabled:opacity-60 text-xs font-bold transition-all active:scale-95">
+                                <template x-if="downloading && downloadMode === 'zip'">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                    </svg>
+                                </template>
+                                <template x-if="!(downloading && downloadMode === 'zip')">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+                                    </svg>
+                                </template>
+                                <span x-text="downloading && downloadMode === 'zip' ? 'در حال ساخت ZIP...' : 'دانلود جداگانه (ZIP)'"></span>
                             </button>
                         </div>
                     </div>
+
+                    <div x-show="errorMessage"
+                         x-cloak
+                         class="text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3.5 py-2"
+                         x-text="errorMessage"></div>
                 </div>
 
                 @if($clientInvoices->isNotEmpty())
@@ -2472,23 +2836,65 @@
                             <table class="min-w-full text-sm text-start divide-y divide-gray-100 dark:divide-gray-700/50">
                                 <thead class="bg-gray-50/80 dark:bg-gray-900/40">
                                 <tr>
-                                    <th class="px-4 py-5 w-12 text-center"></th>
-                                    <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-start">شماره فاکتور</th>
-                                    <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">مبلغ کل</th>
-                                    <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">وضعیت پرداخت</th>
-                                    <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">تاریخ صدور</th>
-                                    <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">تاریخ سررسید</th>
-                                    <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-center">وضعیت فاکتور</th>
-                                    <th class="px-6 py-5 font-bold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wider text-end">عملیات</th>
+                                    <th class="px-4 py-5 w-12 text-center">
+                                        <input type="checkbox"
+                                               aria-label="انتخاب همه فاکتورهای این صفحه"
+                                               :checked="allSelected"
+                                               x-effect="$el.indeterminate = someSelected"
+                                               @change="toggleAll($event.target.checked)"
+                                               class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer">
+                                    </th>
+                                    <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-start">
+                                        <a href="{{ $invSortUrl('invoice_number', 'asc') }}"
+                                           class="group/sort inline-flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $invSortBy === 'invoice_number' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                            شماره فاکتور
+                                            {!! $invRenderSortIcon('invoice_number') !!}
+                                        </a>
+                                    </th>
+                                    <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                                        <a href="{{ $invSortUrl('total', 'desc') }}"
+                                           class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $invSortBy === 'total' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                            مبلغ کل
+                                            {!! $invRenderSortIcon('total') !!}
+                                        </a>
+                                    </th>
+                                    <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                                        <a href="{{ $invSortUrl('payment_status', 'asc') }}"
+                                           class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $invSortBy === 'payment_status' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                            وضعیت پرداخت
+                                            {!! $invRenderSortIcon('payment_status') !!}
+                                        </a>
+                                    </th>
+                                    <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                                        <a href="{{ $invSortUrl('issue_date', 'desc') }}"
+                                           class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $invSortBy === 'issue_date' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                            تاریخ صدور
+                                            {!! $invRenderSortIcon('issue_date') !!}
+                                        </a>
+                                    </th>
+                                    <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                                        <a href="{{ $invSortUrl('due_date', 'desc') }}"
+                                           class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $invSortBy === 'due_date' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                            تاریخ سررسید
+                                            {!! $invRenderSortIcon('due_date') !!}
+                                        </a>
+                                    </th>
+                                    <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-center">
+                                        <a href="{{ $invSortUrl('status', 'asc') }}"
+                                           class="group/sort inline-flex items-center justify-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors {{ $invSortBy === 'status' ? 'text-indigo-600 dark:text-indigo-400' : '' }}">
+                                            وضعیت فاکتور
+                                            {!! $invRenderSortIcon('status') !!}
+                                        </a>
+                                    </th>
+                                    <th class="px-6 py-5 font-bold text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider text-end">عملیات</th>
                                 </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-50 dark:divide-gray-700/40">
                                 @foreach($clientInvoices as $invoice)
                                     @php
                                         $remaining   = $invoice->remainingAmount();
-                                        $isCanceled  = str_contains($invoice->status?->name ?? '', 'لغو');
-
-                                        $isMerged = str_contains($invoice->status?->name ?? '', 'ادغام');
+                                        $isCanceled  = $invoice->isCanceled();
+                                        $isMerged    = $invoice->isMerged();
 
                                         if ($isMerged) {
                                             $statusName = $invoice->status?->name ?? 'ادغام شده';
@@ -2512,18 +2918,16 @@
                                             }
                                             $statusName = $hasOverduePayment ? 'معوقه' : ($invoice->status?->name  ?? '—');
                                         }
-                                        $statusColor = $allStatuses[$statusName]->color ?? '#6b7280';
-                                        $searchableText = strtolower($invoice->invoice_number . ' ' . $statusName);
+                                        $statusColor = $invoice->status?->color ?? ($allStatuses[$statusName]->color ?? '#6b7280');
                                     @endphp
                                     <tr class="group hover:bg-gray-50 dark:hover:bg-gray-700/20 transition-colors duration-200"
-                                        data-search="{{ $searchableText }}" data-status="{{ $statusName }}"
-                                        x-show="(!invoiceSearch || $el.dataset.search.includes(invoiceSearch.toLowerCase())) && (!invoiceStatus || $el.dataset.status === invoiceStatus)">
+                                        :class="selectedInvoices.includes({{ (int)$invoice->id }}) ? 'bg-indigo-50/50 dark:bg-indigo-500/10' : ''">
                                         <td class="px-4 py-4 text-center">
-                                            @if($invoice->invoice_number && !$isCanceled && !str_contains($statusName, 'ادغام') && $statusName !== 'پرداخت شده' && empty($invoice->meta['is_merged_invoice']))
-                                                <input type="checkbox" value="{{ $invoice->id }}" x-model="selectedInvoices" class="w-5 h-5 text-indigo-600 bg-gray-100 border-gray-300 rounded focus:ring-indigo-500 dark:focus:ring-indigo-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600 cursor-pointer">
-                                            @else
-                                                <input type="checkbox" disabled class="w-5 h-5 text-gray-300 bg-gray-50 border-gray-200 rounded cursor-not-allowed opacity-50 dark:bg-gray-800 dark:border-gray-700">
-                                            @endif
+                                            <input type="checkbox"
+                                                   aria-label="انتخاب فاکتور {{ $faNum($invoice->invoice_number) }}"
+                                                   :checked="selectedInvoices.includes({{ (int)$invoice->id }})"
+                                                   @change="toggleOne({{ (int)$invoice->id }}, $event.target.checked)"
+                                                   class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer">
                                         </td>
                                         <td class="px-6 py-4">
                                             <a href="{{ route('services.invoices.show', $invoice) }}" class="font-bold text-indigo-600 dark:text-indigo-400 text-base tabular-nums hover:underline">
