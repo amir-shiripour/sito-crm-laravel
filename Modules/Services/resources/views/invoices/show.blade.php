@@ -230,18 +230,30 @@
     if (!$backUrl && request('from_order')) {
         $backUrl = route('user.market.orders.show', request('from_order'));
     }
-    if (!$backUrl && request('from') === 'client') {
-        $backUrl = route('user.clients.show', [$invoice->customer_id ?? 1]) . '#invoices';
+    if (!$backUrl && request('from') === 'client' && $invoice->customer_id) {
+        $backUrl = route('user.clients.show', $invoice->customer_id) . '#invoices';
+    }
+    if (!$backUrl && request('from') === 'client_orders' && $invoice->customer_id) {
+        $backUrl = route('user.clients.show', $invoice->customer_id) . '#orders';
     }
     if (!$backUrl) {
         $referer = request()->header('referer');
-        if ($referer && (str_contains($referer, '/market/orders/') || str_contains($referer, '/market/orders'))) {
-            $backUrl = $referer;
+        if ($referer) {
+            if (str_contains($referer, '/market/orders/') || str_contains($referer, '/market/orders')) {
+                $backUrl = $referer;
+            } elseif (preg_match('#/user/clients/(\d+)#', $referer)) {
+                $backUrl = $referer;
+            }
         }
     }
     if (!$backUrl) {
         $backUrl = route('services.invoices.index');
     }
+
+    $isBackToClient = request('from') === 'client'
+        || request('from') === 'client_orders'
+        || ($backUrl && str_contains((string)$backUrl, '/user/clients/'));
+    $backLabel = $isBackToClient ? 'بازگشت به پرونده مشتری' : 'بازگشت';
 @endphp
 
 @section('content')
@@ -417,11 +429,11 @@
                         @endcan
                     @endif
                     <a href="{{ $backUrl }}"
-                       class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300 text-sm font-bold transition-all active:scale-95">
+                       class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-slate-600 dark:text-slate-200 text-sm font-bold transition-all active:scale-95">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                         </svg>
-                        بازگشت</a>
+                        {{ $backLabel }}</a>
                 </div>
             </div>
         </div>
@@ -545,9 +557,9 @@
             </div>
         @endif
 
-        @if(!empty($buyerExtraFields))
+        @if(!empty($buyerExtraFields) || $invoice->customer_id)
             <div class="{{ $cardClass }}">
-                <div class="p-6 border-b border-gray-100 dark:border-gray-700/50 bg-gray-50/50 dark:bg-gray-900/20">
+                <div class="p-6 border-b border-gray-100 dark:border-gray-700/50 bg-gray-50/50 dark:bg-gray-900/20 flex flex-wrap items-center justify-between gap-4">
                     <h3 class="text-lg font-black text-gray-800 dark:text-gray-100 flex items-center gap-3">
                         <div class="p-2 bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-400 rounded-lg">
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
@@ -558,17 +570,55 @@
                         </div>
                         اطلاعات مشتری
                     </h3>
+                    @if($invoice->customer_id && Route::has('user.clients.show'))
+                        <a href="{{ route('user.clients.show', $invoice->customer_id) }}"
+                           class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 dark:hover:bg-indigo-500/25 transition-all active:scale-95">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                      d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            مشاهده پرونده کلاینت
+                        </a>
+                    @endif
                 </div>
-                <div
-                    class="p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 text-sm">
-                    @foreach($buyerExtraFields as $field)
-                        <div
-                            class="bg-gray-50 dark:bg-gray-800/40 p-4 rounded-xl border border-gray-100 dark:border-gray-700"><span
-                                class="block text-xs font-bold text-gray-400 dark:text-gray-500 mb-1.5">{{ $field['label'] }}</span><span
-                                class="text-gray-800 dark:text-gray-200 text-base font-medium break-all">{{ $faNum($field['value']) }}</span>
+                @if(!empty($buyerExtraFields))
+                    <div
+                        class="p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 text-sm">
+                        @foreach($buyerExtraFields as $field)
+                            <div
+                                class="bg-gray-50 dark:bg-gray-800/40 p-4 rounded-xl border border-gray-100 dark:border-gray-700"><span
+                                    class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">{{ $field['label'] }}</span><span
+                                    class="text-gray-800 dark:text-gray-200 text-base font-medium break-all">{{ $faNum($field['value']) }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                @elseif($invoice->customer)
+                    <div class="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                        <div class="bg-gray-50 dark:bg-gray-800/40 p-4 rounded-xl border border-gray-100 dark:border-gray-700">
+                            <span class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">نام و نام خانوادگی</span>
+                            @if(Route::has('user.clients.show'))
+                                <a href="{{ route('user.clients.show', $invoice->customer_id) }}"
+                                   class="text-indigo-600 dark:text-indigo-300 hover:underline text-base font-bold">
+                                    {{ $invoice->customer->full_name ?? $invoice->client_name }}
+                                </a>
+                            @else
+                                <span class="text-gray-800 dark:text-gray-200 text-base font-medium">{{ $invoice->customer->full_name ?? $invoice->client_name }}</span>
+                            @endif
                         </div>
-                    @endforeach
-                </div>
+                        @if($invoice->customer->phone ?? $invoice->client_phone)
+                            <div class="bg-gray-50 dark:bg-gray-800/40 p-4 rounded-xl border border-gray-100 dark:border-gray-700">
+                                <span class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">شماره تماس</span>
+                                <span class="text-gray-800 dark:text-gray-200 text-base font-medium tabular-nums dir-ltr inline-block">{{ $faNum($invoice->customer->phone ?? $invoice->client_phone) }}</span>
+                            </div>
+                        @endif
+                        @if($invoice->customer->email ?? $invoice->client_email)
+                            <div class="bg-gray-50 dark:bg-gray-800/40 p-4 rounded-xl border border-gray-100 dark:border-gray-700">
+                                <span class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">ایمیل</span>
+                                <span class="text-gray-800 dark:text-gray-200 text-base font-medium break-all">{{ $invoice->customer->email ?? $invoice->client_email }}</span>
+                            </div>
+                        @endif
+                    </div>
+                @endif
             </div>
         @endif
 
