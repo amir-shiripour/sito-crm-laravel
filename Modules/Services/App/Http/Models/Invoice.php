@@ -241,7 +241,7 @@ class Invoice extends Model
     public function isMerged(): bool
     {
         $statusName = $this->status?->name ?? '';
-        if (str_contains($statusName, 'ادغام')) {
+        if (str_contains($statusName, 'ادغام') || str_contains(strtolower($statusName), 'merge')) {
             return true;
         }
 

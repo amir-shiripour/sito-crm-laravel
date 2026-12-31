@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Modules\Services\App\Http\Models\ActivityLog;
 use Modules\Services\App\Http\Models\Invoice;
 use Modules\Services\App\Http\Models\InvoiceItem;
 use Modules\Services\App\Http\Models\Order;
@@ -20,14 +21,24 @@ use Throwable;
 class InvoiceMergeService
 {
     /**
+     * Check whether an invoice was automatically created by a workflow (not manually by a user).
+     */
+    private function isWorkflowCreatedInvoice(Invoice $invoice): bool
+    {
+        $meta = is_array($invoice->meta) ? $invoice->meta : (json_decode($invoice->meta ?? '', true) ?? []);
+        return !empty($meta['created_by_workflow']) && empty($meta['created_by_manual_renewal']);
+    }
+
+    /**
      * Merge multiple invoices into a single comprehensive invoice.
      *
      * @param array<int> $invoiceIds
      * @param int|null $actorId
+     * @param bool $isAutoMerged
      * @return Invoice|null
      * @throws Exception
      */
-    public function mergeInvoices(array $invoiceIds, ?int $actorId = null): ?Invoice
+    public function mergeInvoices(array $invoiceIds, ?int $actorId = null, bool $isAutoMerged = false): ?Invoice
     {
         $invoiceIds = array_values(array_unique(array_filter(array_map('intval', $invoiceIds))));
 
@@ -85,8 +96,26 @@ class InvoiceMergeService
 
         $allMergedOrderIds = [];
         $mergedOrderIdsByInvoice = [];
+        $movedPaymentIdsByInvoice = [];
+        $movedMarketOrderIdsByInvoice = [];
+        $previousStatusIdsByInvoice = [];
         $allMergedExtraDiscount = 0;
+        $hasMarketSourceCol = Module::has('Market')
+            && Module::isEnabled('Market')
+            && Schema::hasTable('market_orders')
+            && Schema::hasColumn('market_orders', 'source_invoice_id');
+
         foreach ($invoices as $inv) {
+            $previousStatusIdsByInvoice[$inv->id] = $inv->status_id;
+            $movedPaymentIdsByInvoice[$inv->id] = Payment::where('invoice_id', $inv->id)->pluck('id')->map(fn($id) => (int)$id)->all();
+            if ($hasMarketSourceCol) {
+                $movedMarketOrderIdsByInvoice[$inv->id] = DB::table('market_orders')
+                    ->where('source_invoice_id', $inv->id)
+                    ->pluck('id')
+                    ->map(fn($id) => (int)$id)
+                    ->all();
+            }
+
             $invMeta = is_array($inv->meta) ? $inv->meta : (json_decode($inv->meta, true) ?? []);
             $sourceExtraDisc = (float)($invMeta['extra_discount_value'] ?? 0);
             if ($sourceExtraDisc > 0) {
@@ -190,14 +219,21 @@ class InvoiceMergeService
             $clientName, $clientPhone, $clientEmail, $issueDate, $dueDate,
             $subtotal, $totalDiscount, $totalTax, $roundedGrandTotal, $currency,
             $actorId, $preparedItems, $invoices, $invoiceIds, $roundingMeta,
-            $allMergedOrderIds, $mergedOrderIdsByInvoice, $allMergedExtraDiscount
+            $allMergedOrderIds, $mergedOrderIdsByInvoice, $movedPaymentIdsByInvoice,
+            $movedMarketOrderIdsByInvoice, $previousStatusIdsByInvoice, $allMergedExtraDiscount,
+            $isAutoMerged, $hasMarketSourceCol
         ) {
             $meta = [
                 'is_merged_invoice' => true,
                 'merged_from_invoice_ids' => $invoiceIds,
                 'merged_order_ids' => $allMergedOrderIds,
-                'auto_merged' => true,
+                'merged_order_ids_by_invoice' => $mergedOrderIdsByInvoice,
+                'moved_payment_ids_by_invoice' => $movedPaymentIdsByInvoice,
+                'auto_merged' => $isAutoMerged,
             ];
+            if ($hasMarketSourceCol) {
+                $meta['moved_market_order_ids_by_invoice'] = $movedMarketOrderIdsByInvoice;
+            }
             if ($allMergedExtraDiscount > 0) {
                 $meta['extra_discount_type'] = 'amount';
                 $meta['extra_discount_value'] = $allMergedExtraDiscount;
@@ -239,19 +275,22 @@ class InvoiceMergeService
             Payment::whereIn('invoice_id', $invoiceIds)->update(['invoice_id' => $newInvoice->id]);
             Order::whereIn('invoice_id', $invoiceIds)->update(['invoice_id' => $newInvoice->id]);
 
-            if (Module::has('Market') && Module::isEnabled('Market')) {
-                if (Schema::hasTable('market_orders') && Schema::hasColumn('market_orders', 'source_invoice_id')) {
-                    DB::table('market_orders')->whereIn('source_invoice_id', $invoiceIds)
-                        ->update(['source_invoice_id' => $newInvoice->id]);
-                }
+            if ($hasMarketSourceCol) {
+                DB::table('market_orders')->whereIn('source_invoice_id', $invoiceIds)
+                    ->update(['source_invoice_id' => $newInvoice->id]);
             }
 
             // Update source invoices status and meta
             foreach ($invoices as $sourceInv) {
                 $sMeta = is_array($sourceInv->meta) ? $sourceInv->meta : (json_decode($sourceInv->meta, true) ?? []);
                 unset($sMeta['is_merged_invoice']);
+                $sMeta['previous_status_id'] = $previousStatusIdsByInvoice[$sourceInv->id] ?? $sourceInv->status_id;
                 $sMeta['was_merged_into'] = $newInvoice->id;
                 $sMeta['merged_order_ids'] = $mergedOrderIdsByInvoice[$sourceInv->id] ?? [];
+                $sMeta['moved_payment_ids'] = $movedPaymentIdsByInvoice[$sourceInv->id] ?? [];
+                if ($hasMarketSourceCol) {
+                    $sMeta['moved_market_order_ids'] = $movedMarketOrderIdsByInvoice[$sourceInv->id] ?? [];
+                }
                 $sourceInv->update([
                     'status_id' => $mergedStatus?->id ?? $sourceInv->status_id,
                     'meta' => $sMeta,
@@ -280,8 +319,204 @@ class InvoiceMergeService
     }
 
     /**
-     * Check if auto-merging is enabled and if concurrent invoices exist for the same customer.
-     * If so, merge them immediately into one comprehensive invoice.
+     * Reverse a merged invoice back to its original source invoices.
+     *
+     * @param Invoice $mergedInvoice
+     * @param int|null $actorId
+     * @return array<int, Invoice> Restored source invoices
+     * @throws Exception
+     */
+    public function unmergeInvoice(Invoice $mergedInvoice, ?int $actorId = null): array
+    {
+        $meta = is_array($mergedInvoice->meta) ? $mergedInvoice->meta : (json_decode($mergedInvoice->meta ?? '', true) ?? []);
+
+        if (empty($meta['is_merged_invoice']) || empty($meta['merged_from_invoice_ids']) || !is_array($meta['merged_from_invoice_ids'])) {
+            throw new Exception('این فاکتور حاصل ادغام نیست و امکان بازگردانی ندارد.');
+        }
+
+        if (!empty($meta['was_unmerged'])) {
+            throw new Exception('ادغام این فاکتور قبلاً لغو و به فاکتورهای قبلی بازگردانده شده است.');
+        }
+
+        $sourceIds = array_values(array_unique(array_filter(array_map('intval', $meta['merged_from_invoice_ids']))));
+        $sourceInvoices = Invoice::with('status')->whereIn('id', $sourceIds)->get();
+
+        if ($sourceInvoices->isEmpty()) {
+            throw new Exception('فاکتورهای مبدا برای بازگردانی یافت نشدند.');
+        }
+
+        // Gather all moved payment IDs mapped by source invoice ID
+        $movedPaymentsMap = is_array($meta['moved_payment_ids_by_invoice'] ?? null)
+            ? $meta['moved_payment_ids_by_invoice']
+            : [];
+        $allMovedPaymentIds = [];
+        foreach ($sourceInvoices as $sourceInv) {
+            $sMeta = is_array($sourceInv->meta) ? $sourceInv->meta : (json_decode($sourceInv->meta ?? '', true) ?? []);
+            $idsForInv = $movedPaymentsMap[$sourceInv->id] ?? $movedPaymentsMap[(string)$sourceInv->id] ?? ($sMeta['moved_payment_ids'] ?? []);
+            $idsForInv = array_values(array_unique(array_filter(array_map('intval', is_array($idsForInv) ? $idsForInv : []))));
+            $movedPaymentsMap[$sourceInv->id] = $idsForInv;
+            $allMovedPaymentIds = array_merge($allMovedPaymentIds, $idsForInv);
+        }
+        $allMovedPaymentIds = array_values(array_unique($allMovedPaymentIds));
+
+        // Block unmerge if there are new active payments recorded directly on the merged invoice
+        $activePaymentsOnMerged = Payment::where('invoice_id', $mergedInvoice->id)
+            ->where('status', '!=', 'canceled')
+            ->get();
+
+        $newIndependentPayments = $activePaymentsOnMerged->filter(
+            fn($p) => !in_array((int)$p->id, $allMovedPaymentIds, true)
+        );
+
+        if ($newIndependentPayments->isNotEmpty()) {
+            throw new Exception('روی این فاکتور تجمیعی پرداخت جدیدی ثبت شده است. لطفاً ابتدا پرداخت‌های ثبت‌شده روی فاکتور تجمیعی را لغو کنید تا امکان بازگردانی به فاکتورهای قبلی فراهم شود.');
+        }
+
+        $canceledStatus = Status::where(function ($q) {
+            $q->where('name', 'LIKE', '%لغو%')
+                ->orWhereRaw('LOWER(name) LIKE ?', ['%cancel%']);
+        })->whereIn('type', ['payment', 'invoice'])->first()
+            ?? Status::where('name', 'LIKE', '%لغو%')->first();
+
+        $pendingStatus = Status::where('type', 'payment')->where('name', 'در انتظار پرداخت')->first()
+            ?? Status::where('type', 'payment')->where('name', 'LIKE', '%انتظار%')->first()
+            ?? Status::where('type', 'invoice')->where('is_default', true)->first()
+            ?? Status::where('type', 'payment')->first();
+
+        $paidStatus = Status::where('name', 'پرداخت شده')->first()
+            ?? Status::where('name', 'LIKE', '%پرداخت شده%')->first();
+
+        $hasMarketSourceCol = Module::has('Market')
+            && Module::isEnabled('Market')
+            && Schema::hasTable('market_orders')
+            && Schema::hasColumn('market_orders', 'source_invoice_id');
+
+        $mergedOrdersMap = is_array($meta['merged_order_ids_by_invoice'] ?? null)
+            ? $meta['merged_order_ids_by_invoice']
+            : [];
+        $movedMarketOrdersMap = is_array($meta['moved_market_order_ids_by_invoice'] ?? null)
+            ? $meta['moved_market_order_ids_by_invoice']
+            : [];
+
+        $restoredInvoices = [];
+
+        DB::transaction(function () use (
+            $mergedInvoice, $meta, $sourceInvoices, $movedPaymentsMap,
+            $mergedOrdersMap, $movedMarketOrdersMap, $canceledStatus,
+            $pendingStatus, $paidStatus, $hasMarketSourceCol, $actorId, &$restoredInvoices
+        ) {
+            foreach ($sourceInvoices as $sourceInv) {
+                $sMeta = is_array($sourceInv->meta) ? $sourceInv->meta : (json_decode($sourceInv->meta ?? '', true) ?? []);
+
+                // 1. Restore payments originally belonging to this source invoice
+                $paymentIds = $movedPaymentsMap[$sourceInv->id] ?? [];
+                if (!empty($paymentIds)) {
+                    Payment::whereIn('id', $paymentIds)
+                        ->where('invoice_id', $mergedInvoice->id)
+                        ->update(['invoice_id' => $sourceInv->id]);
+                }
+
+                // 2. Restore service orders
+                $orderIds = $mergedOrdersMap[$sourceInv->id]
+                    ?? $mergedOrdersMap[(string)$sourceInv->id]
+                    ?? ($sMeta['merged_order_ids'] ?? []);
+                $orderIds = array_values(array_unique(array_filter(array_map('intval', is_array($orderIds) ? $orderIds : []))));
+                if (!empty($orderIds)) {
+                    Order::whereIn('id', $orderIds)
+                        ->where('invoice_id', $mergedInvoice->id)
+                        ->update(['invoice_id' => $sourceInv->id]);
+                }
+
+                // 3. Restore market orders if applicable
+                if ($hasMarketSourceCol) {
+                    $marketOrderIds = $movedMarketOrdersMap[$sourceInv->id]
+                        ?? $movedMarketOrdersMap[(string)$sourceInv->id]
+                        ?? ($sMeta['moved_market_order_ids'] ?? []);
+                    $marketOrderIds = array_values(array_unique(array_filter(array_map('intval', is_array($marketOrderIds) ? $marketOrderIds : []))));
+                    if (!empty($marketOrderIds)) {
+                        DB::table('market_orders')
+                            ->whereIn('id', $marketOrderIds)
+                            ->where('source_invoice_id', $mergedInvoice->id)
+                            ->update(['source_invoice_id' => $sourceInv->id]);
+                    }
+                }
+
+                // 4. Determine status to restore (prefer saved previous_status_id unless it was mistakenly the 'invoice' type label)
+                $previousStatusId = isset($sMeta['previous_status_id']) ? (int)$sMeta['previous_status_id'] : null;
+                $previousStatus = $previousStatusId ? Status::find($previousStatusId) : null;
+                $isWrongDocumentTypeStatus = $previousStatus
+                    && $previousStatus->type === 'invoice'
+                    && trim((string)$previousStatus->name) === 'فاکتور';
+
+                if ($previousStatus && !$isWrongDocumentTypeStatus) {
+                    $restoredStatusId = $previousStatus->id;
+                } else {
+                    $calcPaid = $sourceInv->calculatePaidAmount();
+                    $restoredStatusId = ($calcPaid >= (int)$sourceInv->total && (int)$sourceInv->total > 0 && $paidStatus)
+                        ? $paidStatus->id
+                        : ($pendingStatus?->id ?? $sourceInv->status_id);
+                }
+
+                // 5. Clean merge metadata on source invoice
+                if (isset($sMeta['was_merged_into']) && (int)$sMeta['was_merged_into'] === (int)$mergedInvoice->id) {
+                    unset($sMeta['was_merged_into']);
+                }
+                unset($sMeta['previous_status_id'], $sMeta['moved_payment_ids'], $sMeta['moved_market_order_ids']);
+                $sMeta['unmerged_from_invoice_id'] = $mergedInvoice->id;
+                $sMeta['unmerged_at'] = now()->toDateTimeString();
+
+                $sourceInv->status_id = $restoredStatusId;
+                $sourceInv->meta = $sMeta;
+                $sourceInv->paid_amount = $sourceInv->calculatePaidAmount();
+                $sourceInv->save();
+
+                $restoredInvoices[] = $sourceInv;
+
+                ActivityLog::log(
+                    'بازگردانی از ادغام',
+                    $sourceInv,
+                    "فاکتور شماره {$sourceInv->invoice_number} پس از لغو ادغام فاکتور تجمیعی {$mergedInvoice->invoice_number} به حالت قبل بازگردانده شد."
+                );
+            }
+
+            // 6. Cancel the merged invoice and record unmerge audit metadata
+            $meta['was_unmerged'] = true;
+            $meta['unmerged_at'] = now()->toDateTimeString();
+            $meta['unmerged_by'] = $actorId ?: Auth::id();
+
+            $mergedNoteLine = 'ادغام این فاکتور در تاریخ ' . now()->format('Y/m/d H:i') . ' لغو شد و فاکتورهای مبدا به حالت قبل بازگردانده شدند.';
+            $mergedInvoice->notes = trim(($mergedInvoice->notes ? $mergedInvoice->notes . "\n" : '') . $mergedNoteLine);
+            if ($canceledStatus) {
+                $mergedInvoice->status_id = $canceledStatus->id;
+            }
+            $mergedInvoice->paid_amount = 0;
+            $mergedInvoice->meta = $meta;
+            $mergedInvoice->save();
+
+            ActivityLog::log(
+                'لغو ادغام فاکتور',
+                $mergedInvoice,
+                "ادغام فاکتور تجمیعی {$mergedInvoice->invoice_number} لغو شد و به فاکتورهای قبلی بازگردانده شد."
+            );
+        });
+
+        // Cancel accounting document for the merged invoice safely (outside core DB transaction)
+        if (Module::has('Accounting') && Module::isEnabled('Accounting')) {
+            try {
+                app(\Modules\Accounting\App\Services\AccountingEngine::class)->cancelServiceInvoice($mergedInvoice);
+            } catch (Throwable $e) {
+                Log::error("[InvoiceMergeService] Error cancelling accounting document during unmerge of invoice #{$mergedInvoice->id}: " . $e->getMessage());
+            }
+        }
+
+        Log::info("[InvoiceMergeService] Successfully unmerged Invoice #{$mergedInvoice->id} back into [" . implode(',', $sourceIds) . "]");
+
+        return $restoredInvoices;
+    }
+
+    /**
+     * Check if auto-merging is enabled and if concurrent workflow-created invoices exist for the same customer.
+     * Manual invoices and manual renewal invoices are never auto-merged.
      *
      * @param Invoice $triggerInvoice
      * @return Invoice|null
@@ -292,6 +527,11 @@ class InvoiceMergeService
             // 1. Check if auto merge setting is enabled
             $autoMergeEnabled = Setting::where('key', 'services_auto_merge_concurrent_invoices')->value('value');
             if ($autoMergeEnabled !== '1' && $autoMergeEnabled !== 1 && $autoMergeEnabled !== true) {
+                return null;
+            }
+
+            // 2. Only auto-merge invoices created automatically by workflows (never manual invoices)
+            if (!$this->isWorkflowCreatedInvoice($triggerInvoice)) {
                 return null;
             }
 
@@ -311,8 +551,8 @@ class InvoiceMergeService
                 return null;
             }
 
-            // 2. Find eligible concurrent invoices for the same customer
-            // Must have matching issue_date and due_date, non-proforma, not paid, not canceled, not merged
+            // 3. Find eligible concurrent workflow-created invoices for the same customer
+            // Must have matching issue_date and due_date, non-proforma, not paid, not canceled, not merged, and created by workflow
             $query = Invoice::where('customer_id', $triggerInvoice->customer_id)
                 ->whereNull('proforma_invoice_number')
                 ->whereDate('issue_date', $issueDate)
@@ -323,7 +563,10 @@ class InvoiceMergeService
                 });
 
             $eligibleInvoices = $query->with(['status', 'items'])->get()->filter(function (Invoice $inv) {
-                return !$inv->isCanceled() && !$inv->isMerged() && !$inv->isPaid();
+                return !$inv->isCanceled()
+                    && !$inv->isMerged()
+                    && !$inv->isPaid()
+                    && $this->isWorkflowCreatedInvoice($inv);
             });
 
             if ($eligibleInvoices->count() < 2) {
@@ -332,9 +575,9 @@ class InvoiceMergeService
 
             $invoiceIdsToMerge = $eligibleInvoices->pluck('id')->all();
 
-            Log::info("[InvoiceMergeService] Found {$eligibleInvoices->count()} concurrent invoices for customer #{$triggerInvoice->customer_id} on date {$issueDate} & due {$dueDate}. Merging: [" . implode(',', $invoiceIdsToMerge) . "]");
+            Log::info("[InvoiceMergeService] Found {$eligibleInvoices->count()} concurrent workflow invoices for customer #{$triggerInvoice->customer_id} on date {$issueDate} & due {$dueDate}. Merging: [" . implode(',', $invoiceIdsToMerge) . "]");
 
-            return $this->mergeInvoices($invoiceIdsToMerge, $triggerInvoice->created_by);
+            return $this->mergeInvoices($invoiceIdsToMerge, $triggerInvoice->created_by, true);
         } catch (Throwable $e) {
             Log::error("[InvoiceMergeService] Auto-merge failed for invoice #{$triggerInvoice->id}: " . $e->getMessage(), [
                 'exception' => $e,

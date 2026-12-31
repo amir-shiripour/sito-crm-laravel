@@ -398,18 +398,6 @@ class OrderController extends Controller
                 "فاکتور تمدید دوره‌ای دستی شماره {$renewalInvoice->invoice_number} برای سفارش {$order->order_number} صادر گردید."
             );
 
-            // Check and auto-merge concurrent invoices if enabled in settings
-            if (class_exists(InvoiceMergeService::class)) {
-                try {
-                    $mergedInvoice = app(InvoiceMergeService::class)->checkAndAutoMergeConcurrentInvoices($renewalInvoice);
-                    if ($mergedInvoice) {
-                        $renewalInvoice = $mergedInvoice;
-                    }
-                } catch (\Throwable $e) {
-                    Log::error('[OrderController] Auto-merge check failed: ' . $e->getMessage());
-                }
-            }
-
             // Trigger invoice_created workflow on the renewal invoice so other workflows continue to run
             if (class_exists(WorkflowEngine::class)) {
                 try {

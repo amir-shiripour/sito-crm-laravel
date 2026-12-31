@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Modules\Services\App\Console\Commands\ServicesInstall;
 use Modules\Services\App\Console\Commands\ServicesUpdatePermissions;
+use Modules\Services\App\Console\Commands\FixInvoiceStatuses;
 use Modules\Services\App\Http\Models\Invoice;
 use Modules\Services\App\Http\Models\Service;
 use Modules\Services\App\Http\Models\ServicePackage;
@@ -41,6 +42,7 @@ class ServicesServiceProvider extends ServiceProvider
             SeedServiceWorkflows::class,
             ServicesInstall::class,
             ServicesUpdatePermissions::class,
+            FixInvoiceStatuses::class,
         ]);
 
         Order::observe(OrderObserver::class);
