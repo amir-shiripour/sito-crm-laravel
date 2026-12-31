@@ -301,16 +301,51 @@ class InvoiceController extends Controller
             ->when(!empty($excludeIds), fn($q) => $q->whereNotIn('id', $excludeIds))
             ->with(['payments', 'status']);
 
-        $mergedStatusIds = Status::where('name', 'LIKE', '%ادغام%')->pluck('id');
+        $mergedStatusIds = Status::query()
+            ->where(function ($q) {
+                $q->where('name', 'LIKE', '%ادغام%')
+                    ->orWhereRaw('LOWER(name) LIKE ?', ['%merge%']);
+            })
+            ->pluck('id');
+
         if ($mergedStatusIds->isNotEmpty()) {
-            $query->whereNotIn('status_id', $mergedStatusIds);
+            $query->where(function ($sub) use ($mergedStatusIds) {
+                $sub->whereNull('status_id')
+                    ->orWhereNotIn('status_id', $mergedStatusIds);
+            });
         }
 
         $invoices = $query->latest()->get();
 
-        $unpaidInvoices = $invoices->filter(function ($inv) use ($excludeIds) {
+        // Build safety set of invoice IDs already referenced inside active (non-canceled, non-unmerged) merged invoices
+        $alreadyClaimedIds = [];
+        $allMergedParents = Invoice::where('customer_id', $client->id)
+            ->whereNotNull('invoice_number')
+            ->with('status')
+            ->get();
+
+        foreach ($allMergedParents as $parentInv) {
+            if ($parentInv->isCanceled()) {
+                continue;
+            }
+            $pMeta = is_array($parentInv->meta) ? $parentInv->meta : (json_decode($parentInv->meta ?? '', true) ?? []);
+            if (!empty($pMeta['was_unmerged']) || empty($pMeta['merged_from_invoice_ids']) || !is_array($pMeta['merged_from_invoice_ids'])) {
+                continue;
+            }
+            // Only treat as claimed when the parent invoice is actually in merge mode (not plain debt reference) or marked is_merged_invoice
+            if (!empty($pMeta['is_merged_invoice'])) {
+                foreach ($pMeta['merged_from_invoice_ids'] as $cid) {
+                    $alreadyClaimedIds[(int)$cid] = true;
+                }
+            }
+        }
+
+        $unpaidInvoices = $invoices->filter(function ($inv) use ($excludeIds, $alreadyClaimedIds) {
+            // Note: merged parent invoices (is_merged_invoice = true, no was_merged_into) ARE valid debts and stay visible.
+            // Only source invoices that were already merged into another active invoice are hidden.
             return !in_array((string)$inv->id, $excludeIds, true)
                 && !in_array($inv->id, $excludeIds, true)
+                && !isset($alreadyClaimedIds[(int)$inv->id])
                 && !$inv->isCanceled()
                 && !$inv->isMerged()
                 && $inv->remainingAmount() > 0;
@@ -691,11 +726,33 @@ class InvoiceController extends Controller
 
             if (!empty($debtIds) && !$isProforma) {
                 $sourceInvoiceIds = array_values(array_unique($debtIds));
-                $sourceInvoices = Invoice::whereIn('id', $sourceInvoiceIds)->get();
+                $sourceInvoices = Invoice::with('status')
+                    ->whereIn('id', $sourceInvoiceIds)
+                    ->get()
+                    ->filter(fn($sInv) => !$sInv->isCanceled() && !$sInv->isMerged())
+                    ->values();
+                $sourceInvoiceIds = $sourceInvoices->pluck('id')->map(fn($id) => (int)$id)->all();
+            } else {
+                $sourceInvoiceIds = [];
+                $sourceInvoices = collect();
+            }
 
+            if ($sourceInvoices->isNotEmpty() && !$isProforma) {
                 $mergedOrderIdsByInvoice = [];
+                $movedPaymentIdsByInvoice = [];
+                $movedMarketOrderIdsByInvoice = [];
+                $previousStatusIdsByInvoice = [];
                 $allMergedOrderIds = [];
+                $hasMarketSourceCol = $this->isMarketModuleEnabled()
+                    && Schema::hasTable('market_orders')
+                    && Schema::hasColumn('market_orders', 'source_invoice_id');
+
                 foreach ($sourceInvoices as $sourceInv) {
+                    $previousStatusIdsByInvoice[$sourceInv->id] = $sourceInv->status_id;
+                    $movedPaymentIdsByInvoice[$sourceInv->id] = Payment::where('invoice_id', $sourceInv->id)->pluck('id')->map(fn($id) => (int)$id)->all();
+                    if ($hasMarketSourceCol) {
+                        $movedMarketOrderIdsByInvoice[$sourceInv->id] = MarketOrder::where('source_invoice_id', $sourceInv->id)->pluck('id')->map(fn($id) => (int)$id)->all();
+                    }
                     $invOrderIds = Order::where('invoice_id', $sourceInv->id)->pluck('id')->all();
                     $sMeta = is_array($sourceInv->meta) ? $sourceInv->meta : (json_decode($sourceInv->meta, true) ?? []);
                     if (!empty($sMeta['source_order_id'])) {
@@ -711,26 +768,32 @@ class InvoiceController extends Controller
                 $allMergedOrderIds = array_values(array_unique(array_filter($allMergedOrderIds)));
 
                 // Transfer payments and orders only if it's merge mode
-                if ($request->has('merge_invoices') || $request->filled('merged_from_invoice_ids')) {
+                $isMergeMode = $request->has('merge_invoices') || $request->filled('merged_from_invoice_ids');
+                if ($isMergeMode) {
                     Payment::whereIn('invoice_id', $sourceInvoiceIds)
                         ->update(['invoice_id' => $invoice->id]);
 
                     Order::whereIn('invoice_id', $sourceInvoiceIds)
                         ->update(['invoice_id' => $invoice->id]);
 
-                    if ($this->isMarketModuleEnabled() && Schema::hasTable('market_orders') && Schema::hasColumn('market_orders', 'source_invoice_id')) {
+                    if ($hasMarketSourceCol) {
                         MarketOrder::whereIn('source_invoice_id', $sourceInvoiceIds)
                             ->update(['source_invoice_id' => $invoice->id]);
                     }
                 }
 
-                // Mark old invoices as merged
-                $mergedStatus = Status::where('type', 'invoice')->where('name', 'ادغام شده')->first();
+                // Mark old invoices as merged (store exact undo snapshot for unmerge)
+                $mergedStatus = $this->resolveMergedStatus();
                 foreach ($sourceInvoices as $sourceInv) {
                     $meta = is_array($sourceInv->meta) ? $sourceInv->meta : (json_decode($sourceInv->meta, true) ?? []);
                     if (isset($meta['is_merged_invoice'])) unset($meta['is_merged_invoice']);
+                    $meta['previous_status_id'] = $previousStatusIdsByInvoice[$sourceInv->id] ?? $sourceInv->status_id;
                     $meta['was_merged_into'] = $invoice->id;
                     $meta['merged_order_ids'] = $mergedOrderIdsByInvoice[$sourceInv->id] ?? [];
+                    $meta['moved_payment_ids'] = $isMergeMode ? ($movedPaymentIdsByInvoice[$sourceInv->id] ?? []) : [];
+                    if ($hasMarketSourceCol && $isMergeMode) {
+                        $meta['moved_market_order_ids'] = $movedMarketOrderIdsByInvoice[$sourceInv->id] ?? [];
+                    }
                     $sourceInv->update([
                         'status_id' => $mergedStatus?->id ?? $sourceInv->status_id,
                         'meta' => $meta,
@@ -742,6 +805,12 @@ class InvoiceController extends Controller
                 $newMeta['is_merged_invoice'] = true;
                 $newMeta['merged_from_invoice_ids'] = $sourceInvoiceIds;
                 $newMeta['merged_order_ids'] = $allMergedOrderIds;
+                $newMeta['merged_order_ids_by_invoice'] = $mergedOrderIdsByInvoice;
+                $newMeta['moved_payment_ids_by_invoice'] = $isMergeMode ? $movedPaymentIdsByInvoice : [];
+                if ($hasMarketSourceCol && $isMergeMode) {
+                    $newMeta['moved_market_order_ids_by_invoice'] = $movedMarketOrderIdsByInvoice;
+                }
+                $newMeta['auto_merged'] = false;
                 $invoice->update(['meta' => $newMeta]);
             }
 
@@ -980,8 +1049,7 @@ class InvoiceController extends Controller
             // 1. Unmerge invoices that were previously merged but are now removed
             $removedInvoiceIds = array_values(array_diff($previousMergedIds, $debtIds));
             if (!empty($removedInvoiceIds)) {
-                $defaultInvoiceStatus = Status::where('type', 'invoice')->where('is_default', 1)->first()
-                    ?? Status::where('type', 'invoice')->first();
+                $pendingPaymentStatus = $this->resolvePendingPaymentStatus();
                 $paidStatus = Status::where('name', 'پرداخت شده')->first()
                     ?? Status::where('name', 'LIKE', '%پرداخت شده%')->first();
 
@@ -995,10 +1063,8 @@ class InvoiceController extends Controller
                         Order::whereIn('id', $rMeta['merged_order_ids'])->update(['invoice_id' => $rInv->id]);
                     }
 
-                    $calcPaid = $rInv->calculatePaidAmount();
-                    $targetStatusId = ($calcPaid >= (int)$rInv->total && $paidStatus)
-                        ? $paidStatus->id
-                        : ($defaultInvoiceStatus?->id ?? $rInv->status_id);
+                    $targetStatusId = $this->resolveRestoredInvoiceStatusId($rInv, $rMeta, $pendingPaymentStatus, $paidStatus);
+                    unset($rMeta['previous_status_id'], $rMeta['moved_payment_ids'], $rMeta['moved_market_order_ids']);
 
                     $rInv->update([
                         'status_id' => $targetStatusId,
@@ -1010,8 +1076,23 @@ class InvoiceController extends Controller
 
             // 2. Process active merged invoices
             if (!empty($debtIds) && $invoice->invoice_number) {
-                $sourceInvoiceIds = $debtIds;
-                $sourceInvoices = Invoice::whereIn('id', $sourceInvoiceIds)->get();
+                $sourceInvoices = Invoice::with('status')
+                    ->whereIn('id', $debtIds)
+                    ->get()
+                    ->filter(function ($sInv) use ($previousMergedIds, $invoice) {
+                        if ((int)$sInv->id === (int)$invoice->id) {
+                            return false;
+                        }
+                        if ($sInv->isCanceled()) {
+                            return false;
+                        }
+                        if ($sInv->isMerged() && !in_array((int)$sInv->id, $previousMergedIds, true)) {
+                            return false;
+                        }
+                        return true;
+                    })
+                    ->values();
+                $sourceInvoiceIds = $sourceInvoices->pluck('id')->map(fn($id) => (int)$id)->all();
 
                 $mergedOrderIdsByInvoice = [];
                 $allMergedOrderIds = [];
@@ -1031,10 +1112,13 @@ class InvoiceController extends Controller
                 }
                 $allMergedOrderIds = array_values(array_unique(array_filter($allMergedOrderIds)));
 
-                $mergedStatus = Status::where('type', 'invoice')->where('name', 'ادغام شده')->first();
+                $mergedStatus = $this->resolveMergedStatus();
                 foreach ($sourceInvoices as $sourceInv) {
                     $meta = is_array($sourceInv->meta) ? $sourceInv->meta : (json_decode($sourceInv->meta, true) ?? []);
                     if (isset($meta['is_merged_invoice'])) unset($meta['is_merged_invoice']);
+                    if (empty($meta['previous_status_id']) && !in_array((int)$sourceInv->id, $previousMergedIds, true)) {
+                        $meta['previous_status_id'] = $sourceInv->status_id;
+                    }
                     $meta['was_merged_into'] = $invoice->id;
                     $meta['merged_order_ids'] = $mergedOrderIdsByInvoice[$sourceInv->id] ?? [];
                     $sourceInv->update([
@@ -1043,7 +1127,7 @@ class InvoiceController extends Controller
                     ]);
                 }
 
-                $currentMeta['is_merged_invoice'] = true;
+                $currentMeta['is_merged_invoice'] = !empty($sourceInvoiceIds);
                 $currentMeta['merged_from_invoice_ids'] = $sourceInvoiceIds;
                 $currentMeta['merged_order_ids'] = $allMergedOrderIds;
                 $invoice->update(['meta' => $currentMeta]);
@@ -1877,8 +1961,7 @@ class InvoiceController extends Controller
             $invMeta = is_array($invoice->meta) ? $invoice->meta : (json_decode($invoice->meta, true) ?? []);
             if (!empty($invMeta['merged_from_invoice_ids']) && is_array($invMeta['merged_from_invoice_ids'])) {
                 $mergedFromIds = array_values(array_filter(array_unique(array_map('intval', $invMeta['merged_from_invoice_ids']))));
-                $defaultInvoiceStatus = Status::where('type', 'invoice')->where('is_default', 1)->first()
-                    ?? Status::where('type', 'invoice')->first();
+                $pendingPaymentStatus = $this->resolvePendingPaymentStatus();
                 $paidStatus = Status::where('name', 'پرداخت شده')->first()
                     ?? Status::where('name', 'LIKE', '%پرداخت شده%')->first();
 
@@ -1892,10 +1975,8 @@ class InvoiceController extends Controller
                         Order::whereIn('id', $mMeta['merged_order_ids'])->update(['invoice_id' => $mInv->id]);
                     }
 
-                    $calcPaid = $mInv->calculatePaidAmount();
-                    $targetStatusId = ($calcPaid >= (int)$mInv->total && $paidStatus)
-                        ? $paidStatus->id
-                        : ($defaultInvoiceStatus?->id ?? $mInv->status_id);
+                    $targetStatusId = $this->resolveRestoredInvoiceStatusId($mInv, $mMeta, $pendingPaymentStatus, $paidStatus);
+                    unset($mMeta['previous_status_id'], $mMeta['moved_payment_ids'], $mMeta['moved_market_order_ids']);
 
                     $mInv->update([
                         'status_id' => $targetStatusId,
@@ -1919,6 +2000,26 @@ class InvoiceController extends Controller
         }
 
         return back()->with('success', 'فاکتور با موفقیت لغو شد و تمام پرداخت‌های آن نیز لغو گردید.');
+    }
+
+    public function unmerge(Request $request, Invoice $invoice)
+    {
+        $this->authorize('cancel', $invoice);
+
+        try {
+            $restored = app(\Modules\Services\App\Services\InvoiceMergeService::class)
+                ->unmergeInvoice($invoice, $request->user()?->id);
+
+            $numbers = collect($restored)
+                ->map(fn($inv) => $inv->invoice_number ?: (string)$inv->id)
+                ->implode('، ');
+
+            return redirect()
+                ->route('services.invoices.show', $invoice)
+                ->with('success', "ادغام این فاکتور با موفقیت لغو شد و فاکتورهای مبدا ({$numbers}) به حالت قبل بازگردانده شدند.");
+        } catch (Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
     }
 
     public function destroy(Invoice $invoice)
@@ -2795,6 +2896,56 @@ CSS;
     }
 
     /**
+     * Resolve the default pending payment status for formal invoices.
+     */
+    private function resolvePendingPaymentStatus(): ?Status
+    {
+        return Status::where('type', 'payment')->where('name', 'در انتظار پرداخت')->first()
+            ?? Status::where('type', 'payment')->where('name', 'LIKE', '%انتظار%')->first()
+            ?? Status::where('type', 'payment')->where('is_default', 1)->first()
+            ?? Status::where('type', 'payment')->first();
+    }
+
+    /**
+     * Resolve the "merged" status regardless of whether it was seeded as type=invoice or type=payment.
+     */
+    private function resolveMergedStatus(): ?Status
+    {
+        return Status::where('type', 'invoice')->where('name', 'ادغام شده')->first()
+            ?? Status::where('type', 'payment')->where('name', 'ادغام شده')->first()
+            ?? Status::where('name', 'LIKE', '%ادغام%')->first();
+    }
+
+    /**
+     * Determine the proper status ID when restoring a source invoice from a merge,
+     * never restoring the document-type label "فاکتور" (type=invoice) as a payment status.
+     */
+    private function resolveRestoredInvoiceStatusId(
+        Invoice $invoice,
+        array $meta,
+        ?Status $pendingPaymentStatus,
+        ?Status $paidStatus
+    ): ?int {
+        $prevStatusId = isset($meta['previous_status_id']) ? (int)$meta['previous_status_id'] : null;
+        if ($prevStatusId) {
+            $prevStatus = Status::find($prevStatusId);
+            $isWrongDocType = $prevStatus
+                && $prevStatus->type === 'invoice'
+                && trim((string)$prevStatus->name) === 'فاکتور';
+            if ($prevStatus && !$isWrongDocType) {
+                return $prevStatus->id;
+            }
+        }
+
+        $calcPaid = $invoice->calculatePaidAmount();
+        if ($calcPaid >= (int)$invoice->total && (int)$invoice->total > 0 && $paidStatus) {
+            return $paidStatus->id;
+        }
+
+        return $pendingPaymentStatus?->id ?? $invoice->status_id;
+    }
+
+    /**
      * Resolve the initial status ID for a newly created or converted invoice/proforma.
      */
     private function resolveInitialStatusId(bool $isProforma, float $grandTotal, bool $isPaid = false): ?int
@@ -2814,12 +2965,8 @@ CSS;
             return $paidStatus?->id;
         }
 
-        $pendingStatus = Status::where('type', 'payment')->where('name', 'در انتظار پرداخت')->first()
-            ?? Status::where('type', 'payment')->where('is_default', 1)->first()
-            ?? Status::where('type', 'payment')->where('name', 'LIKE', '%انتظار%')->first()
-            ?? Status::where('type', 'invoice')->where('is_default', 1)->first();
-
-        return $pendingStatus?->id;
+        return $this->resolvePendingPaymentStatus()?->id
+            ?? Status::where('type', 'invoice')->where('is_default', 1)->first()?->id;
     }
 
     /**

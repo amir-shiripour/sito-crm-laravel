@@ -62,6 +62,7 @@ Route::middleware(['auth', 'verified'])
             Route::post('/store-proforma', [InvoiceController::class, 'storeProforma'])->name('storeProforma');
             Route::post('/{invoice}/convert-to-invoice', [InvoiceController::class, 'convertToInvoice'])->name('convertToInvoice');
             Route::post('/{invoice}/cancel', [InvoiceController::class, 'cancel'])->name('cancel');
+            Route::post('/{invoice}/unmerge', [InvoiceController::class, 'unmerge'])->name('unmerge');
 
             Route::get('/{invoice}/payment', [InvoiceController::class, 'createPayment'])->name('payment');
             Route::post('/{invoice}/payment', [InvoiceController::class, 'storePayment'])->name('payment.store');

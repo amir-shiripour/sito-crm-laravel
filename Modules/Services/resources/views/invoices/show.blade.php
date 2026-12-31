@@ -444,37 +444,63 @@
         @endif
 
         @if(!empty($invoice->meta['is_merged_invoice']) && !empty($invoice->meta['merged_from_invoice_ids']))
+            @php
+                $wasUnmerged = !empty($invoice->meta['was_unmerged']);
+                $sourceInvoices = \Modules\Services\App\Http\Models\Invoice::whereIn('id', $invoice->meta['merged_from_invoice_ids'])->get()->keyBy('id');
+            @endphp
             <div
-                class="rounded-3xl border border-purple-100 dark:border-purple-500/20 bg-purple-50/50 dark:bg-purple-500/5 p-6 shadow-sm">
-                <div class="flex items-start gap-4">
-                    <span
-                        class="flex items-center justify-center w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 shrink-0">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path
-                                stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
-                    </span>
-                    <div>
-                        <h3 class="text-base font-bold text-gray-900 dark:text-white mb-1">این فاکتور حاصل ادغام
-                            است</h3>
-                        <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-                            این فاکتور از ادغام فاکتورهای زیر ایجاد شده است:
-                        </p>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            @php
-                                $sourceInvoices = \Modules\Services\App\Http\Models\Invoice::whereIn('id', $invoice->meta['merged_from_invoice_ids'])->get()->keyBy('id');
-                            @endphp
-                            @foreach($invoice->meta['merged_from_invoice_ids'] as $sourceId)
-                                @php
-                                    $sourceInv = $sourceInvoices->get($sourceId);
-                                    $sourceNumber = $sourceInv ? ($sourceInv->invoice_number ?: $sourceInv->proforma_invoice_number ?: $sourceId) : $sourceId;
-                                @endphp
-                                <a href="{{ route('services.invoices.show', $sourceId) }}"
-                                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-gray-800 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-500/30 hover:bg-purple-50 dark:hover:bg-purple-500/10 transition-colors shadow-sm">
-                                    فاکتور #{{ $faNum($sourceNumber) }}
-                                </a>
-                            @endforeach
+                class="rounded-3xl border {{ $wasUnmerged ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/10' : 'border-purple-200 dark:border-purple-500/30 bg-purple-50/50 dark:bg-purple-500/10' }} p-6 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div class="flex items-start gap-4">
+                        <span
+                            class="flex items-center justify-center w-10 h-10 rounded-full {{ $wasUnmerged ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300' : 'bg-purple-100 dark:bg-purple-500/20 text-purple-600 dark:text-purple-300' }} shrink-0">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path
+                                    stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                        </span>
+                        <div>
+                            <h3 class="text-base font-bold text-gray-900 dark:text-white mb-1">
+                                {{ $wasUnmerged ? 'ادغام این فاکتور لغو شده است' : 'این فاکتور حاصل ادغام است' }}
+                            </h3>
+                            <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                @if($wasUnmerged)
+                                    ادغام این فاکتور قبلاً لغو شده و فاکتورهای مبدا زیر به حالت قبل بازگردانده شده‌اند:
+                                @else
+                                    این فاکتور از ادغام فاکتورهای زیر ایجاد شده است:
+                                @endif
+                            </p>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                @foreach($invoice->meta['merged_from_invoice_ids'] as $sourceId)
+                                    @php
+                                        $sourceInv = $sourceInvoices->get($sourceId);
+                                        $sourceNumber = $sourceInv ? ($sourceInv->invoice_number ?: $sourceInv->proforma_invoice_number ?: $sourceId) : $sourceId;
+                                    @endphp
+                                    <a href="{{ route('services.invoices.show', $sourceId) }}"
+                                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors shadow-sm">
+                                        فاکتور #{{ $faNum($sourceNumber) }}
+                                    </a>
+                                @endforeach
+                            </div>
                         </div>
                     </div>
+
+                    @if(!$wasUnmerged && !$invoice->isCanceled())
+                        @can('cancel', $invoice)
+                            <form method="POST"
+                                  action="{{ route('services.invoices.unmerge', $invoice) }}"
+                                  class="shrink-0"
+                                  onsubmit="return confirm('آیا از لغو ادغام و بازگردانی تمام فاکتورهای مبدا، سفارش‌ها و پرداخت‌های منتقل‌شده به حالت قبل مطمئن هستید؟ این فاکتور تجمیعی به وضعیت لغو شده تغییر می‌کند.')">
+                                @csrf
+                                <button type="submit"
+                                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-all active:scale-95">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
+                                    </svg>
+                                    لغو ادغام و بازگردانی به فاکتورهای قبلی
+                                </button>
+                            </form>
+                        @endcan
+                    @endif
                 </div>
             </div>
         @endif
@@ -1054,7 +1080,7 @@
                                         پرداختی‌های این فاکتور به فاکتور جدید منتقل شده‌اند.</p>
                                     @if($mergedIntoInvoice)
                                         <a href="{{ route('services.invoices.show', $mergedIntoInvoice) }}"
-                                           class="inline-flex items-center gap-2 px-3 py-2 bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-400 rounded-lg text-xs font-bold hover:bg-purple-100 transition-colors">
+                                           class="inline-flex items-center gap-2 px-3 py-2 bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 rounded-lg text-xs font-bold hover:bg-purple-100 dark:hover:bg-purple-500/25 transition-colors">
                                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
                                                  stroke-width="2">
                                                 <path stroke-linecap="round" stroke-linejoin="round"
@@ -1062,6 +1088,9 @@
                                             </svg>
                                             مشاهده فاکتور {{ $faNum($mergedIntoInvoice->invoice_number) }}
                                         </a>
+                                        <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                            برای بازگردانی این فاکتور به حالت قبل، از دکمه «لغو ادغام» در صفحه فاکتور تجمیعی استفاده کنید.
+                                        </p>
                                     @endif
                                 </div>
                             @endif
