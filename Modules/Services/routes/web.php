@@ -55,6 +55,7 @@ Route::middleware(['auth', 'verified'])
             // Dedicated create route (registered before the resource's dynamic {invoice} routes)
             Route::get('/create', [InvoiceController::class, 'createInvoice'])->name('create');
             Route::post('/bulk-pdf', [InvoiceController::class, 'bulkDownloadPdf'])->name('bulk-pdf');
+            Route::post('/bulk-cancel', [InvoiceController::class, 'bulkCancel'])->name('bulk-cancel');
             Route::get('/customer/{client}/debts', [InvoiceController::class, 'getCustomerDebts'])->name('customer-debts');
 
             Route::resource('/', InvoiceController::class)->parameters(['' => 'invoice'])->except(['create']);

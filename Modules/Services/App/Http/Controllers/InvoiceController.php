@@ -1914,13 +1914,7 @@ class InvoiceController extends Controller
     {
         $this->authorize('cancel', $invoice);
 
-        $cancelledStatus = Status::where('type', 'payment')
-            ->where('name', 'لغو شده')
-            ->first()
-            ?? Status::where('type', 'payment')
-                ->where('name', 'LIKE', '%لغو%')
-                ->first();
-
+        $cancelledStatus = $this->resolveCanceledStatus();
         if (!$cancelledStatus) {
             return back()->with('error', 'وضعیت "لغو شده" در بخش پرداخت تعریف نشده است. لطفاً ابتدا آن را بسازید.');
         }
@@ -1929,6 +1923,93 @@ class InvoiceController extends Controller
             return back()->with('error', 'شما اجازه لغو این فاکتور را ندارید.');
         }
 
+        $this->performCancelInvoice($invoice, $cancelledStatus);
+
+        return back()->with('success', 'فاکتور با موفقیت لغو شد و تمام پرداخت‌های آن نیز لغو گردید.');
+    }
+
+    public function bulkCancel(Request $request)
+    {
+        $this->authorize('viewAny', Invoice::class);
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:100',
+            'ids.*' => 'required|integer|distinct|exists:service_invoices,id',
+        ], [
+            'ids.required' => 'لطفاً حداقل یک فاکتور را انتخاب کنید.',
+            'ids.min' => 'لطفاً حداقل یک فاکتور را انتخاب کنید.',
+            'ids.max' => 'در هر بار حداکثر ۱۰۰ فاکتور قابل لغو است.',
+        ]);
+
+        $cancelledStatus = $this->resolveCanceledStatus();
+        if (!$cancelledStatus) {
+            return response()->json([
+                'message' => 'وضعیت "لغو شده" در بخش پرداخت تعریف نشده است. لطفاً ابتدا آن را بسازید.',
+            ], 422);
+        }
+
+        if (!empty($cancelledStatus->allowed_roles) && !$request->user()->hasAnyRole($cancelledStatus->allowed_roles)) {
+            return response()->json([
+                'message' => 'شما اجازه تغییر به وضعیت لغو شده را ندارید.',
+            ], 403);
+        }
+
+        $ids = array_values(array_map('intval', $validated['ids']));
+        $invoices = Invoice::with(['payments', 'status'])->whereIn('id', $ids)->get();
+
+        foreach ($invoices as $invoice) {
+            $this->authorize('cancel', $invoice);
+        }
+
+        $canceledCount = 0;
+        $skippedAlreadyCanceled = 0;
+        $skippedMerged = 0;
+
+        foreach ($invoices as $invoice) {
+            if ($invoice->isCanceled()) {
+                $skippedAlreadyCanceled++;
+                continue;
+            }
+            if ($invoice->isMerged()) {
+                $skippedMerged++;
+                continue;
+            }
+
+            $this->performCancelInvoice($invoice, $cancelledStatus);
+            $canceledCount++;
+        }
+
+        $parts = [];
+        if ($canceledCount > 0) {
+            $parts[] = "{$canceledCount} فاکتور با موفقیت به وضعیت لغو شده تغییر یافت.";
+        }
+        if ($skippedAlreadyCanceled > 0) {
+            $parts[] = "{$skippedAlreadyCanceled} فاکتور قبلاً لغو شده بود.";
+        }
+        if ($skippedMerged > 0) {
+            $parts[] = "{$skippedMerged} فاکتور ادغام‌شده قابل لغو مستقیم نیست.";
+        }
+
+        return response()->json([
+            'message' => implode(' ', $parts) ?: 'فاکتور قابل لغوی انتخاب نشده بود.',
+            'canceled_count' => $canceledCount,
+            'skipped_canceled_count' => $skippedAlreadyCanceled,
+            'skipped_merged_count' => $skippedMerged,
+        ]);
+    }
+
+    private function resolveCanceledStatus(): ?Status
+    {
+        return Status::where('type', 'payment')
+            ->where('name', 'لغو شده')
+            ->first()
+            ?? Status::where('type', 'payment')
+                ->where('name', 'LIKE', '%لغو%')
+                ->first();
+    }
+
+    private function performCancelInvoice(Invoice $invoice, Status $cancelledStatus): void
+    {
         DB::transaction(function () use ($invoice, $cancelledStatus) {
             $invoice->status_id = $cancelledStatus->id;
 
@@ -1998,8 +2079,6 @@ class InvoiceController extends Controller
                 Log::error('[Workflows] Error starting invoice_cancelled workflow: ' . $e->getMessage());
             }
         }
-
-        return back()->with('success', 'فاکتور با موفقیت لغو شد و تمام پرداخت‌های آن نیز لغو گردید.');
     }
 
     public function unmerge(Request $request, Invoice $invoice)
@@ -2080,11 +2159,13 @@ class InvoiceController extends Controller
         $html = view($viewName, compact('invoice', 'currency', 'sellerInfo', 'paymentStatuses', 'siteName', 'appLogo', 'taxMode', 'settings'))->render();
         $pdf = $this->renderPdfFromHtml($html);
 
-        $filename = 'invoice-' . $this->sanitizePdfFilename($invoice->invoice_number ?: $invoice->proforma_invoice_number ?: (string)$invoice->id) . '.pdf';
+        $filename = $this->buildInvoicePdfFilename($invoice);
+        $fallbackNumber = $this->sanitizePdfFilename($invoice->invoice_number ?: $invoice->proforma_invoice_number ?: (string)$invoice->id);
+        $asciiFallback = 'invoice-' . (preg_replace('/[^A-Za-z0-9_-]+/', '-', $fallbackNumber) ?: (string)$invoice->id) . '.pdf';
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Disposition' => $this->buildContentDispositionHeader('inline', $filename, $asciiFallback),
         ]);
     }
 
@@ -2154,10 +2235,10 @@ class InvoiceController extends Controller
                     $html = view($viewName, compact('invoice', 'currency', 'sellerInfo', 'paymentStatuses', 'siteName', 'appLogo', 'taxMode', 'settings'))->render();
                     $pdfBytes = $this->renderPdfFromHtml($html);
 
-                    $baseName = 'invoice-' . $this->sanitizePdfFilename($invoice->invoice_number ?: $invoice->proforma_invoice_number ?: (string)$invoice->id);
+                    $baseName = $this->buildInvoicePdfBaseName($invoice);
                     $entryName = $baseName . '.pdf';
                     if (isset($usedNames[$entryName])) {
-                        $entryName = $baseName . '-' . $invoice->id . '.pdf';
+                        $entryName = $baseName . ' (' . $invoice->id . ').pdf';
                     }
                     $usedNames[$entryName] = true;
 
@@ -2172,8 +2253,12 @@ class InvoiceController extends Controller
 
             $zip->close();
 
-            return response()->download($zipPath, "invoices-{$dateSuffix}.zip", [
+            $zipUtf8Name = $this->buildBulkPdfFilename($invoices, $dateSuffix, 'zip');
+            $zipAsciiFallback = "invoices-{$dateSuffix}.zip";
+
+            return response()->download($zipPath, $zipAsciiFallback, [
                 'Content-Type' => 'application/zip',
+                'Content-Disposition' => $this->buildContentDispositionHeader('attachment', $zipUtf8Name, $zipAsciiFallback),
             ])->deleteFileAfterSend(true);
         }
 
@@ -2231,9 +2316,12 @@ CSS;
 
         $pdf = $this->renderPdfFromHtml($mergedHtml);
 
+        $mergedUtf8Name = $this->buildBulkPdfFilename($invoices, $dateSuffix, 'pdf');
+        $mergedAsciiFallback = 'invoices-' . $dateSuffix . '.pdf';
+
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="invoices-' . $dateSuffix . '.pdf"',
+            'Content-Disposition' => $this->buildContentDispositionHeader('attachment', $mergedUtf8Name, $mergedAsciiFallback),
         ]);
     }
 
@@ -2257,6 +2345,75 @@ CSS;
             ->showBackground()
             ->waitUntilNetworkIdle()
             ->pdf();
+    }
+
+    private function buildInvoicePdfBaseName(Invoice $invoice): string
+    {
+        $customerName = trim((string)($invoice->customer?->full_name ?: $invoice->client_name ?: ''));
+        $number = trim((string)($invoice->invoice_number ?: $invoice->proforma_invoice_number ?: $invoice->id));
+
+        $cleanCustomer = $this->sanitizePdfDisplayName($customerName);
+        $cleanNumber = $this->sanitizePdfDisplayName($number);
+
+        if ($cleanCustomer !== '' && $cleanNumber !== '') {
+            return "{$cleanCustomer} - {$cleanNumber}";
+        }
+
+        if ($cleanNumber !== '') {
+            return "invoice - {$cleanNumber}";
+        }
+
+        return $cleanCustomer !== '' ? $cleanCustomer : 'document';
+    }
+
+    private function buildInvoicePdfFilename(Invoice $invoice): string
+    {
+        return $this->buildInvoicePdfBaseName($invoice) . '.pdf';
+    }
+
+    private function buildBulkPdfFilename($invoices, string $dateSuffix, string $extension): string
+    {
+        if ($invoices->count() === 1) {
+            return $this->buildInvoicePdfBaseName($invoices->first()) . '.' . $extension;
+        }
+
+        $uniqueCustomers = $invoices
+            ->map(fn($inv) => $this->sanitizePdfDisplayName((string)($inv->customer?->full_name ?: $inv->client_name ?: '')))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($uniqueCustomers->count() === 1) {
+            $customerName = $uniqueCustomers->first();
+            $numbers = $invoices
+                ->map(fn($inv) => $this->sanitizePdfDisplayName((string)($inv->invoice_number ?: $inv->proforma_invoice_number ?: $inv->id)))
+                ->filter()
+                ->values();
+
+            if ($numbers->count() <= 3) {
+                return "{$customerName} - " . $numbers->implode(' - ') . '.' . $extension;
+            }
+
+            return "{$customerName} - {$invoices->count()} فاکتور - {$dateSuffix}.{$extension}";
+        }
+
+        return "invoices-{$dateSuffix}.{$extension}";
+    }
+
+    private function buildContentDispositionHeader(string $disposition, string $utf8Filename, string $asciiFallback): string
+    {
+        $safeAscii = preg_replace('/[^\x20-\x7E]|["\\\\;]+/', '-', $asciiFallback) ?: 'document.pdf';
+        $encodedUtf8 = rawurlencode($utf8Filename);
+
+        return "{$disposition}; filename=\"{$safeAscii}\"; filename*=UTF-8''{$encodedUtf8}";
+    }
+
+    private function sanitizePdfDisplayName(string $name): string
+    {
+        $cleaned = preg_replace('/[\\\\\/:\*\?"<>\|]+/u', ' ', trim($name));
+        $cleaned = preg_replace('/[\x00-\x1F\x7F]+/u', '', (string)$cleaned);
+        $cleaned = preg_replace('/\s+/u', ' ', (string)$cleaned);
+        return trim((string)$cleaned, " .-");
     }
 
     private function sanitizePdfFilename(string $name): string

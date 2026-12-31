@@ -2260,7 +2260,7 @@
                                         {{-- شماره فاکتور --}}
                                         <td class="px-6 py-4 text-center align-middle">
                                             @if($invoice)
-                                                <a href="{{ route('services.invoices.show', $invoice) }}" onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 bg-gray-100 hover:bg-indigo-100 dark:bg-gray-700/50 dark:hover:bg-indigo-500/20 text-sm font-bold text-gray-600 hover:text-indigo-700 dark:text-gray-300 dark:hover:text-indigo-300 px-3 py-1.5 rounded-md tabular-nums transition-colors">
+                                                <a href="{{ route('services.invoices.show', ['invoice' => $invoice, 'from' => 'client_orders']) }}" onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 bg-gray-100 hover:bg-indigo-100 dark:bg-gray-700/50 dark:hover:bg-indigo-500/20 text-sm font-bold text-gray-600 hover:text-indigo-700 dark:text-gray-300 dark:hover:text-indigo-300 px-3 py-1.5 rounded-md tabular-nums transition-colors">
                                                     <svg class="w-4 h-4 text-gray-400 hover:text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                                     {{ $faNum($invoice->invoice_number) }}
                                                 </a>
@@ -2424,104 +2424,148 @@
                     return '<svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>';
                 };
             @endphp
+            <script>
+                function clientInvoiceBulkManager(pageIds, mergeableIds, bulkUrl, bulkCancelUrl, mergeBaseUrl, customerId) {
+                    return {
+                        pageIds: Array.isArray(pageIds) ? pageIds : [],
+                        mergeableIds: Array.isArray(mergeableIds) ? mergeableIds : [],
+                        selectedInvoices: [],
+                        downloading: false,
+                        downloadMode: null,
+                        canceling: false,
+                        errorMessage: '',
+                        successMessage: '',
+                        toFaNum(val) {
+                            const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                            return String(val).replace(/\d/g, d => fa[d]);
+                        },
+                        get allSelected() {
+                            return this.pageIds.length > 0 && this.pageIds.every(id => this.selectedInvoices.includes(id));
+                        },
+                        get someSelected() {
+                            return this.selectedInvoices.length > 0 && !this.allSelected;
+                        },
+                        get selectedMergeableIds() {
+                            return this.selectedInvoices.filter(id => this.mergeableIds.includes(Number(id)));
+                        },
+                        toggleAll(checked) {
+                            this.errorMessage = '';
+                            if (checked) {
+                                this.selectedInvoices = [...new Set([...this.selectedInvoices, ...this.pageIds])];
+                            } else {
+                                this.selectedInvoices = this.selectedInvoices.filter(id => !this.pageIds.includes(id));
+                            }
+                        },
+                        toggleOne(id, checked) {
+                            this.errorMessage = '';
+                            id = Number(id);
+                            if (checked) {
+                                if (!this.selectedInvoices.includes(id)) this.selectedInvoices.push(id);
+                            } else {
+                                this.selectedInvoices = this.selectedInvoices.filter(item => item !== id);
+                            }
+                        },
+                        clearSelection() {
+                            this.selectedInvoices = [];
+                            this.errorMessage = '';
+                        },
+                        submitMerge() {
+                            if (this.selectedMergeableIds.length < 2) return;
+                            window.location.href = mergeBaseUrl + '&customer_id=' + customerId + '&merge_invoices=' + this.selectedMergeableIds.join(',');
+                        },
+                        async downloadBulk(mode) {
+                            if (this.selectedInvoices.length === 0 || this.downloading || this.canceling) return;
+                            this.downloading = true;
+                            this.downloadMode = mode;
+                            this.errorMessage = '';
+                            this.successMessage = '';
+                            try {
+                                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                                const response = await fetch(bulkUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Accept': 'application/pdf, application/zip, application/json',
+                                        'X-CSRF-TOKEN': csrf,
+                                    },
+                                    body: JSON.stringify({
+                                        ids: this.selectedInvoices,
+                                        mode: mode,
+                                    }),
+                                });
+
+                                if (!response.ok) {
+                                    let msg = 'خطا در تولید فایل. لطفاً دوباره تلاش کنید.';
+                                    try {
+                                        const data = await response.json();
+                                        if (data.message) msg = data.message;
+                                    } catch (e) {}
+                                    this.errorMessage = msg;
+                                    return;
+                                }
+
+                                const disposition = response.headers.get('Content-Disposition') || '';
+                                const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+                                const asciiMatch = disposition.match(/filename="?([^";]+)"?/i);
+                                const fallbackName = mode === 'zip' ? 'invoices.zip' : 'invoices.pdf';
+                                const filename = utf8Match
+                                    ? decodeURIComponent(utf8Match[1].trim())
+                                    : (asciiMatch ? asciiMatch[1].trim() : fallbackName);
+
+                                const blob = await response.blob();
+                                const url = window.URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = filename;
+                                document.body.appendChild(a);
+                                a.click();
+                                a.remove();
+                                window.URL.revokeObjectURL(url);
+                            } catch (err) {
+                                this.errorMessage = 'ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.';
+                            } finally {
+                                this.downloading = false;
+                                this.downloadMode = null;
+                            }
+                        },
+                        async bulkCancel() {
+                            if (this.selectedInvoices.length === 0 || this.downloading || this.canceling) return;
+                            const countFa = this.toFaNum(this.selectedInvoices.length);
+                            if (!confirm(`آیا از تغییر وضعیت ${countFa} فاکتور انتخاب‌شده به «لغو شده» اطمینان دارید؟ پرداخت‌های مرتبط با آن‌ها نیز لغو خواهند شد.`)) {
+                                return;
+                            }
+                            this.canceling = true;
+                            this.errorMessage = '';
+                            this.successMessage = '';
+                            try {
+                                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                                const response = await fetch(bulkCancelUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Accept': 'application/json',
+                                        'X-CSRF-TOKEN': csrf,
+                                    },
+                                    body: JSON.stringify({ ids: this.selectedInvoices }),
+                                });
+                                const data = await response.json().catch(() => ({}));
+                                if (!response.ok) {
+                                    this.errorMessage = data.message || 'خطا در لغو گروهی فاکتورها.';
+                                    return;
+                                }
+                                this.successMessage = data.message || 'فاکتورهای انتخاب‌شده با موفقیت لغو شدند.';
+                                setTimeout(() => window.location.reload(), 600);
+                            } catch (err) {
+                                this.errorMessage = 'ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.';
+                            } finally {
+                                this.canceling = false;
+                            }
+                        }
+                    };
+                }
+            </script>
             <div x-show="activeTab === 'invoices'" x-cloak
-                 x-data="{
-                     pageIds: @js($invPageIds),
-                     mergeableIds: @js($invMergeableIds),
-                     selectedInvoices: [],
-                     downloading: false,
-                     downloadMode: null,
-                     errorMessage: '',
-                     toFaNum(val) {
-                         const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-                         return String(val).replace(/\d/g, d => fa[d]);
-                     },
-                     get allSelected() {
-                         return this.pageIds.length > 0 && this.pageIds.every(id => this.selectedInvoices.includes(id));
-                     },
-                     get someSelected() {
-                         return this.selectedInvoices.length > 0 && !this.allSelected;
-                     },
-                     get selectedMergeableIds() {
-                         return this.selectedInvoices.filter(id => this.mergeableIds.includes(Number(id)));
-                     },
-                     toggleAll(checked) {
-                         this.errorMessage = '';
-                         if (checked) {
-                             this.selectedInvoices = [...new Set([...this.selectedInvoices, ...this.pageIds])];
-                         } else {
-                             this.selectedInvoices = this.selectedInvoices.filter(id => !this.pageIds.includes(id));
-                         }
-                     },
-                     toggleOne(id, checked) {
-                         this.errorMessage = '';
-                         id = Number(id);
-                         if (checked) {
-                             if (!this.selectedInvoices.includes(id)) this.selectedInvoices.push(id);
-                         } else {
-                             this.selectedInvoices = this.selectedInvoices.filter(item => item !== id);
-                         }
-                     },
-                     clearSelection() {
-                         this.selectedInvoices = [];
-                         this.errorMessage = '';
-                     },
-                     submitMerge() {
-                         if (this.selectedMergeableIds.length < 2) return;
-                         window.location.href = '{{ Route::has('services.invoices.create') ? route('services.invoices.create', ['type' => 'invoice']) : '#' }}&customer_id={{ $client->id }}&merge_invoices=' + this.selectedMergeableIds.join(',');
-                     },
-                     async downloadBulk(mode) {
-                         if (this.selectedInvoices.length === 0 || this.downloading) return;
-                         this.downloading = true;
-                         this.downloadMode = mode;
-                         this.errorMessage = '';
-                         try {
-                             const csrf = document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
-                             const response = await fetch('{{ Route::has('services.invoices.bulk-pdf') ? route('services.invoices.bulk-pdf') : '#' }}', {
-                                 method: 'POST',
-                                 headers: {
-                                     'Content-Type': 'application/json',
-                                     'Accept': 'application/pdf, application/zip, application/json',
-                                     'X-CSRF-TOKEN': csrf,
-                                 },
-                                 body: JSON.stringify({
-                                     ids: this.selectedInvoices,
-                                     mode: mode,
-                                 }),
-                             });
-
-                             if (!response.ok) {
-                                 let msg = 'خطا در تولید فایل. لطفاً دوباره تلاش کنید.';
-                                 try {
-                                     const data = await response.json();
-                                     if (data.message) msg = data.message;
-                                 } catch (e) {}
-                                 this.errorMessage = msg;
-                                 return;
-                             }
-
-                             const disposition = response.headers.get('Content-Disposition') || '';
-                             const match = disposition.match(/filename\*?=UTF-8''([^;]+)|filename=\"?([^\";]+)\"?/i);
-                             const fallbackName = mode === 'zip' ? 'invoices.zip' : 'invoices.pdf';
-                             const filename = match ? decodeURIComponent(match[1] || match[2]) : fallbackName;
-
-                             const blob = await response.blob();
-                             const url = window.URL.createObjectURL(blob);
-                             const a = document.createElement('a');
-                             a.href = url;
-                             a.download = filename;
-                             document.body.appendChild(a);
-                             a.click();
-                             a.remove();
-                             window.URL.revokeObjectURL(url);
-                         } catch (err) {
-                             this.errorMessage = 'ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.';
-                         } finally {
-                             this.downloading = false;
-                             this.downloadMode = null;
-                         }
-                     }
-                 }"
+                 x-data="clientInvoiceBulkManager(@js($invPageIds), @js($invMergeableIds), @js(Route::has('services.invoices.bulk-pdf') ? route('services.invoices.bulk-pdf') : '#'), @js(Route::has('services.invoices.bulk-cancel') ? route('services.invoices.bulk-cancel') : '#'), @js(Route::has('services.invoices.create') ? route('services.invoices.create', ['type' => 'invoice']) : '#'), @js($client->id))"
                  x-transition:enter="transition ease-out duration-200"
                  x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" class="p-6 sm:p-8">
 
@@ -2806,7 +2850,7 @@
 
                             <button type="button"
                                     @click="downloadBulk('zip')"
-                                    :disabled="downloading"
+                                    :disabled="downloading || canceling"
                                     class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-100 hover:bg-indigo-200/80 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/30 disabled:opacity-60 text-xs font-bold transition-all active:scale-95">
                                 <template x-if="downloading && downloadMode === 'zip'">
                                     <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -2821,8 +2865,34 @@
                                 </template>
                                 <span x-text="downloading && downloadMode === 'zip' ? 'در حال ساخت ZIP...' : 'دانلود جداگانه (ZIP)'"></span>
                             </button>
+
+                            @can('services.invoices.cancel')
+                                <div class="h-5 w-px bg-indigo-200 dark:bg-indigo-500/30 hidden sm:block"></div>
+                                <button type="button"
+                                        @click="bulkCancel()"
+                                        :disabled="downloading || canceling"
+                                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 disabled:opacity-60 text-xs font-bold transition-all active:scale-95">
+                                    <template x-if="canceling">
+                                        <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                        </svg>
+                                    </template>
+                                    <template x-if="!canceling">
+                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+                                        </svg>
+                                    </template>
+                                    <span x-text="canceling ? 'در حال لغو...' : 'تغییر وضعیت به لغو شده'"></span>
+                                </button>
+                            @endcan
                         </div>
                     </div>
+
+                    <div x-show="successMessage"
+                         x-cloak
+                         class="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 rounded-xl px-3.5 py-2"
+                         x-text="successMessage"></div>
 
                     <div x-show="errorMessage"
                          x-cloak
@@ -2930,7 +3000,7 @@
                                                    class="w-4 h-4 rounded border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-indigo-600 focus:ring-indigo-500/30 cursor-pointer">
                                         </td>
                                         <td class="px-6 py-4">
-                                            <a href="{{ route('services.invoices.show', $invoice) }}" class="font-bold text-indigo-600 dark:text-indigo-400 text-base tabular-nums hover:underline">
+                                            <a href="{{ route('services.invoices.show', ['invoice' => $invoice, 'from' => 'client']) }}" class="font-bold text-indigo-600 dark:text-indigo-400 text-base tabular-nums hover:underline">
                                                 {{ $faNum($invoice->invoice_number) }}
                                             </a>
                                             @if(!empty($invoice->meta['is_merged_invoice']))
