@@ -492,28 +492,9 @@
 
                 <div class="flex flex-wrap items-center gap-2.5">
                     <button type="button"
-                            @click="downloadBulk('merged')"
-                            :disabled="downloading"
-                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm shadow-indigo-500/25 transition-all active:scale-95">
-                        <template x-if="downloading && downloadMode === 'merged'">
-                            <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                            </svg>
-                        </template>
-                        <template x-if="!(downloading && downloadMode === 'merged')">
-                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                      d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                            </svg>
-                        </template>
-                        <span x-text="downloading && downloadMode === 'merged' ? 'در حال تولید PDF...' : 'دانلود PDF یکپارچه'"></span>
-                    </button>
-
-                    <button type="button"
                             @click="downloadBulk('zip')"
                             :disabled="downloading || canceling"
-                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-100 hover:bg-indigo-200/80 dark:bg-indigo-500/20 dark:hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/30 disabled:opacity-60 text-xs font-bold transition-all active:scale-95">
+                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm shadow-indigo-500/25 transition-all active:scale-95">
                         <template x-if="downloading && downloadMode === 'zip'">
                             <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
