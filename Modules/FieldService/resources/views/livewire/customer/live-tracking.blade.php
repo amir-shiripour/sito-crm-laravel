@@ -30,6 +30,9 @@
                 })
                 .listen('.TechnicianLocationUpdated', (e) => {
                     $dispatch('technician-location-live-updated', e);
+                })
+                .listen('.ServiceOrderOfferSubmitted', () => {
+                    $wire.call('$refresh');
                 });
         }
      "
@@ -46,9 +49,10 @@
             <span class="w-9 h-1 rounded-full bg-slate-200 dark:bg-slate-700"></span>
         </div>
 
-        {{-- STATE 1: SEARCHING FOR TECHNICIAN (Ultra-compact, calm, single-focus) --}}
+        {{-- STATE 1: SEARCHING FOR TECHNICIAN / RECEIVED PRICE OFFERS --}}
         @if($isSearching)
         <div class="space-y-4" role="status" aria-live="polite">
+            @if($pendingOffers->isEmpty())
             <div class="space-y-1 text-right">
                 <h2 class="text-base font-black text-slate-900 dark:text-white leading-snug">
                     در حال جستجوی تکنسین
@@ -64,6 +68,88 @@
             <div class="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
                 <div class="search-progress-segment absolute inset-y-0 right-0 rounded-full bg-indigo-600 dark:bg-indigo-500"></div>
             </div>
+            @else
+            <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
+                        پیشنهادهای تکنسین‌ها
+                    </h2>
+                    <span class="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold shrink-0">
+                        {{ $pendingOffers->count() }} پیشنهاد
+                    </span>
+                </div>
+                <div class="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
+                    <div class="search-progress-segment absolute inset-y-0 right-0 rounded-full bg-indigo-600 dark:bg-indigo-500"></div>
+                </div>
+            </div>
+
+            <div class="space-y-2.5 max-h-[42vh] overflow-y-auto pl-0.5">
+                @php $fallbackAppLogo = \Modules\FieldService\App\Models\FieldServiceSetting::getAppLogoUrl(); @endphp
+                @foreach($pendingOffers as $offer)
+                @php
+                    $offerTech = $offer->technician;
+                    $offerAvatar = $offerTech?->resolveAvatarUrl();
+                    $offerDisplayAvatar = $offerAvatar ?: $fallbackAppLogo;
+                @endphp
+                <div wire:key="customer-offer-{{ $offer->id }}"
+                     class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 space-y-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200/80 dark:border-slate-700">
+                            @if($offerDisplayAvatar)
+                                <img src="{{ $offerDisplayAvatar }}" alt="{{ $offerTech?->full_name ?: 'تکنسین' }}" class="w-full h-full {{ $offerAvatar ? 'object-cover' : 'object-contain p-1.5 bg-white dark:bg-slate-800' }}">
+                            @else
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="12" cy="7" r="4"></circle>
+                                </svg>
+                            @endif
+                        </div>
+
+                        <div class="min-w-0 flex-1">
+                            <div class="font-bold text-sm text-slate-900 dark:text-white truncate">
+                                {{ $offerTech?->full_name ?: 'تکنسین متخصص' }}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                                @if($offerTech && $offerTech->rating_avg > 0)
+                                <span class="font-bold text-amber-600 dark:text-amber-400">★ {{ number_format((float) $offerTech->rating_avg, 1) }}</span>
+                                @endif
+                                @if($offerTech && $offerTech->completed_orders_count > 0)
+                                <span>{{ $offerTech->completed_orders_count }} خدمت موفق</span>
+                                @endif
+                                @if($offer->distance_km !== null)
+                                <span>{{ $offer->distance_km }} کیلومتر</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-700/70">
+                        <div class="min-w-0">
+                            <div class="text-[10px] text-slate-600 dark:text-slate-300">قیمت پیشنهادی</div>
+                            <div class="text-sm sm:text-base font-black text-indigo-700 dark:text-indigo-300 font-sans">
+                                {{ number_format($offer->display_price) }} <span class="text-xs font-bold">{{ $currencyLabel }}</span>
+                            </div>
+                        </div>
+
+                        <button type="button"
+                                wire:click="acceptOffer({{ $offer->id }})"
+                                wire:loading.attr="disabled"
+                                wire:target="acceptOffer"
+                                class="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-70 disabled:cursor-wait active:scale-[0.99] text-white font-bold text-xs transition shrink-0 flex items-center justify-center gap-1.5">
+                            <span wire:loading.remove wire:target="acceptOffer({{ $offer->id }})">قبول پیشنهاد</span>
+                            <span wire:loading.flex wire:target="acceptOffer({{ $offer->id }})" class="items-center gap-1.5">
+                                <svg class="animate-spin h-3.5 w-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                </svg>
+                                <span>در حال تایید...</span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+                @endforeach
+            </div>
+            @endif
 
             <button type="button" wire:click="openCancelModal"
                     class="w-full h-11 rounded-xl bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-500/15 text-slate-700 hover:text-rose-600 dark:text-slate-200 dark:hover:text-rose-300 font-bold text-xs transition active:scale-[0.99]">
@@ -118,6 +204,13 @@
                 @endif
             </div>
 
+            @if($order->agreed_price)
+            <div class="px-3.5 py-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-700 dark:text-slate-200">مبلغ توافق‌شده</span>
+                <span class="font-black text-indigo-700 dark:text-indigo-300 font-sans">{{ number_format($order->display_agreed_price) }} {{ $currencyLabel }}</span>
+            </div>
+            @endif
+
             <div class="flex items-center gap-2.5">
                 <a href="tel:{{ $order->technician->mobile }}"
                    class="flex-1 h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition active:scale-[0.99]">
@@ -155,18 +248,18 @@
                 @foreach($order->invoice->items as $it)
                 <div class="flex items-center justify-between text-slate-700 dark:text-slate-300">
                     <span>{{ $it->title }} ({{ $it->quantity }}x)</span>
-                    <span class="font-bold text-slate-900 dark:text-white">{{ number_format($it->total_price / 10) }} تومان</span>
+                    <span class="font-bold text-slate-900 dark:text-white">{{ number_format(\Modules\FieldService\App\Models\FieldServiceSetting::fromRial($it->total_price)) }} {{ $currencyLabel }}</span>
                 </div>
                 @endforeach
 
                 <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
                     <span>ایاب و ذهاب</span>
-                    <span class="font-bold text-slate-900 dark:text-white">{{ number_format($order->invoice->travel_fee / 10) }} تومان</span>
+                    <span class="font-bold text-slate-900 dark:text-white">{{ number_format(\Modules\FieldService\App\Models\FieldServiceSetting::fromRial($order->invoice->travel_fee)) }} {{ $currencyLabel }}</span>
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-sm">
                     <span class="font-bold text-slate-900 dark:text-white">مبلغ کل</span>
-                    <span class="font-black text-indigo-600 dark:text-indigo-300">{{ number_format($order->invoice->total_amount / 10) }} تومان</span>
+                    <span class="font-black text-indigo-600 dark:text-indigo-300">{{ number_format(\Modules\FieldService\App\Models\FieldServiceSetting::fromRial($order->invoice->total_amount)) }} {{ $currencyLabel }}</span>
                 </div>
             </div>
 

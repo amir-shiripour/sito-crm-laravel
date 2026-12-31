@@ -143,6 +143,13 @@
                 @endif
             </div>
 
+            @if($activeMission->agreed_price)
+            <div class="mt-2 px-3 py-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-700 dark:text-slate-200">مبلغ توافق‌شده</span>
+                <span class="font-black text-indigo-700 dark:text-indigo-300 font-sans">{{ number_format($activeMission->display_agreed_price) }} {{ $currencyLabel }}</span>
+            </div>
+            @endif
+
             @php $activeCustomAnswers = $activeMission->getCustomAnswers(); @endphp
             @if(!empty($activeCustomAnswers))
             <div class="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800/80 space-y-1.5 text-[11px]">
@@ -361,22 +368,180 @@
                         @endif
                     </div>
 
-                    <div class="flex items-center gap-2 pt-1" @click.stop>
-                        <button type="button" wire:click="acceptMission({{ $m->id }})"
-                                class="flex-1 h-10 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-xs rounded-xl transition flex items-center justify-center">
-                            قبول سفارش
-                        </button>
-                        <button type="button"
-                                wire:click="$set('previewOrderId', {{ $m->id }})"
-                                @click="$dispatch('focus-mission-on-map', { orderId: {{ $m->id }}, lat: {{ (float) $m->lat }}, lng: {{ (float) $m->lng }}, title: @js($m->category?->name ?: 'سفارش') })"
-                                class="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shrink-0">
-                            نقشه
-                        </button>
-                        <button type="button" wire:click="dismissOrder({{ $m->id }})"
-                                class="h-10 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-bold transition shrink-0">
-                            رد
-                        </button>
+                    @php
+                        $myOffer = $myPendingOffers->get($m->id);
+                        $isOfferingThis = $showOfferModal && $offerOrderId === $m->id;
+                    @endphp
+
+                    @if($isOfferingThis)
+                    <div wire:key="inline-offer-form-{{ $m->id }}-{{ $isEditingOffer ? 'edit' : 'new' }}"
+                         @click.stop
+                         x-data="{
+                             formattedPrice: @js($offerPrice),
+                             normalizeDigits(val) {
+                                 const map = {'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+                                 return String(val || '').replace(/[۰-۹٠-٩]/g, ch => map[ch] ?? ch);
+                             },
+                             formatThreeDigits(val) {
+                                 const digits = this.normalizeDigits(val).replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+                                 if (!digits) return '';
+                                 return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+                             },
+                             onInput(e) {
+                                 const formatted = this.formatThreeDigits(e.target.value);
+                                 this.formattedPrice = formatted;
+                                 e.target.value = formatted;
+                                 $wire.set('offerPrice', formatted, false);
+                             },
+                             applySuggested(val) {
+                                 const formatted = this.formatThreeDigits(val);
+                                 this.formattedPrice = formatted;
+                                 $wire.set('offerPrice', formatted, false);
+                             }
+                         }"
+                         x-init="formattedPrice = formatThreeDigits(formattedPrice); $nextTick(() => $refs.offerPriceInput?.focus())"
+                         class="pt-2.5 border-t border-indigo-200/80 dark:border-indigo-500/30 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="offer-price-input-{{ $m->id }}" class="text-xs font-bold text-slate-800 dark:text-slate-200">
+                                {{ $isEditingOffer ? 'ویرایش مبلغ پیشنهادی' : 'مبلغ پیشنهادی شما' }} ({{ $currencyLabel }}) <span class="text-rose-500">*</span>
+                            </label>
+                            @if($offerBaseDisplayFee)
+                            <button type="button"
+                                    @click="applySuggested('{{ $offerBaseDisplayFee }}')"
+                                    class="text-[11px] text-indigo-600 dark:text-indigo-300 font-bold hover:underline shrink-0">
+                                نرخ پایه: {{ number_format($offerBaseDisplayFee) }}
+                            </button>
+                            @endif
+                        </div>
+
+                        <div class="relative flex items-center rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition overflow-hidden" dir="ltr">
+                            <input id="offer-price-input-{{ $m->id }}"
+                                   x-ref="offerPriceInput"
+                                   type="text"
+                                   inputmode="numeric"
+                                   autocomplete="off"
+                                   :value="formattedPrice"
+                                   @input="onInput($event)"
+                                   @keydown.enter.prevent="$wire.set('offerPrice', formattedPrice, false); $wire.submitOffer()"
+                                   placeholder="{{ \Modules\FieldService\App\Models\FieldServiceSetting::getSystemCurrency() === 'rial' ? 'مثلاً 3,500,000' : 'مثلاً 350,000' }}"
+                                   class="flex-1 h-11 px-3.5 bg-transparent text-slate-900 dark:text-white font-sans font-bold text-sm tracking-wide outline-none text-left placeholder:text-slate-400 dark:placeholder:text-slate-500">
+                            <span class="px-3 h-11 flex items-center bg-slate-100 dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                                {{ $currencyLabel }}
+                            </span>
+                        </div>
+
+                        @if($offerError)
+                        <div class="p-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
+                            {{ $offerError }}
+                        </div>
+                        @endif
+
+                        <div class="flex items-center gap-2 pt-0.5">
+                            <button type="button"
+                                    wire:click="closeOfferModal"
+                                    wire:loading.attr="disabled"
+                                    wire:target="submitOffer,closeOfferModal"
+                                    class="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shrink-0 disabled:opacity-60 flex items-center justify-center gap-1.5">
+                                <span wire:loading.remove wire:target="closeOfferModal">بازگشت</span>
+                                <span wire:loading.flex wire:target="closeOfferModal" class="items-center gap-1.5">
+                                    <svg class="animate-spin h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                    </svg>
+                                    <span>بازگشت</span>
+                                </span>
+                            </button>
+                            <button type="button"
+                                    @click="$wire.set('offerPrice', formattedPrice, false); $wire.submitOffer()"
+                                    wire:loading.attr="disabled"
+                                    wire:target="submitOffer"
+                                    class="flex-1 h-10 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 disabled:cursor-wait active:scale-[0.99] text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-2">
+                                <span wire:loading.remove wire:target="submitOffer">
+                                    {{ $isEditingOffer ? 'ذخیره قیمت جدید' : 'ارسال پیشنهاد قیمت' }}
+                                </span>
+                                <span wire:loading.flex wire:target="submitOffer" class="items-center justify-center gap-1.5">
+                                    <svg class="animate-spin h-3.5 w-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                    </svg>
+                                    <span>در حال ارسال...</span>
+                                </span>
+                            </button>
+                        </div>
                     </div>
+                    @else
+                        @if($myOffer)
+                        <div class="px-3 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-between gap-2" @click.stop>
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
+                                <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 truncate">
+                                    پیشنهاد شما: {{ number_format($myOffer->display_price) }} {{ $currencyLabel }}
+                                </span>
+                            </div>
+                            <span class="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">در انتظار تایید مشتری</span>
+                        </div>
+                        @endif
+
+                        <div class="flex items-center gap-2 pt-1" @click.stop>
+                            @if($myOffer)
+                            <button type="button"
+                                    wire:click="openOfferModal({{ $m->id }})"
+                                    wire:loading.attr="disabled"
+                                    wire:target="openOfferModal({{ $m->id }})"
+                                    class="flex-1 h-10 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 disabled:cursor-wait active:scale-[0.99] text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                                <span wire:loading.remove wire:target="openOfferModal({{ $m->id }})">ویرایش قیمت</span>
+                                <span wire:loading.flex wire:target="openOfferModal({{ $m->id }})" class="items-center gap-1.5">
+                                    <svg class="animate-spin h-3.5 w-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                    </svg>
+                                    <span>در حال بارگذاری...</span>
+                                </span>
+                            </button>
+                            <button type="button"
+                                    wire:click="withdrawOffer({{ $m->id }})"
+                                    wire:loading.attr="disabled"
+                                    wire:target="withdrawOffer({{ $m->id }})"
+                                    class="h-10 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 disabled:opacity-70 disabled:cursor-wait text-rose-600 dark:text-rose-300 text-xs font-bold transition shrink-0 flex items-center justify-center gap-1.5">
+                                <span wire:loading.remove wire:target="withdrawOffer({{ $m->id }})">لغو پیشنهاد</span>
+                                <span wire:loading.flex wire:target="withdrawOffer({{ $m->id }})" class="items-center gap-1.5">
+                                    <svg class="animate-spin h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                    </svg>
+                                    <span>در حال لغو...</span>
+                                </span>
+                            </button>
+                            @else
+                            <button type="button"
+                                    wire:click="openOfferModal({{ $m->id }})"
+                                    wire:loading.attr="disabled"
+                                    wire:target="openOfferModal({{ $m->id }})"
+                                    class="flex-1 h-10 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-75 disabled:cursor-wait active:scale-[0.99] text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                                <span wire:loading.remove wire:target="openOfferModal({{ $m->id }})">قبول سفارش</span>
+                                <span wire:loading.flex wire:target="openOfferModal({{ $m->id }})" class="items-center gap-1.5">
+                                    <svg class="animate-spin h-3.5 w-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                    </svg>
+                                    <span>در حال بارگذاری...</span>
+                                </span>
+                            </button>
+                            @endif
+                            <button type="button"
+                                    wire:click="$set('previewOrderId', {{ $m->id }})"
+                                    @click="$dispatch('focus-mission-on-map', { orderId: {{ $m->id }}, lat: {{ (float) $m->lat }}, lng: {{ (float) $m->lng }}, title: @js($m->category?->name ?: 'سفارش') })"
+                                    class="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shrink-0">
+                                نقشه
+                            </button>
+                            @if(!$myOffer)
+                            <button type="button" wire:click="dismissOrder({{ $m->id }})"
+                                    class="h-10 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-bold transition shrink-0">
+                                رد
+                            </button>
+                            @endif
+                        </div>
+                    @endif
                 </div>
                 @endforeach
             </div>

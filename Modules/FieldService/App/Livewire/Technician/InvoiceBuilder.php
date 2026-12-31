@@ -36,8 +36,10 @@ class InvoiceBuilder extends Component
             $this->discount_amount = (float) $order->invoice->discount_amount;
             $this->items = $order->invoice->items->toArray();
         } else {
-            // Default first item from order category base labor fee
-            $baseFee = $order?->category?->base_labor_fee ?: 1500000;
+            // Default first item from agreed offer price (canonical Rial) or order category base labor fee
+            $baseFee = ($order && $order->agreed_price > 0)
+                ? (float) $order->agreed_price
+                : ($order?->category?->base_labor_fee ?: 1500000);
             $this->items[] = [
                 'item_type'       => 'labor',
                 'title'           => 'اجرت عیب‌یابی و تعمیر تخصصی دستگاه',

@@ -118,6 +118,15 @@ class ServiceOrderObserver
                     if ($order->technician_id) {
                         \Modules\FieldService\App\Models\Technician::where('id', $order->technician_id)->update(['is_busy' => false]);
                     }
+                    if ($newStatus === OrderStatus::CANCELLED->value && \Illuminate\Support\Facades\Schema::hasTable('field_service_order_offers')) {
+                        \Modules\FieldService\App\Models\ServiceOrderOffer::where('order_id', $order->id)
+                            ->where('status', \Modules\FieldService\App\Models\ServiceOrderOffer::STATUS_PENDING)
+                            ->update([
+                                'status'      => \Modules\FieldService\App\Models\ServiceOrderOffer::STATUS_REJECTED,
+                                'rejected_at' => now(),
+                                'updated_at'  => now(),
+                            ]);
+                    }
                 }
 
                 // 3. Broadcast Real-time Status Event (Reverb/Echo)

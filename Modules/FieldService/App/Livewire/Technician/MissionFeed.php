@@ -4,8 +4,11 @@ namespace Modules\FieldService\App\Livewire\Technician;
 
 use Livewire\Component;
 use Modules\FieldService\App\Enums\OrderStatus;
+use Modules\FieldService\App\Events\ServiceOrderOfferSubmitted;
 use Modules\FieldService\App\Models\BackupRequest;
+use Modules\FieldService\App\Models\FieldServiceSetting;
 use Modules\FieldService\App\Models\ServiceOrder;
+use Modules\FieldService\App\Models\ServiceOrderOffer;
 use Modules\FieldService\App\Models\Technician;
 use Modules\FieldService\App\Services\DispatchRadarService;
 use Modules\FieldService\App\Services\FieldServiceWorkflowBridgeService;
@@ -28,6 +31,13 @@ class MissionFeed extends Component
     public string $cancelReason = 'vehicle_breakdown';
     public string $cancelNote = '';
 
+    // Price Offer Modal State
+    public bool $showOfferModal = false;
+    public ?int $offerOrderId = null;
+    public string $offerPrice = '';
+    public ?string $offerError = null;
+    public bool $isEditingOffer = false;
+
     // Live GPS Area State (managed in background; radius is controlled by backend settings)
     public ?float $liveLat = null;
     public ?float $liveLng = null;
@@ -45,6 +55,8 @@ class MissionFeed extends Component
             'echo:fieldservice.fleet,.ServiceOrderCreated'      => 'onServiceOrderCreated',
             'echo:fieldservice.fleet,ServiceOrderStatusChanged'  => 'onServiceOrderStatusChanged',
             'echo:fieldservice.fleet,.ServiceOrderStatusChanged' => 'onServiceOrderStatusChanged',
+            'echo:fieldservice.fleet,ServiceOrderOfferSubmitted' => '$refresh',
+            'echo:fieldservice.fleet,.ServiceOrderOfferSubmitted' => '$refresh',
         ];
     }
 
@@ -122,6 +134,9 @@ class MissionFeed extends Component
             if ($assignedTechId !== (int) $this->technicianId) {
                 if ($this->previewOrderId === $orderId) {
                     $this->previewOrderId = null;
+                }
+                if ($this->offerOrderId === $orderId) {
+                    $this->closeOfferModal();
                 }
                 $this->dispatch('mission-removed-from-map', ['orderId' => $orderId]);
             }
@@ -205,38 +220,207 @@ class MissionFeed extends Component
 
     public function acceptMission(int $orderId)
     {
-        $order = ServiceOrder::find($orderId);
+        $this->openOfferModal($orderId);
+    }
+
+    public function openOfferModal(int $orderId): void
+    {
+        $order = ServiceOrder::with('category')->find($orderId);
         $tech = Technician::find($this->technicianId);
 
-        if ($order && $tech) {
-            if ($tech->hasPendingContract()) {
-                $this->dispatch('notify', [
-                    'type' => 'warning',
-                    'text' => 'برای پذیرش سفارش‌ها ابتدا باید قرارداد همکاری خود را مطالعه و تایید کنید.',
-                ]);
-                $this->dispatch('open-pending-contract-modal');
-                return;
-            }
-
-            $radar = app(DispatchRadarService::class);
-            if ($radar->acceptOrder($order, $tech)) {
-                $this->previewOrderId = null;
-
-                $this->dispatch('mission-accepted', [
-                    'orderId'  => $order->id,
-                    'lat'      => (float) $order->lat,
-                    'lng'      => (float) $order->lng,
-                    'address'  => $order->address,
-                    'customer' => $order->customer_name,
-                    'phone'    => $order->customer_phone,
-                ]);
-
-                $this->dispatch('notify', [
-                    'type' => 'success',
-                    'text' => "سرویس #{$order->order_number} با موفقیت توسط شما پذیرفته شد.",
-                ]);
-            }
+        if (!$order || !$tech) {
+            return;
         }
+
+        if ($tech->hasPendingContract()) {
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'text' => 'برای پذیرش سفارش‌ها ابتدا باید قرارداد همکاری خود را مطالعه و تایید کنید.',
+            ]);
+            $this->dispatch('open-pending-contract-modal');
+            return;
+        }
+
+        if (!$order->canAccept() || $order->technician_id !== null) {
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'text' => 'این سفارش دیگر در وضعیت دریافت پیشنهاد نیست.',
+            ]);
+            return;
+        }
+
+        $this->offerError = null;
+        $this->offerOrderId = $order->id;
+        $this->previewOrderId = $order->id;
+
+        $existingOffer = ServiceOrderOffer::where('order_id', $order->id)
+            ->where('technician_id', $tech->id)
+            ->where('status', ServiceOrderOffer::STATUS_PENDING)
+            ->first();
+
+        if ($existingOffer) {
+            $this->isEditingOffer = true;
+            $displayVal = FieldServiceSetting::fromRial((int) $existingOffer->proposed_price);
+            $this->offerPrice = $displayVal > 0 ? number_format($displayVal) : '';
+        } else {
+            $this->isEditingOffer = false;
+            $this->offerPrice = '';
+        }
+
+        $this->showOfferModal = true;
+    }
+
+    public function closeOfferModal(): void
+    {
+        $this->showOfferModal = false;
+        $this->offerOrderId = null;
+        $this->offerPrice = '';
+        $this->offerError = null;
+        $this->isEditingOffer = false;
+    }
+
+    public function submitOffer(): void
+    {
+        $this->offerError = null;
+
+        $order = $this->offerOrderId ? ServiceOrder::find($this->offerOrderId) : null;
+        $tech = Technician::find($this->technicianId);
+
+        if (!$order || !$tech) {
+            $this->offerError = 'سفارش یا حساب تکنسین یافت نشد.';
+            return;
+        }
+
+        if ($tech->hasPendingContract()) {
+            $this->closeOfferModal();
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'text' => 'برای ارسال پیشنهاد ابتدا باید قرارداد همکاری خود را مطالعه و تایید کنید.',
+            ]);
+            $this->dispatch('open-pending-contract-modal');
+            return;
+        }
+
+        if (!$order->canAccept() || $order->technician_id !== null) {
+            $this->closeOfferModal();
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'text' => 'این سفارش پیش‌تر به تکنسین دیگری واگذار شده یا لغو شده است.',
+            ]);
+            return;
+        }
+
+        $displayAmount = self::parseFormattedPrice($this->offerPrice);
+        $currencyLabel = FieldServiceSetting::getSystemCurrencyLabel();
+        $minDisplay = FieldServiceSetting::getSystemCurrency() === 'rial' ? 10000 : 1000;
+        $maxDisplay = FieldServiceSetting::getSystemCurrency() === 'rial' ? 5000000000 : 500000000;
+
+        if ($displayAmount <= 0) {
+            $this->offerError = 'لطفاً مبلغ پیشنهادی را وارد نمایید.';
+            return;
+        }
+
+        if ($displayAmount < $minDisplay) {
+            $this->offerError = 'حداقل مبلغ پیشنهادی ' . number_format($minDisplay) . " {$currencyLabel} است.";
+            return;
+        }
+
+        if ($displayAmount > $maxDisplay) {
+            $this->offerError = 'مبلغ وارد شده بیشتر از سقف مجاز است.';
+            return;
+        }
+
+        // Store canonical amount in Rial (matching invoices & categories)
+        $priceInRial = FieldServiceSetting::toRial($displayAmount);
+
+        $techLat = $this->liveLat ?: (float) $tech->lat;
+        $techLng = $this->liveLng ?: (float) $tech->lng;
+        $distanceKm = ($order->lat && $order->lng && $techLat && $techLng)
+            ? self::calculateDistance($techLat, $techLng, (float) $order->lat, (float) $order->lng)
+            : null;
+
+        $wasEditing = ServiceOrderOffer::where('order_id', $order->id)
+            ->where('technician_id', $tech->id)
+            ->where('status', ServiceOrderOffer::STATUS_PENDING)
+            ->exists();
+
+        $offer = ServiceOrderOffer::updateOrCreate(
+            [
+                'order_id'      => $order->id,
+                'technician_id' => $tech->id,
+            ],
+            [
+                'proposed_price' => $priceInRial,
+                'distance_km'    => $distanceKm,
+                'status'         => ServiceOrderOffer::STATUS_PENDING,
+                'accepted_at'    => null,
+                'rejected_at'    => null,
+            ]
+        );
+
+        $offer->load('technician');
+
+        try {
+            event(new ServiceOrderOfferSubmitted($offer, $wasEditing));
+        } catch (\Throwable $e) {
+            // Keep DB write successful even if WebSocket broadcaster is offline
+        }
+
+        $formatted = number_format($displayAmount);
+        $this->closeOfferModal();
+
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'text' => $wasEditing
+                ? "قیمت پیشنهادی شما به {$formatted} {$currencyLabel} به‌روزرسانی شد."
+                : "پیشنهاد قیمت {$formatted} {$currencyLabel} برای مشتری ارسال شد.",
+        ]);
+    }
+
+    public function withdrawOffer(int $orderId): void
+    {
+        $tech = Technician::find($this->technicianId);
+        if (!$tech) {
+            return;
+        }
+
+        $offer = ServiceOrderOffer::where('order_id', $orderId)
+            ->where('technician_id', $tech->id)
+            ->where('status', ServiceOrderOffer::STATUS_PENDING)
+            ->first();
+
+        if (!$offer) {
+            return;
+        }
+
+        $offer->status = ServiceOrderOffer::STATUS_WITHDRAWN;
+        $offer->save();
+
+        try {
+            event(new ServiceOrderOfferSubmitted($offer->load('technician'), true));
+        } catch (\Throwable $e) {}
+
+        $this->dispatch('notify', [
+            'type' => 'info',
+            'text' => 'پیشنهاد قیمت شما لغو شد.',
+        ]);
+    }
+
+    private static function parseFormattedPrice(?string $raw): int
+    {
+        if ($raw === null || $raw === '') {
+            return 0;
+        }
+
+        $persian = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+        $arabic  = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+        $english = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+        $normalized = str_replace($persian, $english, $raw);
+        $normalized = str_replace($arabic, $english, $normalized);
+        $digits = preg_replace('/[^0-9]/', '', $normalized);
+
+        return $digits !== '' ? (int) $digits : 0;
     }
 
     public function startRoute(int $orderId)
@@ -580,12 +764,33 @@ class MissionFeed extends Component
             'missions'         => $missionsPayload,
         ]);
 
+        $myPendingOffers = collect();
+        if ($tech && $availableMissions->isNotEmpty()) {
+            $myPendingOffers = ServiceOrderOffer::where('technician_id', $tech->id)
+                ->whereIn('order_id', $availableMissions->pluck('id')->all())
+                ->where('status', ServiceOrderOffer::STATUS_PENDING)
+                ->get()
+                ->keyBy('order_id');
+        }
+
+        $offerOrder = ($this->showOfferModal && $this->offerOrderId)
+            ? ServiceOrder::with('category')->find($this->offerOrderId)
+            : null;
+        $offerBaseDisplayFee = ($offerOrder && $offerOrder->category && $offerOrder->category->base_labor_fee)
+            ? FieldServiceSetting::fromRial((int) $offerOrder->category->base_labor_fee)
+            : null;
+        $currencyLabel = FieldServiceSetting::getSystemCurrencyLabel();
+
         return view('fieldservice::livewire.technician.mission-feed', [
             'tech'                          => $tech,
             'availableMissions'             => $availableMissions,
             'activeMission'                 => $activeMission,
             'previewOrder'                  => $previewOrder,
-            'activeRadiusKm'                => $tech ? (int) ($tech->operational_radius_km ?: \Modules\FieldService\App\Models\FieldServiceSetting::get('default_technician_radius_km', 25)) : 25,
+            'myPendingOffers'               => $myPendingOffers,
+            'offerOrder'                    => $offerOrder,
+            'offerBaseDisplayFee'           => $offerBaseDisplayFee,
+            'currencyLabel'                 => $currencyLabel,
+            'activeRadiusKm'                => $tech ? (int) ($tech->operational_radius_km ?: FieldServiceSetting::get('default_technician_radius_km', 25)) : 25,
             'technicianCancellationReasons' => ServiceOrder::technicianCancellationReasons(),
         ]);
     }
